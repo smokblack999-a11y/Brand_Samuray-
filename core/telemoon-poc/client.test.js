@@ -8,8 +8,9 @@ function response(payload, extraHeaders = {}) {
   return {
     ok: true, status: 200,
     headers: { get(name) {
+      if (name.toLowerCase() === "content-type") return "application/json";
       const key = Object.keys(extraHeaders).find(k => k.toLowerCase() === name.toLowerCase());
-      return key ? extraHeaders[key] : "application/json";
+      return key ? extraHeaders[key] : null;
     }},
     async text() { return JSON.stringify(payload); }
   };
@@ -45,6 +46,7 @@ test("initializes, lists tools and calls an allowlisted read-only tool", async (
   assert.equal(calls[1].method, "notifications/initialized");
   assert.equal(calls[2].method, "tools/list");
   assert.equal(calls[3].method, "tools/call");
+  assert.equal(calls[2].headers, undefined);
 });
 
 test("rejects non-allowlisted tools before network access", async () => {
