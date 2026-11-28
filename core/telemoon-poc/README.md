@@ -27,7 +27,7 @@ From core/:
 
     node --test telemoon-poc/client.test.js
 
-The tests use a mocked transport. They validate protocol sequencing and the read-only tool allowlist; they do not prove live Telemoon connectivity.
+The tests use a mocked transport. They validate protocol sequencing and the read-only tool allowlist; they do not prove live Telemoon connectivity.\n\n## Live handshake probe\n\nAfter obtaining the exact header name and key from the Telemoon account, set them locally (do not commit them) and run:\n\n    TELEMOON_MCP_AUTH_HEADER='exact-header-name' TELEMOON_MCP_AUTH_VALUE='local-key' node telemoon-poc/probe.js\n\nThe probe prints the negotiated protocol, server identity and tool schemas. It never prints the configured credential. A successful result proves only handshake and tool discovery, not that market queries return useful data.
 
 ## First live probe
 
