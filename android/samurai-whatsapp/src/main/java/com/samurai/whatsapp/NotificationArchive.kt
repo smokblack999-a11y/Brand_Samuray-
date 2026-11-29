@@ -32,7 +32,7 @@ internal object NotificationArchive {
     @Synchronized
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(ENABLED_KEY, true)
+            .getBoolean(ENABLED_KEY, false)
 
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
@@ -98,7 +98,7 @@ internal object NotificationArchive {
     @Synchronized
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean(ENABLED_KEY, true)
+        val enabled = prefs.getBoolean(ENABLED_KEY, false)
         prefs.edit().clear().putBoolean(ENABLED_KEY, enabled).apply()
         // Cryptographically retire the old archive key after deleting all ciphertext.
         runCatching {
