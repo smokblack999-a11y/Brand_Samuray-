@@ -61,3 +61,101 @@ test("rejects expired and wrong-issuer webhook tokens", () => {
   const wrongIssuer = makeWebhook(body, "OTHER", "LK_SECRET", now);
   assert.throws(() => verifyWebhook({ rawBody: body, authorization: wrongIssuer, apiKey: "LK_KEY", apiSecret: "LK_SECRET", nowSeconds: now }), /WEBHOOK_ISSUER_MISMATCH/);
 });
+
+
+function createGatewayHarness(env = {}, logger = { info() {}, warn() {} }) {
+  const routes = new Map();
+  const rawOptions = [];
+  const express = {
+    Router() {
+      return {
+        post(routePath, ...handlers) {
+          routes.set(routePath, handlers);
+          return this;
+        }
+      };
+    },
+    raw(options) {
+      rawOptions.push(options);
+      return (_req, _res, next) => next();
+    }
+  };
+  const router = require("./voice-gateway").createVoiceGateway({ express, env, logger, now: () => 5000000 });
+  return { router, routes, rawOptions };
+}
+
+function responseRecorder() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(value) { this.body = value; return this; }
+  };
+}
+
+test("token endpoint fails closed when CORE_API_KEY is not configured", () => {
+  const harness = createGatewayHarness({});
+  const handlers = harness.routes.get("/token");
+  const req = { get: () => "anything" };
+  const res = responseRecorder();
+  let continued = false;
+  handlers[0](req, res, () => { continued = true; });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.error, "AUTH_NOT_CONFIGURED");
+  assert.equal(continued, false);
+});
+
+test("token endpoint rejects an incorrect API key before issuing a token", () => {
+  const harness = createGatewayHarness({ CORE_API_KEY: "server-secret" });
+  const handlers = harness.routes.get("/token");
+  const req = { get: () => "wrong-secret" };
+  const res = responseRecorder();
+  let continued = false;
+  handlers[0](req, res, () => { continued = true; });
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.error, "UNAUTHORIZED");
+  assert.equal(continued, false);
+});
+
+test("token endpoint returns 503 until LiveKit server credentials are configured", () => {
+  const harness = createGatewayHarness({ CORE_API_KEY: "server-secret" });
+  const handlers = harness.routes.get("/token");
+  const req = { get: (name) => name === "X-API-Key" ? "server-secret" : undefined, body: { identity: "client-1", roomName: "room_1" } };
+  const res = responseRecorder();
+  let continued = false;
+  handlers[0](req, res, () => { continued = true; });
+  assert.equal(continued, true);
+  handlers[1](req, res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.error, "LIVEKIT_NOT_CONFIGURED");
+});
+
+test("token endpoint issues a short-lived token only after server authentication", () => {
+  const harness = createGatewayHarness({
+    CORE_API_KEY: "server-secret",
+    LIVEKIT_URL: "wss://example.livekit.cloud",
+    LIVEKIT_API_KEY: "LK_KEY",
+    LIVEKIT_API_SECRET: "LK_SECRET"
+  });
+  const handlers = harness.routes.get("/token");
+  const req = { get: (name) => name === "X-API-Key" ? "server-secret" : undefined, body: { identity: "client-1", roomName: "room_1" } };
+  const res = responseRecorder();
+  handlers[0](req, res, () => handlers[1](req, res));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.url, "wss://example.livekit.cloud");
+  assert.equal(decodePayload(res.body.token).video.room, "room_1");
+});
+
+test("webhook route installs a raw JSON parser and accepts a valid signed event", () => {
+  const logger = { info() {}, warn() {} };
+  const harness = createGatewayHarness({ LIVEKIT_API_KEY: "LK_KEY", LIVEKIT_API_SECRET: "LK_SECRET" }, logger);
+  assert.deepEqual(harness.rawOptions[0], { type: "application/webhook+json", limit: "1mb" });
+  const handlers = harness.routes.get("/webhook");
+  const body = Buffer.from(JSON.stringify({ event: "room_finished" }));
+  const req = { body, get: (name) => name === "Authorization" ? makeWebhook(body, "LK_KEY", "LK_SECRET", 5000) : undefined };
+  const res = responseRecorder();
+  handlers[1](req, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { ok: true, received: true });
+});
