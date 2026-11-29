@@ -41,7 +41,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (visibleMessages.isNotEmpty()) {
             visibleMessages.forEach { message ->
                 runCatching {
-                    if (NotificationArchive.isEnabled(applicationContext)) {
+                    if (NotificationArchive.isEnabled(applicationContext, sbn.packageName)) {
                         NotificationArchive.save(
                             applicationContext,
                             packageName = sbn.packageName,
@@ -66,7 +66,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (title.isBlank() && fallbackBody.isBlank()) return
 
         runCatching {
-            if (NotificationArchive.isEnabled(applicationContext)) {
+            if (NotificationArchive.isEnabled(applicationContext, sbn.packageName)) {
                 NotificationArchive.save(
                     applicationContext,
                     packageName = sbn.packageName,
