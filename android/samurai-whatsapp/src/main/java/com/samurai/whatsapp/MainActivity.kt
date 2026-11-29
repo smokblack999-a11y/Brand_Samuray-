@@ -291,12 +291,12 @@ class MainActivity : FragmentActivity() {
         dashboardContainer = buildBlackCoreDashboard()
         root.addView(dashboardContainer)
 
-        lateinit var archiveTarget: TextView
-        lateinit var vaultTarget: TextView
-        lateinit var chatsTarget: TextView
-        lateinit var timelineTarget: TextView
-        lateinit var securityTarget: TextView
-        lateinit var networkTarget: TextView
+        var archiveTarget: TextView? = null
+        var vaultTarget: TextView? = null
+        var chatsTarget: TextView? = null
+        var timelineTarget: TextView? = null
+        var securityTarget: TextView? = null
+        var networkTarget: TextView? = null
         val mainScroll = ScrollView(this)
         val navigation = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -307,12 +307,12 @@ class MainActivity : FragmentActivity() {
             addView(navigation)
         }
         listOf(
-            "АРХИВ" to { mainScroll.smoothScrollTo(0, archiveTarget.top) },
-            "VAULT" to { mainScroll.smoothScrollTo(0, vaultTarget.top) },
-            "ЧАТЫ" to { mainScroll.smoothScrollTo(0, chatsTarget.top) },
-            "TIMELINE" to { mainScroll.smoothScrollTo(0, timelineTarget.top) },
-            "ЗАЩИТА" to { mainScroll.smoothScrollTo(0, securityTarget.top) },
-            "СЕТЬ" to { mainScroll.smoothScrollTo(0, networkTarget.top) }
+            "АРХИВ" to { archiveTarget?.let { mainScroll.smoothScrollTo(0, it.top) } },
+            "VAULT" to { vaultTarget?.let { mainScroll.smoothScrollTo(0, it.top) } },
+            "ЧАТЫ" to { chatsTarget?.let { mainScroll.smoothScrollTo(0, it.top) } },
+            "TIMELINE" to { timelineTarget?.let { mainScroll.smoothScrollTo(0, it.top) } },
+            "ЗАЩИТА" to { securityTarget?.let { mainScroll.smoothScrollTo(0, it.top) } },
+            "СЕТЬ" to { networkTarget?.let { mainScroll.smoothScrollTo(0, it.top) } }
         ).forEach { (label, action) -> navigation.addView(navButton(label, action)) }
         root.addView(navigationScroll)
 
