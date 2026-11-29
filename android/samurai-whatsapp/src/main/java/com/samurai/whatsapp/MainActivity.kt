@@ -503,6 +503,26 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(appLockNote)
 
+        root.addView(sectionLabel("SCREENSHOT PROTECTION"))
+        val screenshotProtectionSwitch = Switch(this).apply {
+            text = "Блокировать скриншоты и запись экрана"
+            textSize = 14f
+            setTextColor(0xFFE3EAF0.toInt())
+            isChecked = ScreenshotProtection.isEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                ScreenshotProtection.setEnabled(this@MainActivity, enabled)
+                applyPrivacyWindowFlags()
+            }
+            setPadding(4, 12, 4, 12)
+        }
+        root.addView(screenshotProtectionSwitch)
+        root.addView(TextView(this).apply {
+            text = "Android FLAG_SECURE скрывает защищённые окна от скриншотов и предпросмотра в Recents. Защита не распространяется на другие приложения."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 12)
+        })
+
         root.addView(sectionLabel("CONTACT TIMELINE · ЛИЧНАЯ ИСТОРИЯ"))
         root.addView(TextView(this).apply {
             text = "Ручной журнал контактов. SAMURAI не читает адресную книгу и не отслеживает людей в фоне. Записи сохраняются локально в зашифрованном виде."
@@ -768,7 +788,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun applyPrivacyWindowFlags() {
-        if (AppLock.isEnabled(this)) {
+        if (AppLock.isEnabled(this) || ScreenshotProtection.isEnabled(this)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
