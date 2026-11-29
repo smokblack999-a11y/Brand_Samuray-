@@ -48,36 +48,38 @@ jobs:
         working-directory: android
         run: chmod +x gradlew
 
-      - name: Build both Android applications
+      - name: Build unified SAMURAI Android application
         working-directory: android
-        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin :samurai-whatsapp:assembleDebug --stacktrace
+        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin --stacktrace
 
-      - name: Verify APKs and packaged Kotlin classes
+      - name: Verify unified APK and packaged WhatsApp components
         id: verify-apks
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
-          test -f app/build/outputs/apk/debug/app-debug.apk
-          APK="samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
           ls -lh "$APK"
           DEX_LIST="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$')"
           test -n "$DEX_LIST"
           DEX_CONTENT="$(while IFS= read -r dex; do unzip -p "$APK" "$dex"; done <<< "$DEX_LIST" | strings)"
-          grep -Fq 'com/samurai/whatsapp/MainActivity' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/WhatsAppNotificationListener' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/NotificationArchive' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/MediaVault' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/WhatsAppExportImporter' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/WhatsAppExportArchive' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/StatusSaver' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/MessageTimeline' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/MessageStatusReducer' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/ReceiptDisplayPolicy' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/AppLock' <<< "$DEX_CONTENT"
-          grep -Fq 'com/samurai/whatsapp/WhatsAppKillSwitchService' <<< "$DEX_CONTENT"
+          for component in \
+            'com/samuraios/app/MainActivity' \
+            'com/samurai/whatsapp/MainActivity' \
+            'com/samurai/whatsapp/WhatsAppNotificationListener' \
+            'com/samurai/whatsapp/NotificationArchive' \
+            'com/samurai/whatsapp/MediaVault' \
+            'com/samurai/whatsapp/WhatsAppExportImporter' \
+            'com/samurai/whatsapp/WhatsAppExportArchive' \
+            'com/samurai/whatsapp/StatusSaver' \
+            'com/samurai/whatsapp/MessageTimeline' \
+            'com/samurai/whatsapp/MessageStatusReducer' \
+            'com/samurai/whatsapp/ReceiptDisplayPolicy' \
+            'com/samurai/whatsapp/AppLock' \
+            'com/samurai/whatsapp/WhatsAppKillSwitchService'; do
+            grep -Fq "$component" <<< "$DEX_CONTENT" || { echo "Missing packaged component: $component"; exit 1; }
+          done
           MANIFEST="samurai-whatsapp/src/main/AndroidManifest.xml"
           grep -Fq 'android:name="com.whatsapp"' "$MANIFEST"
           grep -Fq 'android:name="com.whatsapp.w4b"' "$MANIFEST"
@@ -85,7 +87,7 @@ jobs:
             echo "Broad QUERY_ALL_PACKAGES permission is not allowed"
             exit 1
           fi
-          echo "WhatsApp classes and narrow package visibility: PASS"
+          echo "Unified APK and WhatsApp components: PASS"
 
       - name: Package full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
@@ -93,38 +95,35 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/SamuraiOS-debug.apk
-          cp android/samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk dist/SAMURAI-WhatsApp-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/SAMURAI-X10THINK-debug.apk
           git archive --format=zip --output=dist/SAMURAI-source.zip HEAD
           {
-            echo "SAMURAI WHATSAPP HYBRID V1 — DEBUG BUNDLE"
+            echo "SAMURAI UNIFIED ANDROID — DEBUG BUNDLE"
             echo "Commit: $(git rev-parse HEAD)"
             echo "Ref: $GITHUB_REF"
             echo "Build type: debug (not production-signed)"
-            echo "SamuraiOS APK: SamuraiOS-debug.apk"
-            echo "SAMURAI WhatsApp APK: SAMURAI-WhatsApp-debug.apk"
+            echo "Unified APK: SAMURAI-X10THINK-debug.apk"
             echo "Source archive: SAMURAI-source.zip"
             echo
-            sha256sum dist/SamuraiOS-debug.apk dist/SAMURAI-WhatsApp-debug.apk dist/SAMURAI-source.zip
+            sha256sum dist/SAMURAI-X10THINK-debug.apk dist/SAMURAI-source.zip
           } > dist/BUILD-MANIFEST.txt
-          (cd dist && zip -9 SAMURAI-FULL-BUNDLE.zip SamuraiOS-debug.apk SAMURAI-WhatsApp-debug.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
+          (cd dist && zip -9 SAMURAI-X10THINK-FULL-BUNDLE.zip SAMURAI-X10THINK-debug.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
 
       - name: Upload full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SAMURAI-WHATSAPP-HYBRID-V1-full-bundle
-          path: dist/SAMURAI-FULL-BUNDLE.zip
+          name: SAMURAI-X10THINK-unified-debug-bundle
+          path: dist/SAMURAI-X10THINK-FULL-BUNDLE.zip
           if-no-files-found: error
 
-      - name: Upload APKs
+      - name: Upload unified APK
         if: steps.verify-apks.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SamuraiOS-and-SAMURAI-WhatsApp-debug-apks
+          name: SAMURAI-X10THINK-unified-debug-apk
           path: |
-            dist/SamuraiOS-debug.apk
-            dist/SAMURAI-WhatsApp-debug.apk
+            dist/SAMURAI-X10THINK-debug.apk
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
