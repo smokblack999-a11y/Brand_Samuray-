@@ -83,6 +83,13 @@ jobs:
           MANIFEST="samurai-whatsapp/src/main/AndroidManifest.xml"
           grep -Fq 'android:name="com.whatsapp"' "$MANIFEST"
           grep -Fq 'android:name="com.whatsapp.w4b"' "$MANIFEST"
+          APP_MANIFEST="app/src/main/AndroidManifest.xml"
+          grep -Fq 'android:allowBackup="false"' "$APP_MANIFEST"
+          grep -Fq 'android:name=".MainActivity"' "$APP_MANIFEST"
+          MERGED_MANIFEST="$(find app/build/intermediates/merged_manifests -path '*/debug/*/AndroidManifest.xml' -print -quit)"
+          test -n "$MERGED_MANIFEST"
+          grep -Fq 'android:allowBackup="false"' "$MERGED_MANIFEST"
+          grep -Fq 'com.samurai.whatsapp.WhatsAppNotificationListener' "$MERGED_MANIFEST"
           if grep -Fq 'android.permission.QUERY_ALL_PACKAGES' "$MANIFEST"; then
             echo "Broad QUERY_ALL_PACKAGES permission is not allowed"
             exit 1
