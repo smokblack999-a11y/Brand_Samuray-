@@ -31,6 +31,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var statusContainer: LinearLayout
     private lateinit var timelineContainer: LinearLayout
     private lateinit var vpnContainer: LinearLayout
+    private lateinit var dashboardContainer: LinearLayout
     private var pendingExportId: String? = null
     private var contentRendered = false
     private var authInProgress = false
@@ -287,7 +288,8 @@ class MainActivity : FragmentActivity() {
             setPadding(0, 6, 0, 20)
         }
         root.addView(subtitle)
-        root.addView(buildBlackCoreDashboard())
+        dashboardContainer = buildBlackCoreDashboard()
+        root.addView(dashboardContainer)
 
         lateinit var archiveTarget: TextView
         lateinit var vaultTarget: TextView
@@ -1051,6 +1053,15 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun refresh() {
+        if (::dashboardContainer.isInitialized) {
+            val parent = dashboardContainer.parent as? LinearLayout
+            val index = parent?.indexOfChild(dashboardContainer) ?: -1
+            if (parent != null && index >= 0) {
+                parent.removeViewAt(index)
+                dashboardContainer = buildBlackCoreDashboard()
+                parent.addView(dashboardContainer, index)
+            }
+        }
         val component = ComponentName(this, WhatsAppNotificationListener::class.java)
         val accessGranted = Settings.Secure.getString(
             contentResolver,
