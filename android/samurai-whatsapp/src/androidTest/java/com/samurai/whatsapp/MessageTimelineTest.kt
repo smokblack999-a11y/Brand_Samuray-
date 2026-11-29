@@ -46,6 +46,36 @@ class MessageTimelineTest {
     }
 
     @Test
+    fun notificationRemovalIsRecordedWithoutClaimingMessageDeletion() {
+        MessageTimeline.recordNotificationRemoved(
+            context,
+            "com.whatsapp",
+            "notification-key",
+            "USER_DISMISS_OR_CANCEL"
+        )
+
+        val event = MessageTimeline.list(context).single()
+        assertEquals("NOTIFICATION_REMOVED", event.eventType)
+        assertEquals("ANDROID_NOTIFICATION", event.source)
+        assertNull(event.eventTime)
+        assertTrue(event.summary.contains("message deletion is not confirmed"))
+    }
+
+    @Test
+    fun rejectsUnknownNotificationRemovalReason() {
+        val result = runCatching {
+            MessageTimeline.recordNotificationRemoved(
+                context,
+                "com.whatsapp",
+                "notification-key",
+                "MESSAGE_DELETED_FOR_EVERYONE"
+            )
+        }
+        assertTrue(result.isFailure)
+        assertTrue(MessageTimeline.list(context).isEmpty())
+    }
+
+    @Test
     fun doesNotInventReadOrPresenceEvents() {
         MessageTimeline.recordNotificationCaptured(
             context,
