@@ -30,7 +30,7 @@ JSON body:
 
 Returns the LiveKit websocket URL, a room-scoped JWT, and its expiry. The JWT grants room join, publish, subscribe, and data publishing for the requested room only.
 
-The current MVP validates identifier syntax but does not establish that the caller owns the order or room. Enforce order/customer authorization in the trusted calling service before requesting a token. Do not expose this endpoint directly to untrusted clients.
+Use opaque identifiers only: LiveKit records participant identities and room names in logs/traces, so do not put names, phone numbers, email addresses, or other PII in them. The current MVP validates identifier syntax but does not establish that the caller owns the order or room. Enforce order/customer authorization in the trusted calling service before requesting a token. Do not expose this endpoint directly to untrusted clients.
 
 ### POST /api/voice/webhook
 
