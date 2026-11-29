@@ -159,3 +159,40 @@ test("webhook route installs a raw JSON parser and accepts a valid signed event"
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { ok: true, received: true });
 });
+
+
+test("real Express middleware preserves the signed LiveKit webhook raw body", async (t) => {
+  const express = require("express");
+  const app = express();
+  app.use(express.json({ limit: "16mb" }));
+  app.use("/api/voice", require("./voice-gateway").createVoiceGateway({
+    express,
+    env: { LIVEKIT_API_KEY: "LK_KEY", LIVEKIT_API_SECRET: "LK_SECRET" },
+    logger: { info() {}, warn() {} },
+    now: () => 5000000
+  }));
+
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  }));
+
+  const body = Buffer.from(JSON.stringify({ event: "room_finished" }));
+  const authorization = makeWebhook(body, "LK_KEY", "LK_SECRET", 5000);
+  const address = server.address();
+  const response = await fetch(`http://127.0.0.1:${address.port}/api/voice/webhook`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/webhook+json",
+      Authorization: authorization
+    },
+    body
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, received: true });
+});
