@@ -589,32 +589,72 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showContactTimelineEntryDialog() {
-        val nameInput = EditText(this).apply { hint = "Контакт / псевдоним" }
-        val noteInput = EditText(this).apply { hint = "Описание события" }
+        val nameInput = EditText(this).apply {
+            hint = "Контакт / псевдоним"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val noteInput = EditText(this).apply {
+            hint = "Описание события"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            gravity = Gravity.TOP
+        }
+        val eventTypes = listOf(
+            "Звонок" to "CALL",
+            "Сообщение" to "MESSAGE",
+            "Встреча" to "MEETING",
+            "Заметка" to "NOTE",
+            "Напоминание" to "REMINDER"
+        )
+        val typeSelector = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                eventTypes.map { it.first }
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 0)
             addView(nameInput)
+            addView(typeSelector)
             addView(noteInput)
         }
-        val types = arrayOf("CALL", "MESSAGE", "MEETING", "NOTE", "REMINDER")
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Новое событие Contact Timeline")
             .setView(form)
             .setNegativeButton("Отмена", null)
-            .setItems(types) { _, selected ->
+            .setPositiveButton("СОХРАНИТЬ", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val contact = nameInput.text.toString().trim()
                 val note = noteInput.text.toString().trim()
+                val eventType = eventTypes[typeSelector.selectedItemPosition].second
                 runCatching {
-                    ContactTimeline.add(this, contact, types[selected], note, System.currentTimeMillis())
+                    ContactTimeline.add(this, contact, eventType, note, System.currentTimeMillis())
                 }.onSuccess {
                     Toast.makeText(this, "Событие сохранено локально", Toast.LENGTH_SHORT).show()
                     refreshContactTimeline()
+                    dialog.dismiss()
                 }.onFailure { error ->
-                    Toast.makeText(this, error.message ?: "Не удалось сохранить запись", Toast.LENGTH_LONG).show()
+                    when {
+                        contact.isBlank() -> nameInput.error = "Укажи контакт или псевдоним"
+                        note.isBlank() -> noteInput.error = "Добавь описание события"
+                        else -> Toast.makeText(
+                            this,
+                            error.message ?: "Не удалось сохранить запись",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun refreshContactTimeline() {
