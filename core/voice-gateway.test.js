@@ -196,3 +196,25 @@ test("real Express middleware preserves the signed LiveKit webhook raw body", as
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, received: true });
 });
+
+
+test("webhook route reports malformed signed JSON as a client error", () => {
+  const harness = createGatewayHarness({
+    LIVEKIT_API_KEY: "LK_KEY",
+    LIVEKIT_API_SECRET: "LK_SECRET"
+  });
+  const handlers = harness.routes.get("/webhook");
+  const body = Buffer.from("{");
+  const req = {
+    body,
+    get: (name) => name === "Authorization"
+      ? makeWebhook(body, "LK_KEY", "LK_SECRET", 5000)
+      : undefined
+  };
+  const res = responseRecorder();
+
+  handlers[1](req, res);
+
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.body, { ok: false, error: "INVALID_WEBHOOK_JSON" });
+});
