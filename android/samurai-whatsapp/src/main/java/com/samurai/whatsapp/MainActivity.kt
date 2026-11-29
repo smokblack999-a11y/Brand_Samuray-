@@ -9,11 +9,14 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,6 +29,7 @@ import androidx.fragment.app.FragmentActivity
 class MainActivity : FragmentActivity() {
     private lateinit var status: TextView
     private lateinit var archiveView: TextView
+    private lateinit var archiveSearch: EditText
     private lateinit var vaultContainer: LinearLayout
     private lateinit var importedChatContainer: LinearLayout
     private lateinit var statusContainer: LinearLayout
@@ -367,6 +371,26 @@ class MainActivity : FragmentActivity() {
 
         archiveTarget = sectionLabel("ЛОКАЛЬНЫЙ АРХИВ")
         root.addView(archiveTarget)
+
+        archiveSearch = EditText(this).apply {
+            hint = "Поиск по отправителю и содержимому"
+            textSize = 14f
+            setSingleLine(true)
+            setTextColor(0xFFE3EAF0.toInt())
+            setHintTextColor(0xFF718096.toInt())
+            setPadding(14, 8, 14, 8)
+            background = GradientDrawable().apply {
+                setColor(0xFF101923.toInt())
+                cornerRadius = 14f
+                setStroke(1, 0xFF294236.toInt())
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) = renderNotificationArchive()
+            })
+        }
+        root.addView(archiveSearch)
 
         archiveView = TextView(this).apply {
             textSize = 14f
@@ -1074,20 +1098,40 @@ class MainActivity : FragmentActivity() {
             else -> "СТАТУС: ЛОКАЛЬНЫЙ АРХИВ АКТИВЕН"
         }
 
+        renderNotificationArchive()
+        if (::vaultContainer.isInitialized) renderVault()
+        if (::importedChatContainer.isInitialized) renderImportedChats()
+        if (::timelineContainer.isInitialized) renderTimeline()
+        if (::vpnContainer.isInitialized) refreshVpnControl()
+    }
+
+    private fun renderNotificationArchive() {
+        if (!::archiveView.isInitialized) return
         val records = NotificationArchive.readAll(this)
-        archiveView.text = "Записей: ${records.size} / 200\n\n" + if (records.isEmpty()) {
-            "Пока нет записей. Разрешите доступ и дождитесь нового уведомления WhatsApp."
+        val query = if (::archiveSearch.isInitialized) {
+            archiveSearch.text.toString().trim().lowercase()
+        } else ""
+        val filtered = if (query.isBlank()) records else records.filter { item ->
+            item.title.lowercase().contains(query) || item.body.lowercase().contains(query)
+        }
+        val header = if (query.isBlank()) {
+            "Записей: ${records.size} / 200"
         } else {
-            records.joinToString("\n\n────────────────\n\n") { item ->
+            "Найдено: ${filtered.size} из ${records.size} записей"
+        }
+        archiveView.text = "$header\n\n" + if (filtered.isEmpty()) {
+            if (records.isEmpty()) {
+                "Пока нет записей. Разрешите доступ и дождитесь нового уведомления WhatsApp."
+            } else {
+                "По запросу ничего не найдено."
+            }
+        } else {
+            filtered.joinToString("\n\n────────────────\n\n") { item ->
                 val date = DateFormat.format("dd.MM.yyyy HH:mm:ss", Date(item.timestamp))
                 val source = if (item.packageName == "com.whatsapp.w4b") "WhatsApp Business" else "WhatsApp"
                 "$source · $date\n${item.title}\n${item.body}"
             }
         }
-        if (::vaultContainer.isInitialized) renderVault()
-        if (::importedChatContainer.isInitialized) renderImportedChats()
-        if (::timelineContainer.isInitialized) renderTimeline()
-        if (::vpnContainer.isInitialized) refreshVpnControl()
     }
 
     private fun renderTimeline() {
