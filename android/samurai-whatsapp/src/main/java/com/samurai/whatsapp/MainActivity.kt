@@ -313,18 +313,24 @@ class MainActivity : FragmentActivity() {
                 .show()
         })
 
-        val archiveSwitch = Switch(this).apply {
-            text = "Сохранять новые уведомления"
-            textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt())
-            isChecked = NotificationArchive.isEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, enabled ->
-                NotificationArchive.setEnabled(this@MainActivity, enabled)
-                refresh()
-            }
-            setPadding(4, 12, 4, 12)
+        root.addView(sectionLabel("НЕЗАВИСИМЫЕ ПЕРЕКЛЮЧАТЕЛИ АРХИВА"))
+
+        fun addArchiveSwitch(label: String, packageName: String) {
+            root.addView(Switch(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt())
+                isChecked = NotificationArchive.isEnabled(this@MainActivity, packageName)
+                setOnCheckedChangeListener { _, enabled ->
+                    NotificationArchive.setEnabled(this@MainActivity, packageName, enabled)
+                    refresh()
+                }
+                setPadding(4, 10, 4, 10)
+            })
         }
-        root.addView(archiveSwitch)
+
+        addArchiveSwitch("WhatsApp — архив ВКЛ / ВЫКЛ", "com.whatsapp")
+        addArchiveSwitch("WhatsApp Business — архив ВКЛ / ВЫКЛ", "com.whatsapp.w4b")
 
         root.addView(actionButton("ОБНОВИТЬ АРХИВ") { refresh() })
         root.addView(actionButton("ОЧИСТИТЬ АРХИВ") {
@@ -1147,11 +1153,17 @@ class MainActivity : FragmentActivity() {
             contentResolver,
             "enabled_notification_listeners"
         )?.split(':')?.contains(component.flattenToString()) == true
-        val archiveEnabled = NotificationArchive.isEnabled(this)
+        val whatsappArchiveEnabled = NotificationArchive.isEnabled(this, "com.whatsapp")
+        val businessArchiveEnabled = NotificationArchive.isEnabled(this, "com.whatsapp.w4b")
         status.text = when {
             !accessGranted -> "СТАТУС: НУЖНО РАЗРЕШИТЬ ДОСТУП К УВЕДОМЛЕНИЯМ"
-            !archiveEnabled -> "СТАТУС: АРХИВ ПРИОСТАНОВЛЕН"
-            else -> "СТАТУС: ЛОКАЛЬНЫЙ АРХИВ АКТИВЕН"
+            !whatsappArchiveEnabled && !businessArchiveEnabled -> "СТАТУС: ОБА АРХИВА ПРИОСТАНОВЛЕНЫ"
+            else -> buildString {
+                append("СТАТУС: ")
+                append(if (whatsappArchiveEnabled) "WHATSAPP ВКЛ" else "WHATSAPP ВЫКЛ")
+                append(" · ")
+                append(if (businessArchiveEnabled) "BUSINESS ВКЛ" else "BUSINESS ВЫКЛ")
+            }
         }
 
         val records = NotificationArchive.readAll(this)
