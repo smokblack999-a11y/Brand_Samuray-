@@ -40,8 +40,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         NotificationListenerService.REASON_APP_CANCEL,
         NotificationListenerService.REASON_APP_CANCEL_ALL -> "APP_CANCEL"
         NotificationListenerService.REASON_CANCEL,
-        NotificationListenerService.REASON_CANCEL_ALL,
-        NotificationListenerService.REASON_BUNDLE_DISMISSED -> "USER_DISMISS_OR_CANCEL"
+        NotificationListenerService.REASON_CANCEL_ALL -> "USER_DISMISS_OR_CANCEL"
         NotificationListenerService.REASON_TIMEOUT -> "TIMEOUT"
         NotificationListenerService.REASON_CLICK -> "CLICK"
         else -> "OTHER"
