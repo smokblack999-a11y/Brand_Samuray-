@@ -24,6 +24,8 @@ internal object NotificationArchive {
     private const val PREFS = "samurai_notification_archive"
     private const val KEY_ALIAS = "samurai_whatsapp_archive_v1"
     private const val ENABLED_KEY = "archive_enabled"
+    private const val WHATSAPP_ENABLED_KEY = "archive_enabled_com_whatsapp"
+    private const val BUSINESS_ENABLED_KEY = "archive_enabled_com_whatsapp_w4b"
     private const val MAX_ENTRIES = 200
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_LENGTH_BYTES = 12
@@ -35,11 +37,33 @@ internal object NotificationArchive {
             .getBoolean(ENABLED_KEY, true)
 
     @Synchronized
+    fun isEnabled(context: Context, packageName: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = enabledKey(packageName)
+        return prefs.getBoolean(key, prefs.getBoolean(ENABLED_KEY, true))
+    }
+
+    @Synchronized
+    fun setEnabled(context: Context, packageName: String, enabled: Boolean) {
+        val key = enabledKey(packageName)
+        check(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(key, enabled).commit()
+        ) { "Could not save $packageName archive setting" }
+    }
+
+    @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         check(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(ENABLED_KEY, enabled).commit()
         ) { "Could not save notification archive setting" }
+    }
+
+    private fun enabledKey(packageName: String): String = when (packageName) {
+        "com.whatsapp" -> WHATSAPP_ENABLED_KEY
+        "com.whatsapp.w4b" -> BUSINESS_ENABLED_KEY
+        else -> throw IllegalArgumentException("Unsupported notification package")
     }
 
     @Synchronized
@@ -51,7 +75,7 @@ internal object NotificationArchive {
         timestamp: Long,
         dedupeKey: String? = null
     ) {
-        if (!isEnabled(context)) return
+        if (!isEnabled(context, packageName)) return
         val json = JSONObject()
             .put("package", packageName)
             .put("title", title)
@@ -101,10 +125,11 @@ internal object NotificationArchive {
     @Synchronized
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean(ENABLED_KEY, true)
-        check(prefs.edit().clear().putBoolean(ENABLED_KEY, enabled).commit()) {
-            "Could not clear notification archive records"
-        }
+        val settings = listOf(ENABLED_KEY, WHATSAPP_ENABLED_KEY, BUSINESS_ENABLED_KEY)
+            .mapNotNull { key -> (prefs.all[key] as? Boolean)?.let { key to it } }
+        val editor = prefs.edit().clear()
+        settings.forEach { (key, value) -> editor.putBoolean(key, value) }
+        check(editor.commit()) { "Could not clear notification archive records" }
         // Retire the old key only after ciphertext deletion has been durably committed.
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             .deleteEntry(KEY_ALIAS)
