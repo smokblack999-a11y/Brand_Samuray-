@@ -3,6 +3,7 @@ package com.samurai.whatsapp
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -36,6 +37,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF080B0D.toInt()
+        window.navigationBarColor = 0xFF080B0D.toInt()
+        window.decorView.systemUiVisibility = 0
         applyPrivacyWindowFlags()
         if (AppLock.isEnabled(this)) {
             authenticateAndRender()
@@ -282,6 +286,7 @@ class MainActivity : FragmentActivity() {
             setPadding(0, 6, 0, 20)
         }
         root.addView(subtitle)
+        root.addView(buildBlackCoreDashboard())
 
         status = TextView(this).apply {
             textSize = 14f
@@ -527,6 +532,79 @@ class MainActivity : FragmentActivity() {
         refresh()
         refreshStatusSaver()
     }
+
+    private fun buildBlackCoreDashboard(): LinearLayout {
+        val archiveCount = runCatching { NotificationArchive.readAll(this).size }.getOrDefault(0)
+        val vaultCount = runCatching { MediaVault.list(this).size }.getOrDefault(0)
+        val chatCount = runCatching { WhatsAppExportArchive.list(this).size }.getOrDefault(0)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 18, 18, 18)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF14251F.toInt(), 0xFF101820.toInt(), 0xFF101318.toInt())
+            ).apply {
+                cornerRadius = 28f
+                setStroke(1, 0xFF28513E.toInt())
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = "BLACK CORE  /  LOCAL-FIRST"
+            textSize = 10f
+            letterSpacing = 0.18f
+            setTextColor(0xFF61E6A2.toInt())
+        })
+        panel.addView(TextView(this).apply {
+            text = "ТВОЯ ПРИВАТНОСТЬ.\nТВОИ ПРАВИЛА."
+            textSize = 25f
+            letterSpacing = -0.025f
+            setTextColor(0xFFF2F7F4.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 10, 0, 6)
+        })
+        panel.addView(TextView(this).apply {
+            text = "Локальный Android-компаньон · без сетевого доступа"
+            textSize = 12f
+            setTextColor(0xFF9EADA5.toInt())
+            setPadding(0, 0, 0, 16)
+        })
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        metrics.addView(metricTile("АРХИВ", "$archiveCount / 200"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        metrics.addView(metricTile("VAULT", "$vaultCount / 100"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 8 })
+        metrics.addView(metricTile("ЧАТЫ", "$chatCount / 100"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 8 })
+        panel.addView(metrics)
+        panel.addView(TextView(this).apply {
+            text = "Собственный сетевой Messenger и синхронизация устройств пока не реализованы."
+            textSize = 11f
+            setTextColor(0xFFFFC66D.toInt())
+            setPadding(0, 14, 0, 0)
+        })
+        return panel
+    }
+
+    private fun metricTile(label: String, value: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(10, 12, 10, 12)
+            background = GradientDrawable().apply {
+                setColor(0xFF0B1210.toInt())
+                cornerRadius = 16f
+                setStroke(1, 0xFF203A2E.toInt())
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                textSize = 9f
+                letterSpacing = 0.12f
+                setTextColor(0xFF81958A.toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = value
+                textSize = 17f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(0xFF5BE6A0.toInt())
+                setPadding(0, 5, 0, 0)
+            })
+        }
 
     private fun openStatusFolderPicker() {
         startActivityForResult(StatusSaver.createPickerIntent(), REQUEST_SELECT_STATUS_FOLDER)
@@ -891,14 +969,27 @@ class MainActivity : FragmentActivity() {
 
     private fun sectionLabel(value: String) = TextView(this).apply {
         text = value
-        textSize = 16f
-        setTextColor(0xFF00E68A.toInt())
-        setPadding(0, 22, 0, 10)
+        textSize = 13f
+        letterSpacing = 0.10f
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(0xFF63E8A5.toInt())
+        setPadding(0, 24, 0, 10)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
         Button(this).apply {
             text = label
+            textSize = 12f
+            letterSpacing = 0.025f
+            setTextColor(0xFFEAF7F0.toInt())
+            isAllCaps = false
+            background = GradientDrawable().apply {
+                setColor(0xFF17251F.toInt())
+                cornerRadius = 16f
+                setStroke(1, 0xFF315B45.toInt())
+            }
+            minHeight = (48 * resources.displayMetrics.density).toInt()
+            setPadding(16, 8, 16, 8)
             setOnClickListener { action() }
         }
 
