@@ -292,6 +292,7 @@ class MainActivity : FragmentActivity() {
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(12, 14, 12, 14)
             setBackgroundColor(0xFF14212B.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(status)
 
@@ -350,6 +351,7 @@ class MainActivity : FragmentActivity() {
             setTextColor(0xFFE3EAF0.toInt())
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(archiveView)
 
@@ -1057,6 +1059,7 @@ class MainActivity : FragmentActivity() {
         fun visit(view: android.view.View) {
             if (view is TextView) {
                 view.setTextColor(if (view.tag == "SAMURAI_SECTION_LABEL") palette.accent else palette.text)
+                if (view.tag == "SAMURAI_SURFACE") view.setBackgroundColor(palette.surface)
                 view.textSize = view.textSize / resources.displayMetrics.scaledDensity * scale
                 if (view is Button) {
                     view.setBackgroundColor(palette.accent)
