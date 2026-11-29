@@ -31,6 +31,25 @@ class NotificationArchiveTest {
     }
 
     @Test
+    fun archiveIsDisabledUntilUserExplicitlyOptsIn() {
+        context.getSharedPreferences("samurai_notification_archive", Context.MODE_PRIVATE)
+            .edit().remove("archive_enabled").commit()
+
+        assertFalse(NotificationArchive.isEnabled(context))
+        NotificationArchive.save(
+            context = context,
+            packageName = "com.whatsapp",
+            title = "Not opted in",
+            body = "Must not be archived by default",
+            timestamp = 1_800_000_000_002L
+        )
+        assertTrue(NotificationArchive.readAll(context).isEmpty())
+
+        NotificationArchive.setEnabled(context, true)
+        assertTrue(NotificationArchive.isEnabled(context))
+    }
+
+    @Test
     fun savesEncryptedRecordAndReadsItBack() {
         val secretText = "samurai-private-message-9f3a"
         NotificationArchive.save(
