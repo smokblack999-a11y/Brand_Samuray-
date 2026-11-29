@@ -21,6 +21,8 @@ class NotificationArchiveTest {
     @Before
     fun setUp() {
         NotificationArchive.setEnabled(context, true)
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", true)
         NotificationArchive.clear(context)
     }
 
@@ -28,6 +30,8 @@ class NotificationArchiveTest {
     fun tearDown() {
         NotificationArchive.clear(context)
         NotificationArchive.setEnabled(context, true)
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", true)
     }
 
     @Test
@@ -140,7 +144,7 @@ class NotificationArchiveTest {
 
     @Test
     fun pausePreventsNewArchiveEntries() {
-        NotificationArchive.setEnabled(context, false)
+        NotificationArchive.setEnabled(context, "com.whatsapp", false)
         NotificationArchive.save(
             context = context,
             packageName = "com.whatsapp",
@@ -150,6 +154,26 @@ class NotificationArchiveTest {
         )
 
         assertTrue(NotificationArchive.readAll(context).isEmpty())
+    }
+
+    @Test
+    fun whatsappAndBusinessArchiveSwitchesAreIndependent() {
+        NotificationArchive.setEnabled(context, "com.whatsapp", false)
+        assertFalse(NotificationArchive.isEnabled(context, "com.whatsapp"))
+        assertTrue(NotificationArchive.isEnabled(context, "com.whatsapp.w4b"))
+
+        NotificationArchive.save(context, "com.whatsapp", "Personal", "must not save", 10L)
+        NotificationArchive.save(context, "com.whatsapp.w4b", "Business", "must save", 11L)
+
+        val records = NotificationArchive.readAll(context)
+        assertEquals(1, records.size)
+        assertEquals("com.whatsapp.w4b", records.single().packageName)
+        assertEquals("must save", records.single().body)
+
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", false)
+        assertTrue(NotificationArchive.isEnabled(context, "com.whatsapp"))
+        assertFalse(NotificationArchive.isEnabled(context, "com.whatsapp.w4b"))
     }
 
     @Test
