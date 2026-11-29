@@ -94,7 +94,10 @@ jobs:
             echo "Broad QUERY_ALL_PACKAGES permission is not allowed"
             exit 1
           fi
-          echo "Unified APK and WhatsApp components: PASS"
+          for label in 'COMMAND DECK' 'WHATSAPP COMPANION' 'TELEGRAM BRIDGE'; do
+            grep -Fq "$label" <<< "$DEX_CONTENT" || { echo "Missing launcher section: $label"; exit 1; }
+          done
+          echo "Unified APK, launcher, and WhatsApp components: PASS"
 
       - name: Package full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
