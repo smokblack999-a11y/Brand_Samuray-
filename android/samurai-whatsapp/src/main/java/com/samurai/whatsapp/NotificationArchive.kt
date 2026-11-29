@@ -36,8 +36,10 @@ internal object NotificationArchive {
 
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(ENABLED_KEY, enabled).apply()
+        check(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(ENABLED_KEY, enabled).commit()
+        ) { "Could not save notification archive setting" }
     }
 
     @Synchronized
@@ -64,14 +66,16 @@ internal object NotificationArchive {
         } else {
             "entry_${timestamp}_$stableSuffix"
         }
-        val all = prefs.all.keys.filter { it.startsWith("entry_") }.sorted()
+        val all = prefs.all.keys
+            .filter { it.startsWith("entry_") }
+            .sortedWith(compareBy<String> { timestampFromEntryKey(it) }.thenBy { it })
         val alreadyExists = prefs.contains(id)
-        prefs.edit().putString(id, encrypted).apply()
+        val editor = prefs.edit().putString(id, encrypted)
         if (!alreadyExists && all.size >= MAX_ENTRIES) {
-            prefs.edit().also { editor ->
-                all.take(all.size - MAX_ENTRIES + 1).forEach(editor::remove)
-            }.apply()
+            all.take(all.size - MAX_ENTRIES + 1).forEach(editor::remove)
         }
+        // Write the new encrypted entry and any eviction in one preference transaction.
+        editor.apply()
     }
 
     @Synchronized
@@ -79,7 +83,6 @@ internal object NotificationArchive {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.all.entries
             .filter { it.key.startsWith("entry_") }
-            .sortedBy { it.key }
             .mapNotNull { entry ->
                 runCatching {
                     val encrypted = entry.value as? String ?: return@runCatching null
@@ -92,20 +95,26 @@ internal object NotificationArchive {
                     )
                 }.getOrNull()
             }
-            .asReversed()
+            .sortedByDescending { it.timestamp }
     }
 
     @Synchronized
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(ENABLED_KEY, true)
-        prefs.edit().clear().putBoolean(ENABLED_KEY, enabled).apply()
-        // Cryptographically retire the old archive key after deleting all ciphertext.
-        runCatching {
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                .deleteEntry(KEY_ALIAS)
+        check(prefs.edit().clear().putBoolean(ENABLED_KEY, enabled).commit()) {
+            "Could not clear notification archive records"
         }
+        // Retire the old key only after ciphertext deletion has been durably committed.
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .deleteEntry(KEY_ALIAS)
     }
+
+    internal fun dedupeKey(notificationKey: String, timestamp: Long): String =
+        "$notificationKey|$timestamp"
+
+    private fun timestampFromEntryKey(key: String): Long =
+        key.removePrefix("entry_").substringBefore('_').toLongOrNull() ?: Long.MIN_VALUE
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")
