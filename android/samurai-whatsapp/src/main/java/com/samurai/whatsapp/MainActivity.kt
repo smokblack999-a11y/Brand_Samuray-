@@ -336,8 +336,14 @@ class MainActivity : FragmentActivity() {
                 .show()
         })
 
-        val archiveLabel = sectionLabel("ЛОКАЛЬНЫЙ АРХИВ")
+        val archiveLabel = sectionLabel("ANTI-DELETE · АРХИВ УВЕДОМЛЕНИЙ")
         root.addView(archiveLabel)
+        root.addView(TextView(this).apply {
+            text = "Сохранённые уведомления остаются в SAMURAI, даже если исходное уведомление исчезло. Сохраняется только текст, который Android показал SAMURAI; сообщения без уведомления восстановить невозможно."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 10)
+        })
 
         archiveView = TextView(this).apply {
             textSize = 14f
