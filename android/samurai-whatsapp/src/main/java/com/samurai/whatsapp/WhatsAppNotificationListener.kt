@@ -34,7 +34,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
             VisibleMessage(
                 body = body.take(MAX_FIELD_LENGTH),
                 timestamp = message.timestamp,
-                dedupeKey = "${sbn.key}|${message.timestamp}|$sender|$text"
+                dedupeKey = NotificationArchive.dedupeKey(sbn.key, message.timestamp)
             )
         }
 
@@ -73,7 +73,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                     title = title.take(MAX_FIELD_LENGTH),
                     body = fallbackBody.take(MAX_FIELD_LENGTH),
                     timestamp = sbn.postTime,
-                    dedupeKey = "${sbn.key}|${sbn.postTime}|$title|$fallbackBody"
+                    dedupeKey = NotificationArchive.dedupeKey(sbn.key, sbn.postTime)
                 )
                 MessageTimeline.recordNotificationCaptured(
                     applicationContext,
