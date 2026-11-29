@@ -116,15 +116,24 @@ function createVoiceGateway({ express, env = process.env, logger = console, now 
         apiSecret: String(env.LIVEKIT_API_SECRET || "").trim(),
         nowSeconds: Math.floor(now() / 1000)
       });
-      const event = JSON.parse(req.body.toString("utf8"));
-      if (!event || typeof event.event !== "string") return res.status(400).json({ ok: false, error: "INVALID_WEBHOOK_EVENT" });
-      logger.info(JSON.stringify({ event: "livekit_webhook_received", eventType: event.event, room: event.room && event.room.name }));
-      return res.status(200).json({ ok: true, received: true });
     } catch (error) {
       const status = error.message === "LIVEKIT_NOT_CONFIGURED" ? 503 : 401;
       logger.warn(JSON.stringify({ event: "livekit_webhook_rejected", reason: error.message }));
       return res.status(status).json({ ok: false, error: status === 401 ? "INVALID_WEBHOOK" : error.message });
     }
+
+    let event;
+    try {
+      event = JSON.parse(req.body.toString("utf8"));
+    } catch (_error) {
+      return res.status(400).json({ ok: false, error: "INVALID_WEBHOOK_JSON" });
+    }
+    if (!event || typeof event.event !== "string") {
+      return res.status(400).json({ ok: false, error: "INVALID_WEBHOOK_EVENT" });
+    }
+
+    logger.info(JSON.stringify({ event: "livekit_webhook_received", eventType: event.event, room: event.room && event.room.name }));
+    return res.status(200).json({ ok: true, received: true });
   });
 
   return router;
