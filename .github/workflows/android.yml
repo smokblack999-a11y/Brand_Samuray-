@@ -130,6 +130,8 @@ jobs:
 
       - name: Run SAMURAI WhatsApp archive tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           # This module tests Android framework APIs and Android Keystore; it does not
           # need Play services or screenshot rendering. AOSP ATD reduces background

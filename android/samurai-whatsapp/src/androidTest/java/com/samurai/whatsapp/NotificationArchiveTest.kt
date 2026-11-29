@@ -21,6 +21,8 @@ class NotificationArchiveTest {
     @Before
     fun setUp() {
         NotificationArchive.setEnabled(context, true)
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", true)
         NotificationArchive.clear(context)
     }
 
@@ -28,6 +30,8 @@ class NotificationArchiveTest {
     fun tearDown() {
         NotificationArchive.clear(context)
         NotificationArchive.setEnabled(context, true)
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", true)
     }
 
     @Test
@@ -105,8 +109,42 @@ class NotificationArchiveTest {
     }
 
     @Test
+    fun readsEntriesByActualTimestampRatherThanLexicographicKeyOrder() {
+        NotificationArchive.save(context, "com.whatsapp", "T3", "three", 3L)
+        NotificationArchive.save(context, "com.whatsapp", "T100", "one hundred", 100L)
+        NotificationArchive.save(context, "com.whatsapp", "T20", "twenty", 20L)
+
+        assertEquals(listOf(100L, 20L, 3L), NotificationArchive.readAll(context).map { it.timestamp })
+    }
+
+    @Test
+    fun evictsOldestTimestampWhenArchiveReachesItsLimit() {
+        repeat(200) { index ->
+            val timestamp = index + 2L
+            NotificationArchive.save(context, "com.whatsapp", "Sender", "Message", timestamp)
+        }
+        NotificationArchive.save(context, "com.whatsapp", "Newest", "Message", 202L)
+
+        val timestamps = NotificationArchive.readAll(context).map { it.timestamp }
+        assertEquals(200, timestamps.size)
+        assertFalse("Oldest timestamp should be evicted", timestamps.contains(2L))
+        assertTrue("Next-oldest timestamp should remain", timestamps.contains(3L))
+    }
+
+    @Test
+    fun dedupeIdentityIsStableWhenMessageTextChanges() {
+        val key = NotificationArchive.dedupeKey("notification-key", 1_800_000_000_020L)
+        NotificationArchive.save(context, "com.whatsapp", "Chat", "First text", 1_800_000_000_020L, key)
+        NotificationArchive.save(context, "com.whatsapp", "Chat", "Updated text", 1_800_000_000_020L, key)
+
+        val records = NotificationArchive.readAll(context)
+        assertEquals(1, records.size)
+        assertEquals("Updated text", records.single().body)
+    }
+
+    @Test
     fun pausePreventsNewArchiveEntries() {
-        NotificationArchive.setEnabled(context, false)
+        NotificationArchive.setEnabled(context, "com.whatsapp", false)
         NotificationArchive.save(
             context = context,
             packageName = "com.whatsapp",
@@ -116,6 +154,26 @@ class NotificationArchiveTest {
         )
 
         assertTrue(NotificationArchive.readAll(context).isEmpty())
+    }
+
+    @Test
+    fun whatsappAndBusinessArchiveSwitchesAreIndependent() {
+        NotificationArchive.setEnabled(context, "com.whatsapp", false)
+        assertFalse(NotificationArchive.isEnabled(context, "com.whatsapp"))
+        assertTrue(NotificationArchive.isEnabled(context, "com.whatsapp.w4b"))
+
+        NotificationArchive.save(context, "com.whatsapp", "Personal", "must not save", 10L)
+        NotificationArchive.save(context, "com.whatsapp.w4b", "Business", "must save", 11L)
+
+        val records = NotificationArchive.readAll(context)
+        assertEquals(1, records.size)
+        assertEquals("com.whatsapp.w4b", records.single().packageName)
+        assertEquals("must save", records.single().body)
+
+        NotificationArchive.setEnabled(context, "com.whatsapp", true)
+        NotificationArchive.setEnabled(context, "com.whatsapp.w4b", false)
+        assertTrue(NotificationArchive.isEnabled(context, "com.whatsapp"))
+        assertFalse(NotificationArchive.isEnabled(context, "com.whatsapp.w4b"))
     }
 
     @Test

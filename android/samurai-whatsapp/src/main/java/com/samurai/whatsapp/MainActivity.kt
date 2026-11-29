@@ -13,12 +13,14 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Date
+import java.util.WeakHashMap
 import androidx.fragment.app.FragmentActivity
 
 class MainActivity : FragmentActivity() {
@@ -29,10 +31,12 @@ class MainActivity : FragmentActivity() {
     private lateinit var statusContainer: LinearLayout
     private lateinit var timelineContainer: LinearLayout
     private lateinit var vpnContainer: LinearLayout
+    private lateinit var contactTimelineContainer: LinearLayout
     private var pendingExportId: String? = null
     private var contentRendered = false
     private var authInProgress = false
     private var backgroundedAt = 0L
+    private val baseTextSizesSp = WeakHashMap<TextView, Float>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +62,7 @@ class MainActivity : FragmentActivity() {
         if (::status.isInitialized) refresh()
         if (::statusContainer.isInitialized) refreshStatusSaver()
         if (::vpnContainer.isInitialized) refreshVpnControl()
+        if (::contactTimelineContainer.isInitialized) refreshContactTimeline()
     }
 
     override fun onStop() {
@@ -282,12 +287,14 @@ class MainActivity : FragmentActivity() {
             setPadding(0, 6, 0, 20)
         }
         root.addView(subtitle)
+        root.addView(actionButton("ТЕМА / РАЗМЕР ТЕКСТА") { showThemeFontSettings() })
 
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(12, 14, 12, 14)
             setBackgroundColor(0xFF14212B.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(status)
 
@@ -306,18 +313,24 @@ class MainActivity : FragmentActivity() {
                 .show()
         })
 
-        val archiveSwitch = Switch(this).apply {
-            text = "Сохранять новые уведомления"
-            textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt())
-            isChecked = NotificationArchive.isEnabled(this@MainActivity)
-            setOnCheckedChangeListener { _, enabled ->
-                NotificationArchive.setEnabled(this@MainActivity, enabled)
-                refresh()
-            }
-            setPadding(4, 12, 4, 12)
+        root.addView(sectionLabel("НЕЗАВИСИМЫЕ ПЕРЕКЛЮЧАТЕЛИ АРХИВА"))
+
+        fun addArchiveSwitch(label: String, packageName: String) {
+            root.addView(Switch(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt())
+                isChecked = NotificationArchive.isEnabled(this@MainActivity, packageName)
+                setOnCheckedChangeListener { _, enabled ->
+                    NotificationArchive.setEnabled(this@MainActivity, packageName, enabled)
+                    refresh()
+                }
+                setPadding(4, 10, 4, 10)
+            })
         }
-        root.addView(archiveSwitch)
+
+        addArchiveSwitch("WhatsApp — архив ВКЛ / ВЫКЛ", "com.whatsapp")
+        addArchiveSwitch("WhatsApp Business — архив ВКЛ / ВЫКЛ", "com.whatsapp.w4b")
 
         root.addView(actionButton("ОБНОВИТЬ АРХИВ") { refresh() })
         root.addView(actionButton("ОЧИСТИТЬ АРХИВ") {
@@ -332,14 +345,21 @@ class MainActivity : FragmentActivity() {
                 .show()
         })
 
-        val archiveLabel = sectionLabel("ЛОКАЛЬНЫЙ АРХИВ")
+        val archiveLabel = sectionLabel("ANTI-DELETE · АРХИВ УВЕДОМЛЕНИЙ")
         root.addView(archiveLabel)
+        root.addView(TextView(this).apply {
+            text = "Сохранённые уведомления остаются в SAMURAI, даже если исходное уведомление исчезло. Сохраняется только текст, который Android показал SAMURAI; сообщения без уведомления восстановить невозможно."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 10)
+        })
 
         archiveView = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFE3EAF0.toInt())
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(archiveView)
 
@@ -373,6 +393,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(vaultContainer)
 
@@ -403,6 +424,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(importedChatContainer)
 
@@ -428,6 +450,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(statusContainer)
 
@@ -454,6 +477,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(timelineContainer)
 
@@ -499,6 +523,53 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(appLockNote)
 
+        root.addView(sectionLabel("SCREENSHOT PROTECTION"))
+        val screenshotProtectionSwitch = Switch(this).apply {
+            text = "Блокировать скриншоты и запись экрана"
+            textSize = 14f
+            setTextColor(0xFFE3EAF0.toInt())
+            isChecked = ScreenshotProtection.isEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, enabled ->
+                ScreenshotProtection.setEnabled(this@MainActivity, enabled)
+                applyPrivacyWindowFlags()
+            }
+            setPadding(4, 12, 4, 12)
+        }
+        root.addView(screenshotProtectionSwitch)
+        root.addView(TextView(this).apply {
+            text = "Android FLAG_SECURE скрывает защищённые окна от скриншотов и предпросмотра в Recents. Защита не распространяется на другие приложения."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 12)
+        })
+
+        root.addView(sectionLabel("CONTACT TIMELINE · ЛИЧНАЯ ИСТОРИЯ"))
+        root.addView(TextView(this).apply {
+            text = "Ручной журнал контактов. SAMURAI не читает адресную книгу и не отслеживает людей в фоне. Записи сохраняются локально в зашифрованном виде."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 10)
+        })
+        root.addView(actionButton("ДОБАВИТЬ СОБЫТИЕ КОНТАКТА") { showContactTimelineEntryDialog() })
+        root.addView(actionButton("ОЧИСТИТЬ CONTACT TIMELINE") {
+            AlertDialog.Builder(this)
+                .setTitle("Удалить историю контактов?")
+                .setMessage("Будут удалены все локальные зашифрованные записи Contact Timeline.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить") { _, _ ->
+                    ContactTimeline.clear(this)
+                    refreshContactTimeline()
+                }
+                .show()
+        })
+        contactTimelineContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
+        }
+        root.addView(contactTimelineContainer)
+
         root.addView(sectionLabel("PER-APP INTERNET BLOCK · VPN"))
         val vpnNote = TextView(this).apply {
             text = "Опциональная локальная VPN-блокировка только для WhatsApp и WhatsApp Business. Пока сервис активен, сообщения, звонки и резервное копирование WhatsApp не работают; остальные приложения используют обычную сеть. Если VPN-сервис остановится или аварийно завершится, Android может вернуть WhatsApp обычный маршрут. Это не системный Always-on/Lockdown kill switch, не One Tick и не скрывает подтверждения доставки."
@@ -511,6 +582,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(vpnContainer)
 
@@ -522,10 +594,120 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(note)
 
+        applyThemeToTree(root)
         setContentView(ScrollView(this).apply { addView(root) })
         contentRendered = true
         refresh()
         refreshStatusSaver()
+        refreshContactTimeline()
+    }
+
+    private fun showContactTimelineEntryDialog() {
+        val nameInput = EditText(this).apply {
+            hint = "Контакт / псевдоним"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val noteInput = EditText(this).apply {
+            hint = "Описание события"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            gravity = Gravity.TOP
+        }
+        val eventTypes = listOf(
+            "Звонок" to "CALL",
+            "Сообщение" to "MESSAGE",
+            "Встреча" to "MEETING",
+            "Заметка" to "NOTE",
+            "Напоминание" to "REMINDER"
+        )
+        val typeSelector = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                eventTypes.map { it.first }
+            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+            addView(nameInput)
+            addView(typeSelector)
+            addView(noteInput)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Новое событие Contact Timeline")
+            .setView(form)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("СОХРАНИТЬ", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val contact = nameInput.text.toString().trim()
+                val note = noteInput.text.toString().trim()
+                val eventType = eventTypes[typeSelector.selectedItemPosition].second
+                runCatching {
+                    ContactTimeline.add(this, contact, eventType, note, System.currentTimeMillis())
+                }.onSuccess {
+                    Toast.makeText(this, "Событие сохранено локально", Toast.LENGTH_SHORT).show()
+                    refreshContactTimeline()
+                    dialog.dismiss()
+                }.onFailure { error ->
+                    when {
+                        contact.isBlank() -> nameInput.error = "Укажи контакт или псевдоним"
+                        note.isBlank() -> noteInput.error = "Добавь описание события"
+                        else -> Toast.makeText(
+                            this,
+                            error.message ?: "Не удалось сохранить запись",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun refreshContactTimeline() {
+        if (!::contactTimelineContainer.isInitialized) return
+        contactTimelineContainer.removeAllViews()
+        val entries = ContactTimeline.list(this)
+        contactTimelineContainer.addView(TextView(this).apply {
+            text = "Записей: " + entries.size + " / 500"
+            textSize = 13f
+            setTextColor(0xFF00E68A.toInt())
+            setPadding(0, 0, 0, 8)
+        })
+        if (entries.isEmpty()) {
+            contactTimelineContainer.addView(TextView(this).apply {
+                text = "История контактов пока пуста. Добавь первое событие вручную."
+                textSize = 13f
+                setTextColor(0xFFE3EAF0.toInt())
+            })
+            applyThemeToCurrentContent()
+            return
+        }
+        entries.take(100).forEach { entry ->
+            val date = DateFormat.format("dd.MM.yyyy HH:mm", Date(entry.occurredAt))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 8, 0, 8)
+            }
+            row.addView(TextView(this).apply {
+                text = "[" + entry.eventType + "] " + entry.contactLabel + " · " + date + "\n" + entry.note
+                textSize = 13f
+                setTextColor(0xFFE3EAF0.toInt())
+            })
+            row.addView(actionButton("УДАЛИТЬ ЗАПИСЬ") {
+                ContactTimeline.delete(this, entry.id)
+                refreshContactTimeline()
+            })
+            contactTimelineContainer.addView(row)
+        }
+        applyThemeToCurrentContent()
     }
 
     private fun openStatusFolderPicker() {
@@ -571,6 +753,7 @@ class MainActivity : FragmentActivity() {
                 textSize = 13f
                 setTextColor(0xFFE3EAF0.toInt())
             })
+            applyThemeToCurrentContent()
             return
         }
         items.forEach { item ->
@@ -611,6 +794,7 @@ class MainActivity : FragmentActivity() {
             })
             statusContainer.addView(entry)
         }
+        applyThemeToCurrentContent()
     }
 
     private fun requestWhatsAppKillSwitch() {
@@ -667,10 +851,11 @@ class MainActivity : FragmentActivity() {
         ) {
             if (blocked) stopWhatsAppKillSwitch() else requestWhatsAppKillSwitch()
         })
+        applyThemeToCurrentContent()
     }
 
     private fun applyPrivacyWindowFlags() {
-        if (AppLock.isEnabled(this)) {
+        if (AppLock.isEnabled(this) || ScreenshotProtection.isEnabled(this)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -893,7 +1078,67 @@ class MainActivity : FragmentActivity() {
         text = value
         textSize = 16f
         setTextColor(0xFF00E68A.toInt())
+        tag = "SAMURAI_SECTION_LABEL"
         setPadding(0, 22, 0, 10)
+    }
+
+    private fun showThemeFontSettings() {
+        val choices = arrayOf("Цветовая тема", "Размер текста")
+        AlertDialog.Builder(this)
+            .setTitle("SAMURAI DISPLAY")
+            .setItems(choices) { _, which ->
+                if (which == 0) {
+                    val themes = arrayOf("OBSIDIAN · Emerald", "CRIMSON · Red", "ARCTIC · Blue")
+                    AlertDialog.Builder(this)
+                        .setTitle("Выбрать тему")
+                        .setItems(themes) { _, selected ->
+                            ThemeFontSettings.setTheme(this, SamuraiTheme.values()[selected])
+                            render()
+                        }
+                        .show()
+                } else {
+                    val scales = arrayOf(0.9f, 1.0f, 1.1f, 1.2f)
+                    val labels = arrayOf("Компактный · 90%", "Стандарт · 100%", "Крупнее · 110%", "Максимум · 120%")
+                    AlertDialog.Builder(this)
+                        .setTitle("Размер текста")
+                        .setItems(labels) { _, selected ->
+                            ThemeFontSettings.setFontScale(this, scales[selected])
+                            render()
+                        }
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    private fun applyThemeToCurrentContent() {
+        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
+        applyThemeToTree(content)
+    }
+
+    private fun applyThemeToTree(root: android.view.View) {
+        val palette = ThemeFontSettings.palette(this)
+        val scale = ThemeFontSettings.fontScale(this)
+        root.setBackgroundColor(palette.background)
+        fun visit(view: android.view.View) {
+            if (view is TextView) {
+                view.setTextColor(if (view.tag == "SAMURAI_SECTION_LABEL") palette.accent else palette.text)
+                if (view.tag == "SAMURAI_SURFACE") view.setBackgroundColor(palette.surface)
+                // Preserve original SP size so repeated refreshes never compound scaling.
+                val baseSizeSp = baseTextSizesSp.getOrPut(view) {
+                    view.textSize / resources.displayMetrics.scaledDensity
+                }
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSizeSp * scale)
+                if (view is Button) {
+                    view.setBackgroundColor(palette.accent)
+                    view.setTextColor(palette.background)
+                }
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) visit(view.getChildAt(i))
+            }
+        }
+        visit(root)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -908,11 +1153,17 @@ class MainActivity : FragmentActivity() {
             contentResolver,
             "enabled_notification_listeners"
         )?.split(':')?.contains(component.flattenToString()) == true
-        val archiveEnabled = NotificationArchive.isEnabled(this)
+        val whatsappArchiveEnabled = NotificationArchive.isEnabled(this, "com.whatsapp")
+        val businessArchiveEnabled = NotificationArchive.isEnabled(this, "com.whatsapp.w4b")
         status.text = when {
             !accessGranted -> "СТАТУС: НУЖНО РАЗРЕШИТЬ ДОСТУП К УВЕДОМЛЕНИЯМ"
-            !archiveEnabled -> "СТАТУС: АРХИВ ПРИОСТАНОВЛЕН"
-            else -> "СТАТУС: ЛОКАЛЬНЫЙ АРХИВ АКТИВЕН"
+            !whatsappArchiveEnabled && !businessArchiveEnabled -> "СТАТУС: ОБА АРХИВА ПРИОСТАНОВЛЕНЫ"
+            else -> buildString {
+                append("СТАТУС: ")
+                append(if (whatsappArchiveEnabled) "WHATSAPP ВКЛ" else "WHATSAPP ВЫКЛ")
+                append(" · ")
+                append(if (businessArchiveEnabled) "BUSINESS ВКЛ" else "BUSINESS ВЫКЛ")
+            }
         }
 
         val records = NotificationArchive.readAll(this)
@@ -929,6 +1180,7 @@ class MainActivity : FragmentActivity() {
         if (::importedChatContainer.isInitialized) renderImportedChats()
         if (::timelineContainer.isInitialized) renderTimeline()
         if (::vpnContainer.isInitialized) refreshVpnControl()
+        applyThemeToCurrentContent()
     }
 
     private fun renderTimeline() {
