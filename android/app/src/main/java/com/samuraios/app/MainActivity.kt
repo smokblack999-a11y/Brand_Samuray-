@@ -90,6 +90,21 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(Color.rgb(5, 8, 17)) }
         statusText = TextView(this).apply { text = "SamuraiOS: запуск..."; textSize = 20f; setTextColor(Color.rgb(0, 255, 136)); setPadding(0, 0, 0, 12) }
         root.addView(statusText)
+        root.addView(Button(this).apply {
+            text = "SAMURAI WHATSAPP COMMAND CENTER"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(164, 24, 42))
+            setOnClickListener {
+                runCatching {
+                    startActivity(android.content.Intent().setClassName(
+                        this@MainActivity,
+                        "com.samurai.whatsapp.MainActivity"
+                    ))
+                }.onFailure {
+                    showToast("WhatsApp Hub не удалось открыть: ${it.message}")
+                }
+            }
+        })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         root.addView(previewView, LinearLayout.LayoutParams(-1, 520))
         root.addView(Button(this).apply { text = "СНЯТЬ ФОТО + GPS"; setOnClickListener { capturePhoto() } })
