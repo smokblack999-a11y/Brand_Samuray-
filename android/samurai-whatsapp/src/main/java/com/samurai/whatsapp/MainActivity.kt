@@ -285,6 +285,7 @@ class MainActivity : FragmentActivity() {
             setPadding(0, 6, 0, 20)
         }
         root.addView(subtitle)
+        root.addView(actionButton("ТЕМА / РАЗМЕР ТЕКСТА") { showThemeFontSettings() })
 
         status = TextView(this).apply {
             textSize = 14f
@@ -551,6 +552,7 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(note)
 
+        applyThemeToTree(root)
         setContentView(ScrollView(this).apply { addView(root) })
         contentRendered = true
         refresh()
@@ -989,7 +991,57 @@ class MainActivity : FragmentActivity() {
         text = value
         textSize = 16f
         setTextColor(0xFF00E68A.toInt())
+        tag = "SAMURAI_SECTION_LABEL"
         setPadding(0, 22, 0, 10)
+    }
+
+    private fun showThemeFontSettings() {
+        val choices = arrayOf("Цветовая тема", "Размер текста")
+        AlertDialog.Builder(this)
+            .setTitle("SAMURAI DISPLAY")
+            .setItems(choices) { _, which ->
+                if (which == 0) {
+                    val themes = arrayOf("OBSIDIAN · Emerald", "CRIMSON · Red", "ARCTIC · Blue")
+                    AlertDialog.Builder(this)
+                        .setTitle("Выбрать тему")
+                        .setItems(themes) { _, selected ->
+                            ThemeFontSettings.setTheme(this, SamuraiTheme.values()[selected])
+                            render()
+                        }
+                        .show()
+                } else {
+                    val scales = arrayOf(0.9f, 1.0f, 1.1f, 1.2f)
+                    val labels = arrayOf("Компактный · 90%", "Стандарт · 100%", "Крупнее · 110%", "Максимум · 120%")
+                    AlertDialog.Builder(this)
+                        .setTitle("Размер текста")
+                        .setItems(labels) { _, selected ->
+                            ThemeFontSettings.setFontScale(this, scales[selected])
+                            render()
+                        }
+                        .show()
+                }
+            }
+            .show()
+    }
+
+    private fun applyThemeToTree(root: android.view.View) {
+        val palette = ThemeFontSettings.palette(this)
+        val scale = ThemeFontSettings.fontScale(this)
+        root.setBackgroundColor(palette.background)
+        fun visit(view: android.view.View) {
+            if (view is TextView) {
+                view.setTextColor(if (view.tag == "SAMURAI_SECTION_LABEL") palette.accent else palette.text)
+                view.textSize = view.textSize / resources.displayMetrics.scaledDensity * scale
+                if (view is Button) {
+                    view.setBackgroundColor(palette.accent)
+                    view.setTextColor(palette.background)
+                }
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) visit(view.getChildAt(i))
+            }
+        }
+        visit(root)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
