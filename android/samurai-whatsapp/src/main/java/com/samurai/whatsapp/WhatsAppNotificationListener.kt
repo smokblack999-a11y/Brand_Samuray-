@@ -10,6 +10,43 @@ import androidx.core.app.NotificationCompat
  * This does not access WhatsApp private storage or alter WhatsApp protocol state.
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification,
+        rankingMap: NotificationListenerService.RankingMap,
+        reason: Int
+    ) {
+        recordRemoval(sbn, removalReason(reason))
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        recordRemoval(sbn, "UNKNOWN")
+    }
+
+    private fun recordRemoval(sbn: StatusBarNotification, reason: String) {
+        if (sbn.packageName !in SUPPORTED_PACKAGES) return
+        if (!NotificationArchive.isEnabled(applicationContext, sbn.packageName)) return
+        runCatching {
+            MessageTimeline.recordNotificationRemoved(
+                applicationContext,
+                sbn.packageName,
+                sbn.key,
+                reason
+            )
+        }
+    }
+
+    private fun removalReason(reason: Int): String = when (reason) {
+        NotificationListenerService.REASON_APP_CANCEL,
+        NotificationListenerService.REASON_APP_CANCEL_ALL -> "APP_CANCEL"
+        NotificationListenerService.REASON_CANCEL,
+        NotificationListenerService.REASON_CANCEL_ALL,
+        NotificationListenerService.REASON_BUNDLE_DISMISSED -> "USER_DISMISS_OR_CANCEL"
+        NotificationListenerService.REASON_TIMEOUT -> "TIMEOUT"
+        NotificationListenerService.REASON_CLICK -> "CLICK"
+        else -> "OTHER"
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in SUPPORTED_PACKAGES) return
 
