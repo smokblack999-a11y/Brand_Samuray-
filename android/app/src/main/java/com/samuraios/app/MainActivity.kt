@@ -3,12 +3,15 @@ package com.samuraios.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -87,45 +90,185 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(Color.rgb(5, 8, 17)) }
-        statusText = TextView(this).apply { text = "SamuraiOS: запуск..."; textSize = 20f; setTextColor(Color.rgb(0, 255, 136)); setPadding(0, 0, 0, 12) }
-        root.addView(statusText)
-        root.addView(Button(this).apply {
-            text = "SAMURAI WHATSAPP COMMAND CENTER"
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(28))
+            setBackgroundColor(Color.rgb(5, 9, 18))
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+        }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = panelBackground(0xFF101C2C.toInt(), 0xFF00D98B.toInt(), 22)
+        }
+        top.addView(TextView(this).apply {
+            text = "S A M U R A I   /   X10"
+            textSize = 12f
+            letterSpacing = 0.18f
+            setTextColor(0xFF00E69A.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        top.addView(TextView(this).apply {
+            text = "COMMAND DECK"
+            textSize = 30f
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(164, 24, 42))
-            setOnClickListener {
-                runCatching {
-                    startActivity(android.content.Intent().setClassName(
-                        this@MainActivity,
-                        "com.samurai.whatsapp.MainActivity"
-                    ))
-                }.onFailure {
-                    showToast("WhatsApp Hub не удалось открыть: ${it.message}")
-                }
-            }
+            typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+            setPadding(0, dp(7), 0, dp(3))
+        })
+        top.addView(TextView(this).apply {
+            text = "Одна система. Локальный контроль. Подключённые каналы."
+            textSize = 13f
+            setTextColor(0xFF9AABBE.toInt())
+        })
+        statusText = TextView(this).apply {
+            text = "SYSTEM / INITIALIZING"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF07140F.toInt())
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = panelBackground(0xFF00E69A.toInt(), 0xFF00E69A.toInt(), 20)
+        }
+        top.addView(statusText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+        page.addView(top)
+
+        page.addView(sectionHeading("01  /  COMMUNICATION"))
+        val whatsAppCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = panelBackground(0xFF21121B.toInt(), 0xFF9C2948.toInt(), 20)
+        }
+        whatsAppCard.addView(TextView(this).apply {
+            text = "WHATSAPP COMPANION"
+            textSize = 11f
+            letterSpacing = 0.14f
+            setTextColor(0xFFFF8BA5.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        whatsAppCard.addView(TextView(this).apply {
+            text = "Message archive. Media vault. Status tools."
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        whatsAppCard.addView(TextView(this).apply {
+            text = "Официальное приложение WhatsApp остаётся каналом отправки и звонков. SAMURAI хранит только данные, доступные Android и выбранные тобой экспорты."
+            textSize = 12f
+            setTextColor(0xFFC6B4BC.toInt())
+        })
+        whatsAppCard.addView(deckButton("ОТКРЫТЬ WHATSAPP COMMAND CENTER", 0xFF9C2948.toInt()) {
+            runCatching {
+                startActivity(android.content.Intent().setClassName(
+                    this@MainActivity,
+                    "com.samurai.whatsapp.MainActivity"
+                ))
+            }.onFailure { showToast("WhatsApp Hub не удалось открыть: ${it.message}") }
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(14) })
+        page.addView(whatsAppCard)
+
+        page.addView(sectionHeading("02  /  REAL VISION"))
+        val cameraCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = panelBackground(0xFF101A27.toInt(), 0xFF263A50.toInt(), 18)
+        }
+        cameraCard.addView(TextView(this).apply {
+            text = "CAMERA / GPS CAPTURE"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
         })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
-        root.addView(previewView, LinearLayout.LayoutParams(-1, 520))
-        root.addView(Button(this).apply { text = "СНЯТЬ ФОТО + GPS"; setOnClickListener { capturePhoto() } })
-        root.addView(Button(this).apply { text = "ИМПОРТИРОВАТЬ ИЗ ГАЛЕРЕИ"; setOnClickListener { galleryPicker.launch("image/*") } })
-        root.addView(TextView(this).apply { text = "Галерея SamuraiOS — приватная копия"; textSize = 18f; setTextColor(Color.WHITE); setPadding(0, 18, 0, 8) })
-        galleryContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(galleryContainer)
-        root.addView(TextView(this).apply { text = "Telegram"; textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 24, 0, 8) })
-        root.addView(Button(this).apply { text = "Мой Telegram"; setOnClickListener { loadMe() } })
-        root.addView(Button(this).apply { text = "Диалоги"; setOnClickListener { loadDialogs() } })
-        chatIdInput = EditText(this).apply { hint = "Chat ID, например -100..."; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-        root.addView(chatIdInput, LinearLayout.LayoutParams(-1, -2))
-        root.addView(Button(this).apply { text = "Загрузить сообщения"; setOnClickListener { loadMessages() } })
-        messageInput = EditText(this).apply { hint = "Сообщение..."; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); minLines = 3; gravity = Gravity.TOP }
-        root.addView(messageInput, LinearLayout.LayoutParams(-1, -2))
-        root.addView(Button(this).apply { text = "ОТПРАВИТЬ СООБЩЕНИЕ"; setOnClickListener { sendTelegramMessage() } })
-        root.addView(Button(this).apply { text = "ОТПРАВИТЬ ВЫБРАННОЕ ФОТО"; setOnClickListener { sendSelectedPhoto() } })
-        outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
-        root.addView(outputText)
-        setContentView(ScrollView(this).apply { addView(root) })
+        cameraCard.addView(previewView, LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(12) })
+        cameraCard.addView(deckButton("СНЯТЬ ФОТО + GPS", 0xFF087B61.toInt()) { capturePhoto() })
+        cameraCard.addView(deckButton("ИМПОРТИРОВАТЬ ИЗ ГАЛЕРЕИ", 0xFF1B344A.toInt()) { galleryPicker.launch("image/*") })
+        page.addView(cameraCard)
+
+        page.addView(sectionHeading("03  /  PRIVATE GALLERY"))
+        galleryContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = panelBackground(0xFF0D1622.toInt(), 0xFF263A50.toInt(), 16)
+        }
+        page.addView(galleryContainer)
+
+        page.addView(sectionHeading("04  /  TELEGRAM BRIDGE"))
+        val telegramCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = panelBackground(0xFF101A27.toInt(), 0xFF263A50.toInt(), 18)
+        }
+        telegramCard.addView(deckButton("МОЙ TELEGRAM", 0xFF1B344A.toInt()) { loadMe() })
+        telegramCard.addView(deckButton("ДИАЛОГИ", 0xFF1B344A.toInt()) { loadDialogs() })
+        chatIdInput = EditText(this).apply {
+            hint = "Chat ID, например -100..."
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8191A3.toInt())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = panelBackground(0xFF08111D.toInt(), 0xFF30465D.toInt(), 12)
+        }
+        telegramCard.addView(chatIdInput, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        telegramCard.addView(deckButton("ЗАГРУЗИТЬ СООБЩЕНИЯ", 0xFF1B344A.toInt()) { loadMessages() })
+        messageInput = EditText(this).apply {
+            hint = "Сообщение..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8191A3.toInt())
+            minLines = 3
+            gravity = Gravity.TOP
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panelBackground(0xFF08111D.toInt(), 0xFF30465D.toInt(), 12)
+        }
+        telegramCard.addView(messageInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        telegramCard.addView(deckButton("ОТПРАВИТЬ СООБЩЕНИЕ", 0xFF087B61.toInt()) { sendTelegramMessage() })
+        telegramCard.addView(deckButton("ОТПРАВИТЬ ВЫБРАННОЕ ФОТО", 0xFF1B344A.toInt()) { sendSelectedPhoto() })
+        page.addView(telegramCard)
+
+        outputText = TextView(this).apply {
+            text = "SYSTEM LOG / Ожидание команды."
+            textSize = 12f
+            setTextColor(0xFFB8C6D6.toInt())
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = panelBackground(0xFF080F19.toInt(), 0xFF263A50.toInt(), 14)
+        }
+        page.addView(sectionHeading("SYSTEM LOG"))
+        page.addView(outputText)
+        setContentView(scroll)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun panelBackground(fill: Int, stroke: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun sectionHeading(value: String): TextView = TextView(this).apply {
+        text = value
+        textSize = 11f
+        letterSpacing = 0.12f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(0xFF00D991.toInt())
+        setPadding(dp(3), dp(22), dp(3), dp(9))
+    }
+
+    private fun deckButton(label: String, color: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = panelBackground(color, color, 12)
+            isAllCaps = false
+            setOnClickListener { action() }
+        }
 
     private fun startCamera() {
         val future = ProcessCameraProvider.getInstance(this)
