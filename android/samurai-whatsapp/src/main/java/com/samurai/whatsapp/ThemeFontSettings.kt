@@ -26,7 +26,7 @@ internal object ThemeFontSettings {
     private const val FONT_SCALE_KEY = "font_scale"
 
     fun theme(context: Context): SamuraiTheme =
-        SamuraiTheme.fromId(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(THEME_KEY, OBSIDIAN.id) ?: OBSIDIAN.id)
+        SamuraiTheme.fromId(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(THEME_KEY, SamuraiTheme.OBSIDIAN.id) ?: SamuraiTheme.OBSIDIAN.id)
 
     fun setTheme(context: Context, theme: SamuraiTheme) {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(THEME_KEY, theme.id).commit()) {
