@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -29,6 +30,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var statusContainer: LinearLayout
     private lateinit var timelineContainer: LinearLayout
     private lateinit var vpnContainer: LinearLayout
+    private lateinit var contactTimelineContainer: LinearLayout
     private var pendingExportId: String? = null
     private var contentRendered = false
     private var authInProgress = false
@@ -58,6 +60,7 @@ class MainActivity : FragmentActivity() {
         if (::status.isInitialized) refresh()
         if (::statusContainer.isInitialized) refreshStatusSaver()
         if (::vpnContainer.isInitialized) refreshVpnControl()
+        if (::contactTimelineContainer.isInitialized) refreshContactTimeline()
     }
 
     override fun onStop() {
@@ -499,6 +502,32 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(appLockNote)
 
+        root.addView(sectionLabel("CONTACT TIMELINE · ЛИЧНАЯ ИСТОРИЯ"))
+        root.addView(TextView(this).apply {
+            text = "Ручной журнал контактов. SAMURAI не читает адресную книгу и не отслеживает людей в фоне. Записи сохраняются локально в зашифрованном виде."
+            textSize = 12f
+            setTextColor(0xFF9AA8B5.toInt())
+            setPadding(0, 0, 0, 10)
+        })
+        root.addView(actionButton("ДОБАВИТЬ СОБЫТИЕ КОНТАКТА") { showContactTimelineEntryDialog() })
+        root.addView(actionButton("ОЧИСТИТЬ CONTACT TIMELINE") {
+            AlertDialog.Builder(this)
+                .setTitle("Удалить историю контактов?")
+                .setMessage("Будут удалены все локальные зашифрованные записи Contact Timeline.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить") { _, _ ->
+                    ContactTimeline.clear(this)
+                    refreshContactTimeline()
+                }
+                .show()
+        })
+        contactTimelineContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(0xFF101923.toInt())
+        }
+        root.addView(contactTimelineContainer)
+
         root.addView(sectionLabel("PER-APP INTERNET BLOCK · VPN"))
         val vpnNote = TextView(this).apply {
             text = "Опциональная локальная VPN-блокировка только для WhatsApp и WhatsApp Business. Пока сервис активен, сообщения, звонки и резервное копирование WhatsApp не работают; остальные приложения используют обычную сеть. Если VPN-сервис остановится или аварийно завершится, Android может вернуть WhatsApp обычный маршрут. Это не системный Always-on/Lockdown kill switch, не One Tick и не скрывает подтверждения доставки."
@@ -526,6 +555,73 @@ class MainActivity : FragmentActivity() {
         contentRendered = true
         refresh()
         refreshStatusSaver()
+        refreshContactTimeline()
+    }
+
+    private fun showContactTimelineEntryDialog() {
+        val nameInput = EditText(this).apply { hint = "Контакт / псевдоним" }
+        val noteInput = EditText(this).apply { hint = "Описание события" }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+            addView(nameInput)
+            addView(noteInput)
+        }
+        val types = arrayOf("CALL", "MESSAGE", "MEETING", "NOTE", "REMINDER")
+        AlertDialog.Builder(this)
+            .setTitle("Новое событие Contact Timeline")
+            .setView(form)
+            .setNegativeButton("Отмена", null)
+            .setItems(types) { _, selected ->
+                val contact = nameInput.text.toString().trim()
+                val note = noteInput.text.toString().trim()
+                runCatching {
+                    ContactTimeline.add(this, contact, types[selected], note, System.currentTimeMillis())
+                }.onSuccess {
+                    Toast.makeText(this, "Событие сохранено локально", Toast.LENGTH_SHORT).show()
+                    refreshContactTimeline()
+                }.onFailure { error ->
+                    Toast.makeText(this, error.message ?: "Не удалось сохранить запись", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun refreshContactTimeline() {
+        if (!::contactTimelineContainer.isInitialized) return
+        contactTimelineContainer.removeAllViews()
+        val entries = ContactTimeline.list(this)
+        contactTimelineContainer.addView(TextView(this).apply {
+            text = "Записей: " + entries.size + " / 500"
+            textSize = 13f
+            setTextColor(0xFF00E68A.toInt())
+            setPadding(0, 0, 0, 8)
+        })
+        if (entries.isEmpty()) {
+            contactTimelineContainer.addView(TextView(this).apply {
+                text = "История контактов пока пуста. Добавь первое событие вручную."
+                textSize = 13f
+                setTextColor(0xFFE3EAF0.toInt())
+            })
+            return
+        }
+        entries.take(100).forEach { entry ->
+            val date = DateFormat.format("dd.MM.yyyy HH:mm", Date(entry.occurredAt))
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 8, 0, 8)
+            }
+            row.addView(TextView(this).apply {
+                text = "[" + entry.eventType + "] " + entry.contactLabel + " · " + date + "\n" + entry.note
+                textSize = 13f
+                setTextColor(0xFFE3EAF0.toInt())
+            })
+            row.addView(actionButton("УДАЛИТЬ ЗАПИСЬ") {
+                ContactTimeline.delete(this, entry.id)
+                refreshContactTimeline()
+            })
+            contactTimelineContainer.addView(row)
+        }
     }
 
     private fun openStatusFolderPicker() {
