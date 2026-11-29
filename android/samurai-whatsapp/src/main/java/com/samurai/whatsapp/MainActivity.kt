@@ -288,6 +288,31 @@ class MainActivity : FragmentActivity() {
         root.addView(subtitle)
         root.addView(buildBlackCoreDashboard())
 
+        lateinit var archiveTarget: TextView
+        lateinit var vaultTarget: TextView
+        lateinit var chatsTarget: TextView
+        lateinit var timelineTarget: TextView
+        lateinit var securityTarget: TextView
+        lateinit var networkTarget: TextView
+        val mainScroll = ScrollView(this)
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 14, 0, 12)
+        }
+        val navigationScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(navigation)
+        }
+        listOf(
+            "АРХИВ" to { mainScroll.smoothScrollTo(0, archiveTarget.top) },
+            "VAULT" to { mainScroll.smoothScrollTo(0, vaultTarget.top) },
+            "ЧАТЫ" to { mainScroll.smoothScrollTo(0, chatsTarget.top) },
+            "TIMELINE" to { mainScroll.smoothScrollTo(0, timelineTarget.top) },
+            "ЗАЩИТА" to { mainScroll.smoothScrollTo(0, securityTarget.top) },
+            "СЕТЬ" to { mainScroll.smoothScrollTo(0, networkTarget.top) }
+        ).forEach { (label, action) -> navigation.addView(navButton(label, action)) }
+        root.addView(navigationScroll)
+
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFFFFFFFF.toInt())
@@ -337,8 +362,8 @@ class MainActivity : FragmentActivity() {
                 .show()
         })
 
-        val archiveLabel = sectionLabel("ЛОКАЛЬНЫЙ АРХИВ")
-        root.addView(archiveLabel)
+        archiveTarget = sectionLabel("ЛОКАЛЬНЫЙ АРХИВ")
+        root.addView(archiveTarget)
 
         archiveView = TextView(this).apply {
             textSize = 14f
@@ -348,7 +373,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(archiveView)
 
-        root.addView(sectionLabel("ЗАЩИЩЁННОЕ МЕДИА-ХРАНИЛИЩЕ"))
+        vaultTarget = sectionLabel("ЗАЩИЩЁННОЕ МЕДИА-ХРАНИЛИЩЕ")
+        root.addView(vaultTarget)
 
         val vaultNote = TextView(this).apply {
             text = "Выбирай фото, видео и аудио через системный выбор Android. Файлы шифруются и хранятся локально. Лимит одного файла — 250 МиБ, общий лимит — 1 ГиБ, максимум — 100 файлов. View Once не обходится."
@@ -381,7 +407,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(vaultContainer)
 
-        root.addView(sectionLabel("ИМПОРТ ИСТОРИИ WHATSAPP"))
+        chatsTarget = sectionLabel("ИМПОРТ ИСТОРИИ WHATSAPP")
+        root.addView(chatsTarget)
         val exportNote = TextView(this).apply {
             text = "Импортируй собственный экспорт чата из WhatsApp (.txt или .zip). SAMURAI не читает закрытую базу WhatsApp. История сохраняется отдельно и шифруется на устройстве."
             textSize = 12f
@@ -436,7 +463,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(statusContainer)
 
-        root.addView(sectionLabel("MESSAGE TIMELINE · ЖУРНАЛ ДОКАЗАТЕЛЬНЫХ СОБЫТИЙ"))
+        timelineTarget = sectionLabel("MESSAGE TIMELINE · ЖУРНАЛ ДОКАЗАТЕЛЬНЫХ СОБЫТИЙ")
+        root.addView(timelineTarget)
         val timelineNote = TextView(this).apply {
             text = "Показываются только события, которые SAMURAI реально наблюдал: уведомления и импорт истории. Отсутствие отметки о прочтении не означает, что сообщение не прочитано."
             textSize = 12f
@@ -462,7 +490,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(timelineContainer)
 
-        root.addView(sectionLabel("APP LOCK · ЗАЩИТА ПРИЛОЖЕНИЯ"))
+        securityTarget = sectionLabel("APP LOCK · ЗАЩИТА ПРИЛОЖЕНИЯ")
+        root.addView(securityTarget)
         root.addView(actionButton(
             if (AppLock.isEnabled(this)) "ОТКЛЮЧИТЬ APP LOCK" else "ВКЛЮЧИТЬ БИОМЕТРИЮ / PIN"
         ) {
@@ -504,7 +533,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(appLockNote)
 
-        root.addView(sectionLabel("PER-APP INTERNET BLOCK · VPN"))
+        networkTarget = sectionLabel("PER-APP INTERNET BLOCK · VPN")
+        root.addView(networkTarget)
         val vpnNote = TextView(this).apply {
             text = "Опциональная локальная VPN-блокировка только для WhatsApp и WhatsApp Business. Пока сервис активен, сообщения, звонки и резервное копирование WhatsApp не работают; остальные приложения используют обычную сеть. Если VPN-сервис остановится или аварийно завершится, Android может вернуть WhatsApp обычный маршрут. Это не системный Always-on/Lockdown kill switch, не One Tick и не скрывает подтверждения доставки."
             textSize = 12f
@@ -527,7 +557,8 @@ class MainActivity : FragmentActivity() {
         }
         root.addView(note)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        mainScroll.addView(root)
+        setContentView(mainScroll)
         contentRendered = true
         refresh()
         refreshStatusSaver()
@@ -581,6 +612,31 @@ class MainActivity : FragmentActivity() {
         })
         return panel
     }
+
+    private fun navButton(label: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 10f
+            letterSpacing = 0.04f
+            isAllCaps = false
+            setTextColor(0xFFBFEBD2.toInt())
+            background = GradientDrawable().apply {
+                setColor(0xFF13221B.toInt())
+                cornerRadius = 999f
+                setStroke(1, 0xFF315B45.toInt())
+            }
+            minHeight = (38 * resources.displayMetrics.density).toInt()
+            setPadding(14, 0, 14, 0)
+            val margin = (5 * resources.displayMetrics.density).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = margin
+                rightMargin = margin
+            }
+            setOnClickListener { action() }
+        }
 
     private fun metricTile(label: String, value: String): LinearLayout =
         LinearLayout(this).apply {
