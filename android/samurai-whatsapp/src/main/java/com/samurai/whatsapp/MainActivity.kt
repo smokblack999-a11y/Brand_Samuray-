@@ -20,6 +20,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Date
+import java.util.WeakHashMap
 import androidx.fragment.app.FragmentActivity
 
 class MainActivity : FragmentActivity() {
@@ -35,6 +36,7 @@ class MainActivity : FragmentActivity() {
     private var contentRendered = false
     private var authInProgress = false
     private var backgroundedAt = 0L
+    private val baseTextSizesSp = WeakHashMap<TextView, Float>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -385,6 +387,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(vaultContainer)
 
@@ -415,6 +418,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(importedChatContainer)
 
@@ -440,6 +444,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(statusContainer)
 
@@ -466,6 +471,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(timelineContainer)
 
@@ -554,6 +560,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(contactTimelineContainer)
 
@@ -569,6 +576,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFF101923.toInt())
+            tag = "SAMURAI_SURFACE"
         }
         root.addView(vpnContainer)
 
@@ -673,6 +681,7 @@ class MainActivity : FragmentActivity() {
                 textSize = 13f
                 setTextColor(0xFFE3EAF0.toInt())
             })
+            applyThemeToCurrentContent()
             return
         }
         entries.take(100).forEach { entry ->
@@ -692,6 +701,7 @@ class MainActivity : FragmentActivity() {
             })
             contactTimelineContainer.addView(row)
         }
+        applyThemeToCurrentContent()
     }
 
     private fun openStatusFolderPicker() {
@@ -737,6 +747,7 @@ class MainActivity : FragmentActivity() {
                 textSize = 13f
                 setTextColor(0xFFE3EAF0.toInt())
             })
+            applyThemeToCurrentContent()
             return
         }
         items.forEach { item ->
@@ -777,6 +788,7 @@ class MainActivity : FragmentActivity() {
             })
             statusContainer.addView(entry)
         }
+        applyThemeToCurrentContent()
     }
 
     private fun requestWhatsAppKillSwitch() {
@@ -833,6 +845,7 @@ class MainActivity : FragmentActivity() {
         ) {
             if (blocked) stopWhatsAppKillSwitch() else requestWhatsAppKillSwitch()
         })
+        applyThemeToCurrentContent()
     }
 
     private fun applyPrivacyWindowFlags() {
@@ -1092,6 +1105,11 @@ class MainActivity : FragmentActivity() {
             .show()
     }
 
+    private fun applyThemeToCurrentContent() {
+        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
+        applyThemeToTree(content)
+    }
+
     private fun applyThemeToTree(root: android.view.View) {
         val palette = ThemeFontSettings.palette(this)
         val scale = ThemeFontSettings.fontScale(this)
@@ -1100,7 +1118,11 @@ class MainActivity : FragmentActivity() {
             if (view is TextView) {
                 view.setTextColor(if (view.tag == "SAMURAI_SECTION_LABEL") palette.accent else palette.text)
                 if (view.tag == "SAMURAI_SURFACE") view.setBackgroundColor(palette.surface)
-                view.textSize = view.textSize / resources.displayMetrics.scaledDensity * scale
+                // Preserve original SP size so repeated refreshes never compound scaling.
+                val baseSizeSp = baseTextSizesSp.getOrPut(view) {
+                    view.textSize / resources.displayMetrics.scaledDensity
+                }
+                view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSizeSp * scale)
                 if (view is Button) {
                     view.setBackgroundColor(palette.accent)
                     view.setTextColor(palette.background)
@@ -1146,6 +1168,7 @@ class MainActivity : FragmentActivity() {
         if (::importedChatContainer.isInitialized) renderImportedChats()
         if (::timelineContainer.isInitialized) renderTimeline()
         if (::vpnContainer.isInitialized) refreshVpnControl()
+        applyThemeToCurrentContent()
     }
 
     private fun renderTimeline() {
