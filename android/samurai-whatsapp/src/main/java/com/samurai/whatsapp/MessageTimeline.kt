@@ -78,6 +78,28 @@ internal object MessageTimeline {
     }
 
     @Synchronized
+    fun recordNotificationRemoved(
+        context: Context,
+        packageName: String,
+        notificationKey: String,
+        reason: String
+    ) {
+        require(packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b")
+        require(reason in ALLOWED_NOTIFICATION_REMOVAL_REASONS)
+        val sourceReference = sha256("$packageName|$notificationKey")
+        append(
+            context,
+            eventType = "NOTIFICATION_REMOVED",
+            source = "ANDROID_NOTIFICATION",
+            reference = sourceReference,
+            eventTime = null,
+            summary = (if (packageName == "com.whatsapp.w4b") "WhatsApp Business" else "WhatsApp") +
+                " notification removed by Android ($reason); message deletion is not confirmed",
+            stableId = "notification-removed:$sourceReference:$reason"
+        )
+    }
+
+    @Synchronized
     fun recordChatExportImported(
         context: Context,
         sourceHash: String,
@@ -216,6 +238,7 @@ internal object MessageTimeline {
 
     private val ALLOWED_EVENT_TYPES = setOf(
         "INCOMING_NOTIFICATION_CAPTURED",
+        "NOTIFICATION_REMOVED",
         "CHAT_EXPORT_IMPORTED",
         "SERVER_ACCEPTED",
         "DEVICE_DELIVERED",
@@ -223,6 +246,14 @@ internal object MessageTimeline {
         "MEDIA_PLAYED",
         "PRESENCE_ONLINE_OBSERVED",
         "PRESENCE_OFFLINE_OBSERVED"
+    )
+    private val ALLOWED_NOTIFICATION_REMOVAL_REASONS = setOf(
+        "APP_CANCEL",
+        "USER_DISMISS_OR_CANCEL",
+        "TIMEOUT",
+        "CLICK",
+        "OTHER",
+        "UNKNOWN"
     )
     private val ALLOWED_SOURCES = setOf(
         "ANDROID_NOTIFICATION",
