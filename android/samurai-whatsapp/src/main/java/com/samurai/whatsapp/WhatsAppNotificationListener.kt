@@ -10,6 +10,17 @@ import androidx.core.app.NotificationCompat
  * This does not access WhatsApp private storage or alter WhatsApp protocol state.
  */
 class WhatsAppNotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        // Recover notifications that are still active after SAMURAI reconnects.
+        // Archive deduplication prevents replaying the same notification twice.
+        runCatching {
+            getActiveNotifications().forEach { notification ->
+                onNotificationPosted(notification)
+            }
+        }
+    }
+
     override fun onNotificationRemoved(
         sbn: StatusBarNotification,
         rankingMap: NotificationListenerService.RankingMap,
