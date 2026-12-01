@@ -7,6 +7,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
@@ -45,6 +48,7 @@ class LauncherActivity : Activity() {
     private lateinit var batteryView: TextView
     private lateinit var channelView: TextView
     private lateinit var appList: LinearLayout
+    private var batteryReceiverRegistered = false
     private lateinit var appSearch: EditText
     private var cachedApps: List<ResolveInfo> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
@@ -73,14 +77,23 @@ class LauncherActivity : Activity() {
         super.onResume()
         handler.removeCallbacks(clockTick)
         handler.post(clockTick)
-        runCatching { registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+        runCatching {
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(batteryReceiver, filter)
+            batteryReceiverRegistered = true
+        }
+        refreshNetworkStatus()
         refreshChannels()
         refreshApps()
     }
 
     override fun onPause() {
         handler.removeCallbacks(clockTick)
-        runCatching { unregisterReceiver(batteryReceiver) }
+        if (batteryReceiverRegistered) {
+            runCatching { unregisterReceiver(batteryReceiver) }
+            batteryReceiverRegistered = false
+        }
         super.onPause()
     }
 
@@ -123,8 +136,12 @@ class LauncherActivity : Activity() {
         }
         batteryView = label("BATTERY  --", white, 11f, true)
         telemetry.addView(batteryView, LinearLayout.LayoutParams(0, -2, 1f))
-        telemetry.addView(label("LOCAL DEVICE  /  NO ROOT", green, 10f, true))
+        telemetry.addView(label("ANDROID ${Build.VERSION.RELEASE}", green, 10f, true))
         hero.addView(telemetry)
+        hero.addView(label("NETWORK  /  CHECKING…", steel, 10f, true).apply {
+            tag = "SAMURAI_NETWORK_STATUS"
+            setPadding(0, dp(7), 0, 0)
+        })
         root.addView(hero, matchWrap().apply { bottomMargin = dp(12) })
 
         root.addView(section("01  /  COMMUNICATIONS"))
@@ -136,21 +153,25 @@ class LauncherActivity : Activity() {
         root.addView(channels, matchWrap().apply { bottomMargin = dp(8) })
 
         root.addView(section("02  /  QUICK OPERATIONS"))
-        val quick = grid()
-        quick.addView(tile("CONTROL CENTER", "Archive · Vault · Timeline · Security") {
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val quickRowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowOne.addView(tile("CONTROL CENTER", "Archive · Vault · Timeline · Security") {
             openCompanionControl()
         }, weighted())
-        quick.addView(tile("OPEN CHAT", "International phone number") {
+        quickRowOne.addView(tile("OPEN CHAT", "International phone number") {
             showQuickChatDialog()
         }, weighted())
-        quick.addView(tile("IMPORT CHAT", "Your own WhatsApp export") {
+        quick.addView(quickRowOne)
+        val quickRowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowTwo.addView(tile("IMPORT CHAT", "Your own WhatsApp export") {
             openCompanionControl()
             Toast.makeText(this, "В Control Center выбери «ИМПОРТИРОВАТЬ ЭКСПОРТ ЧАТА».", Toast.LENGTH_LONG).show()
         }, weighted())
-        quick.addView(tile("MEDIA VAULT", "Encrypted local storage") {
+        quickRowTwo.addView(tile("MEDIA VAULT", "Encrypted local storage") {
             openCompanionControl()
             Toast.makeText(this, "Media Vault находится в Control Center.", Toast.LENGTH_SHORT).show()
         }, weighted())
+        quick.addView(quickRowTwo)
         root.addView(quick)
 
         root.addView(section("03  /  SAMURAI SYSTEMS"))
@@ -381,14 +402,31 @@ class LauncherActivity : Activity() {
         return card
     }
 
-    private fun grid() = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        weightSum = 2f
-    }
-
     private fun weighted() = LinearLayout.LayoutParams(0, dp(94), 1f).apply {
         marginEnd = dp(5)
         bottomMargin = dp(5)
+    }
+
+    private fun refreshNetworkStatus() {
+        val view = findViewById<TextView>(android.R.id.content)
+        val label = findNetworkLabel(view as? ViewGroup)
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork
+        val caps = network?.let { manager.getNetworkCapabilities(it) }
+        val connected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        label?.text = if (connected) "NETWORK  /  INTERNET VALIDATED" else "NETWORK  /  OFFLINE OR NOT VALIDATED"
+        label?.setTextColor(if (connected) green else red)
+    }
+
+    private fun findNetworkLabel(group: ViewGroup?): TextView? {
+        if (group == null) return null
+        for (index in 0 until group.childCount) {
+            val child = group.getChildAt(index)
+            if (child is TextView && child.tag == "SAMURAI_NETWORK_STATUS") return child
+            if (child is ViewGroup) findNetworkLabel(child)?.let { return it }
+        }
+        return null
     }
 
     private fun section(value: String) =
