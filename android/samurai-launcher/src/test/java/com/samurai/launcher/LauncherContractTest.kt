@@ -23,6 +23,20 @@ class LauncherContractTest {
     }
 
     @Test
+    fun appSearchIncludesPackageIdentifiers() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("it.packageName.lowercase(Locale.getDefault()).contains(normalized)"))
+    }
+
+    @Test
+    fun favoritesPersistInUserPinnedOrder() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("favorites_ordered"))
+        assertTrue(source.contains("favorites.joinToString"))
+        assertFalse(source.contains("putStringSet(\"favorites\""))
+    }
+
+    @Test
     fun launcherSourceDoesNotDeclareNetworkOrTelemetryCapabilities() {
         val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
         assertFalse(source.contains("INTERNET"))
