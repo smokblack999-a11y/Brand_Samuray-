@@ -11,7 +11,7 @@
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
     </queries>
-    <application android:allowBackup="false" android:label="SAMURAI X10" android:supportsRtl="true"
+    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="SAMURAI X10" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".LauncherActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
