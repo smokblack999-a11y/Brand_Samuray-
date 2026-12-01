@@ -85,6 +85,12 @@ class LauncherActivity : Activity() {
         if (::appList.isInitialized) refreshApps()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        // A HOME launcher should remain on the home screen instead of finishing.
+        if (::search.isInitialized) search.clearFocus()
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(clockTick)
         super.onDestroy()
@@ -307,6 +313,7 @@ class LauncherActivity : Activity() {
         labels.addView(label(app.label, 14f, white, true).apply { maxLines = 1 })
         labels.addView(label(app.packageName, 9f, muted, false).apply { maxLines = 1 })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        row.contentDescription = "${app.label}, ${if (favorite) "pinned" else "not pinned"}"
         row.addView(label(if (favorite) "PINNED" else "OPEN  ›", 9f, crimson, true))
         return row.apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
@@ -319,6 +326,7 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = panel(surfaceRaised, crimsonDark, 11)
             setPadding(dp(13), dp(13), dp(10), dp(13))
+            contentDescription = "$title. $subtitle"
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
