@@ -16,6 +16,13 @@ class LauncherContractTest {
     }
 
     @Test
+    fun cameraShortcutOpensNativeSamuraiOsCameraAndGalleryApp() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("CAMERA + GPS"))
+        assertTrue(source.contains("launchPackage(\"com.samuraios.app\")"))
+    }
+
+    @Test
     fun launcherSourceDoesNotDeclareNetworkOrTelemetryCapabilities() {
         val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
         assertFalse(source.contains("INTERNET"))
