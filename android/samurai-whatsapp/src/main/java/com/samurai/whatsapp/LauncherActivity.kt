@@ -192,25 +192,29 @@ class LauncherActivity : Activity() {
             "AI CORE",
             "Samurai AI · Dual AI · Kill Critic · X10THINK",
             "SEPARATE CORE INTEGRATION",
-            red
-        ) { launchSamuraiOS() })
+            red,
+            actionLabel = "AI CORE NOT CONNECTED"
+        ) { Toast.makeText(this, "AI Core не подключён к этому Android APK.", Toast.LENGTH_LONG).show() })
         root.addView(moduleCard(
             "NEXUS",
             "GitHub · PR · CI · jobs · logs · recovery pipeline",
             "NOT CONNECTED TO THIS ANDROID BUILD",
-            red
-        ) { launchSamuraiOS() })
+            red,
+            actionLabel = "NEXUS / REVENUE NOT CONNECTED"
+        ) { Toast.makeText(this, "Этот модуль не подключён к Android APK.", Toast.LENGTH_LONG).show() })
         root.addView(moduleCard(
             "REVENUE CENTER",
             "Lead Recovery · CRM · appointments · payments · recovered revenue",
             "NOT CONNECTED TO THIS ANDROID BUILD",
-            red
-        ) { launchSamuraiOS() })
+            red,
+            actionLabel = "REVENUE CENTER NOT CONNECTED"
+        ) { Toast.makeText(this, "Revenue Center не подключён к этому Android APK.", Toast.LENGTH_LONG).show() })
         root.addView(moduleCard(
             "TELEGRAM BUSINESS",
             "Telegram dialogs and messaging in the separate SAMURAI OS app",
             "SEPARATE APP  /  DEVICE CHECK",
-            steel
+            steel,
+            actionLabel = "OPEN SAMURAI OS APP"
         ) { launchSamuraiOS() })
 
         root.addView(section("04  /  APP MATRIX"))
@@ -393,6 +397,7 @@ class LauncherActivity : Activity() {
         description: String,
         status: String,
         statusColor: Int,
+        actionLabel: String = "OPEN MODULE / CONTROL SURFACE",
         action: () -> Unit
     ): View {
         val card = LinearLayout(this).apply {
@@ -405,7 +410,7 @@ class LauncherActivity : Activity() {
         header.addView(label(status, statusColor, 9f, true))
         card.addView(header)
         card.addView(label(description, steel, 11f, false).apply { setPadding(0, dp(6), 0, dp(8)) })
-        card.addView(actionButton("OPEN MODULE / CONTROL SURFACE", action))
+        card.addView(actionButton(actionLabel, action))
         return card.also { (it as ViewGroup).layoutParams = matchWrap().apply { bottomMargin = dp(7) } }
     }
 
