@@ -286,7 +286,7 @@ class LauncherActivity : Activity() {
     private fun renderAppList(query: String) {
         if (!::appList.isInitialized) return
         appList.removeAllViews()
-        val favorites = favoritesPrefs.getStringSet("packages", emptySet()).orEmpty()
+        val favorites = favoritesPrefs.getStringSet("packages", mutableSetOf<String>()).orEmpty()
         val filtered = cachedApps.filter {
             it.loadLabel(packageManager).toString().contains(query.trim(), ignoreCase = true)
         }.sortedWith(compareByDescending<ResolveInfo> { favorites.contains(it.activityInfo.packageName) }
