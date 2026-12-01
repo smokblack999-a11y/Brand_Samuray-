@@ -136,7 +136,7 @@ jobs:
 
   android-tests:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Checkout
@@ -162,7 +162,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: aosp_atd
+          target: google_apis
           arch: x86_64
           profile: pixel_2
           cores: 2
