@@ -1,28 +1,41 @@
-# SAMURAI WhatsApp Launcher
+# SAMURAI X10THINK Tactical Launcher
 
-Native Android command surface for the SAMURAI WhatsApp companion.
+## Product role
 
-## What it does
+An Android command dashboard for SAMURAI WhatsApp Hybrid and the wider SAMURAI toolchain. It is a companion launcher, not a replacement or modified WhatsApp client and not yet a default-home replacement.
 
-- Launches the installed official WhatsApp client (com.whatsapp).
-- Launches the installed official WhatsApp Business client (com.whatsapp.w4b).
-- Shows install presence only; it does not infer online state, unread counts, delivery or read status.
-- Opens a WhatsApp chat by international phone number through the public https://wa.me/ link flow.
-- Opens the existing SAMURAI companion Control Center.
+## Implemented in this slice
 
-## Security and product boundary
+- Tactical red / black / steel dashboard with live local clock, Android version, battery and validated network connectivity indicator.
+- Launch installed official WhatsApp and WhatsApp Business clients; show only installed/not-installed state.
+- Quick chat handoff through the public wa.me URI using a user-entered international number.
+- Open the existing WhatsApp Control Center, which contains Notification Archive, Media Vault, chat export import, Status Saver, Message Timeline, Contact Timeline, App Lock, Screenshot Protection, themes/fonts and WhatsApp per-app VPN block controls.
+- Searchable app matrix based on Android launcher activities; only apps visible under the declared package-visibility query are listed.
+- Direct launch handoff to the separate SAMURAI OS Android app when installed.
+- Honest module registry for Ghost Shield, WhatsApp Hybrid, AI Core, NEXUS, Revenue Center and Telegram Business, distinguishing available control surfaces from integrations not connected to this APK.
 
-This is a companion launcher, not a WhatsApp replacement or modified client. It does not access WhatsApp's private database, scrape chats, collect credentials, send messages automatically, or bypass privacy settings. Chat launch is handed to Android and the official WhatsApp/link handler.
+## Existing SAMURAI modules surfaced
 
-The number entered for a quick chat is passed to the external wa.me URI. No SAMURAI server, analytics or cloud sync is involved.
+- **CODE EXISTS / CONTROL CENTER:** Notification Archive, encrypted Media Vault, WhatsApp export importer/archive, Status Saver through user-selected folder access, Message Timeline, Contact Timeline, App Lock via Android biometric/device credential, Screenshot Protection via FLAG_SECURE, themes/fonts, and per-app WhatsApp VPN packet-drop control.
+- **SEPARATE APP:** SamuraiOS app has its own camera/GPS/gallery and Telegram UI. Availability and backend reachability depend on installation and configuration.
+- **NOT CONNECTED TO THIS APK:** AI Core (Samurai AI, Dual AI, Kill Critic, X10THINK), NEXUS CI/PR/recovery dashboard, and Revenue Recovery CRM. Launcher can hand off to the separate SamuraiOS app, but does not claim those integrations are available here.
 
-## Current implementation status
+## Explicit boundaries
 
-- **CODE EXISTS:** launcher activity, official app launch actions, package-presence status, quick-chat handoff and Control Center navigation.
-- **NOT VERIFIED:** Android build and emulator tests for this launcher commit; CI must run on its pull request.
-- **NOT VERIFIED:** physical-device behavior on Samsung Galaxy A54.
-- **NOT IMPLEMENTED:** contact import/sync, CRM pipeline, inbox aggregation, WhatsApp Business Platform API, automatic messaging and notification-derived customer scoring.
+- No WhatsApp private database access, hidden inbox scraping, read/online tracking, One Tick, hidden typing/recording state, or automatic messaging.
+- Notification archive captures only content Android actually exposes in notifications; it cannot recover messages never surfaced to the listener.
+- Status Saver reads only a folder the user explicitly selects through Android's Storage Access Framework.
+- The per-app VPN feature drops WhatsApp traffic while active; it interrupts WhatsApp messaging/calls/backup and is not an OS-enforced always-on kill switch.
+- App Matrix uses narrow launcher-intent package visibility, not QUERY_ALL_PACKAGES.
+- No root, no cloud sync, no credentials collected by the launcher.
+
+## Verification
+
+- **CODE EXISTS:** tactical dashboard, package launch, quick-chat handoff, app matrix/search, local device telemetry and module registry.
+- **PENDING:** CI build and emulator tests for the latest PR head.
+- **NOT VERIFIED:** physical Samsung Galaxy A54 testing.
+- **NOT IMPLEMENTED:** default-home launcher role, widgets/gesture engine, contact sync/CRM inbox, WhatsApp Business Platform API, AI Core/NEXUS/Revenue Recovery native panels, safe cloud sync.
 
 ## Build
 
-Included in the existing :samurai-whatsapp Android application. The launcher activity is the app's Android entry point; the previous Control Center remains available from the launcher.
+Included in the :samurai-whatsapp Android application. App version bumped to 0.2.0 / versionCode 4. The existing MainActivity Control Center remains available and is not removed.
