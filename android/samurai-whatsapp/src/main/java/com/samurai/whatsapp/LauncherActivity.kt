@@ -218,7 +218,7 @@ class LauncherActivity : Activity() {
             setHintTextColor(steel)
             setTextColor(white)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(12), dp(10), dp(12), dp(10))
             backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF46515E.toInt())
