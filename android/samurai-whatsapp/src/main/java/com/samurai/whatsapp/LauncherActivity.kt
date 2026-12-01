@@ -2,193 +2,397 @@ package com.samurai.whatsapp
 
 import android.app.Activity
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.content.pm.ResolveInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * SAMURAI WhatsApp Launcher.
+ * SAMURAI X10THINK Tactical Launcher.
  *
- * A companion command surface only: it launches the official WhatsApp apps
- * through Android intents and never reads or modifies their private data.
+ * A local command dashboard for the SAMURAI companion. It only launches
+ * installed applications and existing SAMURAI control surfaces. It does not
+ * claim access to private WhatsApp data or fabricate remote service health.
  */
 class LauncherActivity : Activity() {
-    private val background = 0xFF080B10.toInt()
-    private val panel = 0xFF121923.toInt()
-    private val accent = 0xFF00D6A0.toInt()
-    private val primaryTextColor = 0xFFEAF1F7.toInt()
-    private val muted = 0xFF9AA8B7.toInt()
-    private lateinit var personalStatus: TextView
-    private lateinit var businessStatus: TextView
+    private val bg = 0xFF08090D.toInt()
+    private val panel = 0xFF151A22.toInt()
+    private val panelRaised = 0xFF1D2530.toInt()
+    private val red = 0xFFEF3340.toInt()
+    private val steel = 0xFF8793A2.toInt()
+    private val white = 0xFFF1F3F5.toInt()
+    private val green = 0xFF43D19E.toInt()
+    private lateinit var clockView: TextView
+    private lateinit var batteryView: TextView
+    private lateinit var channelView: TextView
+    private lateinit var appList: LinearLayout
+    private lateinit var appSearch: EditText
+    private var cachedApps: List<ResolveInfo> = emptyList()
+    private val handler = Handler(Looper.getMainLooper())
+    private val clockTick = object : Runnable {
+        override fun run() {
+            if (::clockView.isInitialized) {
+                clockView.text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            }
+            handler.postDelayed(this, 1000L)
+        }
+    }
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            updateBattery(intent)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         render()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::personalStatus.isInitialized) refreshInstallState()
+        handler.removeCallbacks(clockTick)
+        handler.post(clockTick)
+        runCatching { registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+        refreshChannels()
+        refreshApps()
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(clockTick)
+        runCatching { unregisterReceiver(batteryReceiver) }
+        super.onPause()
     }
 
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
-            setPadding(dp(18), dp(20), dp(18), dp(24))
+            setPadding(dp(16), dp(12), dp(16), dp(24))
+            setBackgroundColor(bg)
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             addView(root)
         }
 
-        root.addView(label("SAMURAI  /  BUSINESS COMMAND", accent, 11f, true))
-        root.addView(label("WHATSAPP\nCOMMAND", primaryTextColor, 34f, true).apply {
-            setPadding(0, dp(18), 0, dp(8))
-        })
-        root.addView(label(
-            "Одна панель для быстрого запуска WhatsApp и WhatsApp Business. " +
-                "Чаты и аккаунты остаются под контролем официальных приложений.",
-            muted, 14f, false
-        ).apply { setPadding(0, 0, 0, dp(22)) })
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(label("SAMURAI", red, 17f, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label("X10THINK  /  FIELD CONSOLE", steel, 9f, true))
+        root.addView(top)
 
-        root.addView(sectionTitle("CHANNELS"))
-        personalStatus = channelCard(
-            root,
-            "WHATSAPP",
-            "Личный аккаунт · официальный клиент",
-            "com.whatsapp"
-        )
-        businessStatus = channelCard(
-            root,
-            "WHATSAPP BUSINESS",
-            "Рабочий аккаунт · официальный клиент",
-            "com.whatsapp.w4b"
-        )
-
-        root.addView(sectionTitle("QUICK ACTION"))
-        val quickPanel = LinearLayout(this).apply {
+        val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             setBackgroundColor(panel)
         }
-        quickPanel.addView(label("ОТКРЫТЬ ЧАТ ПО НОМЕРУ", accent, 10f, true))
-        val phone = EditText(this).apply {
-            hint = "Номер с кодом страны, например 77001234567"
-            setHintTextColor(muted)
-            setTextColor(text)
+        hero.addView(label("TACTICAL COMMAND", red, 10f, true))
+        clockView = label("--:--:--", white, 40f, true).apply {
+            setPadding(0, dp(4), 0, 0)
+        }
+        hero.addView(clockView)
+        hero.addView(label(
+            SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault()),
+            steel, 10f, true
+        ))
+        val telemetry = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, 0)
+        }
+        batteryView = label("BATTERY  --", white, 11f, true)
+        telemetry.addView(batteryView, LinearLayout.LayoutParams(0, -2, 1f))
+        telemetry.addView(label("LOCAL DEVICE  /  NO ROOT", green, 10f, true))
+        hero.addView(telemetry)
+        root.addView(hero, matchWrap().apply { bottomMargin = dp(12) })
+
+        root.addView(section("01  /  COMMUNICATIONS"))
+        val channels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        channels.addView(channelCard("WHATSAPP", "PERSONAL CHANNEL", "com.whatsapp"))
+        channels.addView(channelCard("WHATSAPP BUSINESS", "BUSINESS CHANNEL", "com.whatsapp.w4b"))
+        channelView = label("Checking installed channels…", steel, 10f, false)
+        channels.addView(channelView)
+        root.addView(channels, matchWrap().apply { bottomMargin = dp(8) })
+
+        root.addView(section("02  /  QUICK OPERATIONS"))
+        val quick = grid()
+        quick.addView(tile("CONTROL CENTER", "Archive · Vault · Timeline · Security") {
+            openCompanionControl()
+        }, weighted())
+        quick.addView(tile("OPEN CHAT", "International phone number") {
+            showQuickChatDialog()
+        }, weighted())
+        quick.addView(tile("IMPORT CHAT", "Your own WhatsApp export") {
+            openCompanionControl()
+            Toast.makeText(this, "В Control Center выбери «ИМПОРТИРОВАТЬ ЭКСПОРТ ЧАТА».", Toast.LENGTH_LONG).show()
+        }, weighted())
+        quick.addView(tile("MEDIA VAULT", "Encrypted local storage") {
+            openCompanionControl()
+            Toast.makeText(this, "Media Vault находится в Control Center.", Toast.LENGTH_SHORT).show()
+        }, weighted())
+        root.addView(quick)
+
+        root.addView(section("03  /  SAMURAI SYSTEMS"))
+        root.addView(moduleCard(
+            "GHOST SHIELD",
+            "App Lock · Screenshot Protection · WhatsApp network block",
+            "CODE EXISTS  /  CONTROL CENTER",
+            green
+        ) { openCompanionControl() })
+        root.addView(moduleCard(
+            "WHATSAPP HYBRID",
+            "Notification Archive · Anti-Delete limits · Status Saver · Message Timeline · Contact Timeline",
+            "CODE EXISTS  /  CONTROL CENTER",
+            green
+        ) { openCompanionControl() })
+        root.addView(moduleCard(
+            "AI CORE",
+            "Samurai AI · Dual AI · Kill Critic · X10THINK",
+            "SEPARATE CORE INTEGRATION",
+            red
+        ) { launchSamuraiOS() })
+        root.addView(moduleCard(
+            "NEXUS",
+            "GitHub · PR · CI · jobs · logs · recovery pipeline",
+            "NOT CONNECTED TO THIS ANDROID BUILD",
+            red
+        ) { launchSamuraiOS() })
+        root.addView(moduleCard(
+            "REVENUE CENTER",
+            "Lead Recovery · CRM · appointments · payments · recovered revenue",
+            "NOT CONNECTED TO THIS ANDROID BUILD",
+            red
+        ) { launchSamuraiOS() })
+        root.addView(moduleCard(
+            "TELEGRAM BUSINESS",
+            "Telegram dialogs and messaging in the separate SAMURAI OS app",
+            "SEPARATE APP  /  DEVICE CHECK",
+            steel
+        ) { launchSamuraiOS() })
+
+        root.addView(section("04  /  APP MATRIX"))
+        appSearch = EditText(this).apply {
+            hint = "Search installed apps…"
+            setHintTextColor(steel)
+            setTextColor(white)
             textSize = 14f
             singleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_PHONE
-            setPadding(dp(10), dp(12), dp(10), dp(12))
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF405064.toInt())
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF46515E.toInt())
+            addTextChangedListener(SimpleTextWatcher { renderAppList(it) })
         }
-        quickPanel.addView(phone, matchWrap())
-        quickPanel.addView(actionButton("ОТКРЫТЬ WHATSAPP CHAT") {
-            val digits = phone.text.toString().filter { it.isDigit() }
-            if (digits.length !in 8..15) {
-                phone.error = "Укажи номер в международном формате"
-            } else {
-                openChat(digits)
-            }
-        }.apply { setPadding(0, dp(10), 0, 0) })
-        root.addView(quickPanel, matchWrap().apply { bottomMargin = dp(14) })
+        root.addView(appSearch, matchWrap())
+        appList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        root.addView(appList)
 
-        root.addView(sectionTitle("SAMURAI TOOLS"))
-        root.addView(actionButton("ОТКРЫТЬ CONTROL CENTER") {
-            startActivity(Intent(this, MainActivity::class.java))
-        })
+        root.addView(section("05  /  HONEST STATUS"))
         root.addView(label(
-            "Доступны локальные инструменты компаньона: защищённый архив уведомлений " +
-                "(только видимый Android-текст), импорт экспорта чатов, Media Vault и Timeline. " +
-                "Данные WhatsApp напрямую не читаются.",
-            muted, 12f, false
-        ).apply { setPadding(0, dp(8), 0, dp(18)) })
-
-        root.addView(sectionTitle("PRIVACY / STATUS"))
-        root.addView(label(
-            "LOCAL COMPANION  •  NO ACCOUNT LOGIN  •  NO CLOUD SYNC",
-            accent, 10f, true
-        ))
-        root.addView(label(
-            "Состояние показывает только наличие приложения на устройстве. " +
-                "Онлайн-статус, непрочитанные сообщения и доставку SAMURAI не угадывает.",
-            muted, 11f, false
-        ).apply { setPadding(0, dp(8), 0, 0) })
+            "Launcher controls only what Android and installed SAMURAI modules expose. " +
+                "No WhatsApp private database access, hidden read receipts, One Tick, " +
+                "online tracking or automatic message sending.",
+            steel, 11f, false
+        ).apply { setPadding(dp(2), 0, dp(2), dp(8)) })
+        root.addView(actionButton("OPEN FULL CONTROL CENTER") { openCompanionControl() })
+        root.addView(actionButton("OPEN SAMURAI OS") { launchSamuraiOS() })
 
         setContentView(scroll)
-        refreshInstallState()
+        refreshChannels()
+        refreshApps()
     }
 
-    private fun channelCard(
-        root: LinearLayout,
-        title: String,
-        subtitle: String,
-        packageName: String
-    ): TextView {
+    private fun channelCard(title: String, subtitle: String, packageName: String): View {
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            setBackgroundColor(panel)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(panelRaised)
         }
-        card.addView(label(title, primaryTextColor, 17f, true))
-        card.addView(label(subtitle, muted, 11f, false).apply {
-            setPadding(0, dp(4), 0, dp(8))
-        })
-        val status = label("CHECKING…", muted, 10f, true)
-        card.addView(status)
-        card.addView(actionButton("ЗАПУСТИТЬ") { launchPackage(packageName) })
-        root.addView(card, matchWrap().apply { bottomMargin = dp(10) })
-        return status
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(label(title, white, 14f, true))
+        copy.addView(label(subtitle, steel, 9f, true).apply { setPadding(0, dp(3), 0, 0) })
+        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(actionButton("LAUNCH") { launchPackage(packageName) })
+        val params = matchWrap().apply { bottomMargin = dp(7) }
+        card.tag = packageName
+        return card.also { (it as ViewGroup).layoutParams = params }
     }
 
-    private fun refreshInstallState() {
-        personalStatus.text = installState("com.whatsapp")
-        businessStatus.text = installState("com.whatsapp.w4b")
-        personalStatus.setTextColor(if (isInstalled("com.whatsapp")) accent else muted)
-        businessStatus.setTextColor(if (isInstalled("com.whatsapp.w4b")) accent else muted)
+    private fun refreshChannels() {
+        if (!::channelView.isInitialized) return
+        val personal = isInstalled("com.whatsapp")
+        val business = isInstalled("com.whatsapp.w4b")
+        val samurai = isInstalled("com.samuraios.app")
+        val vpn = WhatsAppKillSwitchService.isEnabled(this)
+        channelView.text = "WA: ${state(personal)}   /   WA BUSINESS: ${state(business)}   /   SAMURAI OS: ${state(samurai)}   /   VPN BLOCK: ${if (vpn) "ACTIVE" else "OFF"}"
+        channelView.setTextColor(if (vpn) red else steel)
     }
 
-    private fun installState(packageName: String): String =
-        if (isInstalled(packageName)) "INSTALLED ON THIS DEVICE" else "NOT INSTALLED"
+    private fun refreshApps() {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        cachedApps = packageManager.queryIntentActivities(intent, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) }
+        if (::appSearch.isInitialized) renderAppList(appSearch.text.toString())
+    }
 
-    private fun isInstalled(packageName: String): Boolean =
-        runCatching { packageManager.getPackageInfo(packageName, 0) }.isSuccess
+    private fun renderAppList(query: String) {
+        if (!::appList.isInitialized) return
+        appList.removeAllViews()
+        val filtered = cachedApps.filter {
+            it.loadLabel(packageManager).toString().contains(query.trim(), ignoreCase = true)
+        }.take(60)
+        if (filtered.isEmpty()) {
+            appList.addView(label("No matching launchable apps.", steel, 12f, false))
+            return
+        }
+        filtered.forEach { info ->
+            val appName = info.loadLabel(packageManager).toString()
+            val pkg = info.activityInfo.packageName
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundColor(panel)
+            }
+            row.addView(label(appName, white, 13f, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(pkg, steel, 9f, false))
+            row.setOnClickListener { launchPackage(pkg) }
+            appList.addView(row, matchWrap().apply { bottomMargin = dp(4) })
+        }
+    }
+
+    private fun updateBattery(intent: Intent?) {
+        if (!::batteryView.isInitialized || intent == null) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        batteryView.text = if (percent >= 0) "BATTERY  $percent% ${if (charging) "⚡" else ""}" else "BATTERY  N/A"
+    }
+
+    private fun showQuickChatDialog() {
+        val input = EditText(this).apply {
+            hint = "77001234567"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setTextColor(white)
+            setHintTextColor(steel)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("OPEN WHATSAPP CHAT")
+            .setMessage("Введи номер в международном формате без пробелов.")
+            .setView(input)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("OPEN") { _, _ ->
+                val digits = input.text.toString().filter { it.isDigit() }
+                if (digits.length !in 8..15) {
+                    Toast.makeText(this, "Проверь международный номер.", Toast.LENGTH_LONG).show()
+                } else {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")))
+                    }.onFailure {
+                        Toast.makeText(this, "Не удалось открыть чат.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.show()
+    }
+
+    private fun openCompanionControl() {
+        startActivity(Intent(this, MainActivity::class.java))
+    }
+
+    private fun launchSamuraiOS() = launchPackage("com.samuraios.app")
 
     private fun launchPackage(packageName: String) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
         if (intent == null) {
-            Toast.makeText(this, "Приложение не установлено", Toast.LENGTH_LONG).show()
-        } else {
-            runCatching { startActivity(intent) }.onFailure {
-                Toast.makeText(this, "Не удалось открыть приложение", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private fun openChat(internationalNumber: String) {
-        val uri = Uri.parse("https://wa.me/$internationalNumber")
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
+            Toast.makeText(this, "Приложение не установлено или не имеет точки запуска.", Toast.LENGTH_LONG).show()
+            return
         }
         runCatching { startActivity(intent) }.onFailure {
-            Toast.makeText(this, "Не удалось открыть ссылку чата", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Android не смог открыть приложение.", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun sectionTitle(value: String) =
-        label(value, accent, 10f, true).apply {
-            setPadding(0, dp(10), 0, dp(10))
+    private fun isInstalled(packageName: String): Boolean =
+        runCatching { packageManager.getPackageInfo(packageName, 0) }.isSuccess
+
+    private fun state(installed: Boolean) = if (installed) "INSTALLED" else "NOT INSTALLED"
+
+    private fun moduleCard(
+        title: String,
+        description: String,
+        status: String,
+        statusColor: Int,
+        action: () -> Unit
+    ): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(panel)
         }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        header.addView(label(title, white, 14f, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(label(status, statusColor, 9f, true))
+        card.addView(header)
+        card.addView(label(description, steel, 11f, false).apply { setPadding(0, dp(6), 0, dp(8)) })
+        card.addView(actionButton("OPEN MODULE / CONTROL SURFACE", action))
+        return card.also { (it as ViewGroup).layoutParams = matchWrap().apply { bottomMargin = dp(7) } }
+    }
+
+    private fun tile(title: String, detail: String, action: () -> Unit): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            setBackgroundColor(panelRaised)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        card.addView(label(title, red, 11f, true))
+        card.addView(label(detail, steel, 10f, false).apply { setPadding(0, dp(5), 0, 0) })
+        return card
+    }
+
+    private fun grid() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        weightSum = 2f
+    }
+
+    private fun weighted() = LinearLayout.LayoutParams(0, dp(94), 1f).apply {
+        marginEnd = dp(5)
+        bottomMargin = dp(5)
+    }
+
+    private fun section(value: String) =
+        label(value, red, 10f, true).apply { setPadding(0, dp(16), 0, dp(8)) }
 
     private fun label(value: String, color: Int, size: Float, bold: Boolean) =
         TextView(this).apply {
@@ -196,16 +400,16 @@ class LauncherActivity : Activity() {
             setTextColor(color)
             textSize = size
             if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            gravity = Gravity.START
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
 
     private fun actionButton(title: String, action: () -> Unit) =
         Button(this).apply {
             text = title
             isAllCaps = false
-            textSize = 12f
-            setTextColor(primaryTextColor)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF263746.toInt())
+            textSize = 10f
+            setTextColor(white)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF303A47.toInt())
             setOnClickListener { action() }
         }
 
@@ -215,4 +419,13 @@ class LauncherActivity : Activity() {
     )
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private class SimpleTextWatcher(private val changed: (String) -> Unit) :
+        android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            changed(s?.toString().orEmpty())
+        }
+        override fun afterTextChanged(s: android.text.Editable?) = Unit
+    }
 }
