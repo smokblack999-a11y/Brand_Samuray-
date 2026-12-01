@@ -408,8 +408,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun refreshNetworkStatus() {
-        val view = findViewById<TextView>(android.R.id.content)
-        val label = findNetworkLabel(view as? ViewGroup)
+        val view = findViewById<ViewGroup>(android.R.id.content)
+        val label = findNetworkLabel(view)
         val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = manager.activeNetwork
         val caps = network?.let { manager.getNetworkCapabilities(it) }
