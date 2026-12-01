@@ -49,6 +49,7 @@ class LauncherActivity : Activity() {
     private lateinit var channelView: TextView
     private lateinit var appList: LinearLayout
     private var batteryReceiverRegistered = false
+    private val favoritesPrefs by lazy { getSharedPreferences("samurai_launcher_favorites_v1", MODE_PRIVATE) }
     private lateinit var appSearch: EditText
     private var cachedApps: List<ResolveInfo> = emptyList()
     private val handler = Handler(Looper.getMainLooper())
@@ -285,9 +286,12 @@ class LauncherActivity : Activity() {
     private fun renderAppList(query: String) {
         if (!::appList.isInitialized) return
         appList.removeAllViews()
+        val favorites = favoritesPrefs.getStringSet("packages", emptySet()).orEmpty()
         val filtered = cachedApps.filter {
             it.loadLabel(packageManager).toString().contains(query.trim(), ignoreCase = true)
-        }.take(60)
+        }.sortedWith(compareByDescending<ResolveInfo> { favorites.contains(it.activityInfo.packageName) }
+            .thenBy { it.loadLabel(packageManager).toString().lowercase(Locale.getDefault()) })
+            .take(60)
         if (filtered.isEmpty()) {
             appList.addView(label("No matching launchable apps.", steel, 12f, false))
             return
@@ -302,7 +306,24 @@ class LauncherActivity : Activity() {
                 setBackgroundColor(panel)
             }
             row.addView(label(appName, white, 13f, true), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(label(pkg, steel, 9f, false))
+            val favorite = favorites.contains(pkg)
+            row.addView(label(pkg, steel, 9f, false).apply { setPadding(0, 0, dp(6), 0) })
+            val pin = Button(this).apply {
+                text = if (favorite) "★" else "☆"
+                textSize = 15f
+                isAllCaps = false
+                minWidth = dp(36)
+                setPadding(dp(2), 0, dp(2), 0)
+                setTextColor(if (favorite) red else steel)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(panel)
+                setOnClickListener {
+                    val updated = favoritesPrefs.getStringSet("packages", emptySet()).orEmpty().toMutableSet()
+                    if (updated.contains(pkg)) updated.remove(pkg) else updated.add(pkg)
+                    favoritesPrefs.edit().putStringSet("packages", updated).apply()
+                    renderAppList(appSearch.text.toString())
+                }
+            }
+            row.addView(pin)
             row.setOnClickListener { launchPackage(pkg) }
             appList.addView(row, matchWrap().apply { bottomMargin = dp(4) })
         }
