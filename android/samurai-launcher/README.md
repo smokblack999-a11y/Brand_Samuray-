@@ -1,0 +1,23 @@
+# SAMURAI X10 Launcher
+
+Native Android HOME launcher module. Visual direction: black/crimson tactical minimalism.
+
+## Implemented
+- HOME / DEFAULT / LAUNCHER entry point; user chooses it in Android Home settings.
+- Scoped discovery of launchable activities through a MAIN/LAUNCHER package-visibility query.
+- Local app drawer with search and launch.
+- Persistent favorites: tap to launch, long-press to pin/unpin.
+- Command Deck shortcuts for Telegram, camera, SAMURAI OS (when installed), and Android Settings.
+- Local clock/date display.
+- No network permission, analytics, telemetry, or Google Play Services dependency.
+
+## Not implemented / not claimed
+- No control of Android security permissions, notification shade, cellular network, VPN, or system kill switch.
+- No embedded Telegram client; Telegram shortcut opens the installed Telegram app.
+- No live SAMURAI Core health panel yet.
+- No automatic location tracking; GPS capture belongs to the camera workflow in SAMURAI OS.
+- No Play Store publishing or production signing.
+
+Build from android/: ./gradlew :samurai-launcher:assembleDebug
+
+Install the debug APK and select SAMURAI X10 under Android Settings > Apps > Default apps > Home app. It does not silently replace the current launcher.
