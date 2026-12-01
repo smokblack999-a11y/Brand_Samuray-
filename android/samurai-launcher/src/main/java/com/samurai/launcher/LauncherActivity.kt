@@ -146,8 +146,8 @@ class LauncherActivity : Activity() {
         deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER") {
             launchPackage("org.telegram.messenger")
         }, weightedTile())
-        deckTop.addView(commandTile("CAMERA", "CAPTURE") {
-            launchIntent(Intent("android.media.action.IMAGE_CAPTURE"))
+        deckTop.addView(commandTile("CAMERA + GPS", "SAMURAI CAMERA / GALLERY") {
+            launchPackage("com.samuraios.app")
         }, weightedTile(left = 8))
         content.addView(deckTop)
         val deckBottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
