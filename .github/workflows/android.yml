@@ -134,12 +134,33 @@ jobs:
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
+  android-tests:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Make Gradle executable
+        working-directory: android
+        run: chmod +x gradlew
+
       - name: Run SAMURAI WhatsApp archive tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # This module tests Android framework APIs and Android Keystore; it does not
-          # need Play services or screenshot rendering. AOSP ATD reduces background
-          # services and resource pressure in hosted CI runners.
           api-level: 34
           target: aosp_atd
           arch: x86_64
@@ -162,3 +183,4 @@ jobs:
           name: samurai-whatsapp-emulator-diagnostics
           path: artifacts/diagnostics/
           if-no-files-found: warn
+
