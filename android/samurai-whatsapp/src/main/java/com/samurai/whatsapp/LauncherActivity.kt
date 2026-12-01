@@ -200,7 +200,7 @@ class LauncherActivity : Activity() {
             "GitHub · PR · CI · jobs · logs · recovery pipeline",
             "NOT CONNECTED TO THIS ANDROID BUILD",
             red,
-            actionLabel = "NEXUS / REVENUE NOT CONNECTED"
+            actionLabel = "NEXUS NOT CONNECTED"
         ) { Toast.makeText(this, "Этот модуль не подключён к Android APK.", Toast.LENGTH_LONG).show() })
         root.addView(moduleCard(
             "REVENUE CENTER",
