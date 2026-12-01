@@ -22,3 +22,14 @@ Native Android HOME launcher module. Visual direction: black/crimson tactical mi
 Build from android/: ./gradlew :samurai-launcher:assembleDebug
 
 Install the debug APK and select SAMURAI X10 under Android Settings > Apps > Default apps > Home app. It does not silently replace the current launcher.
+
+## Manual device acceptance checklist
+- Select SAMURAI X10 as the Home app, then press Home and verify it remains the active launcher.
+- Verify status/navigation bars do not cover the header or bottom content; open the search field and verify the keyboard does not hide the focused area.
+- Search by both app label and package ID; launch a result.
+- Long-press an app to pin it, relaunch the launcher, and confirm the favorite remains in the same order.
+- Test Telegram and SAMURAI OS shortcuts when those apps are installed.
+- Press Back on the home screen and confirm the launcher stays open.
+- Restore the previous Home app from Android settings if needed.
+
+Emulator smoke testing does not replace this OEM-device acceptance check.
