@@ -9,7 +9,7 @@ Native Android HOME launcher module. Visual direction: black/crimson tactical mi
 - Persistent favorites: tap to launch, long-press to pin/unpin.
 - Command Deck shortcuts for Telegram, camera, SAMURAI OS (when installed), and Android Settings.
 - Local clock/date display.
-- No network permission, analytics, telemetry, or Google Play Services dependency.
+- The launcher module declares no network permission, analytics, telemetry, or Google Play Services dependency.
 
 ## Not implemented / not claimed
 - No control of Android security permissions, notification shade, cellular network, VPN, or system kill switch.
@@ -17,6 +17,7 @@ Native Android HOME launcher module. Visual direction: black/crimson tactical mi
 - No live SAMURAI Core health panel yet.
 - No automatic location tracking; GPS capture belongs to the camera workflow in SAMURAI OS.
 - No Play Store publishing or production signing.
+- No widgets, gesture engine, per-icon theming, or home-screen grid editor.
 
 Build from android/: ./gradlew :samurai-launcher:assembleDebug
 
