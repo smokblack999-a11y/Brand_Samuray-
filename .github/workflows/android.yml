@@ -66,6 +66,9 @@ jobs:
           DEX_LIST="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$')"
           test -n "$DEX_LIST"
           DEX_CONTENT="$(while IFS= read -r dex; do unzip -p "$APK" "$dex"; done <<< "$DEX_LIST" | strings)"
+          grep -Fq 'com/samurai/whatsapp/LauncherActivity' <<< "$DEX_CONTENT"
+          grep -Fq 'com/samurai/whatsapp/ModuleCenterActivity' <<< "$DEX_CONTENT"
+          grep -Fq 'com/samurai/whatsapp/SamuraiCoreView' <<< "$DEX_CONTENT"
           grep -Fq 'com/samurai/whatsapp/MainActivity' <<< "$DEX_CONTENT"
           grep -Fq 'com/samurai/whatsapp/WhatsAppNotificationListener' <<< "$DEX_CONTENT"
           grep -Fq 'com/samurai/whatsapp/NotificationArchive' <<< "$DEX_CONTENT"
@@ -80,7 +83,10 @@ jobs:
           grep -Fq 'com/samurai/whatsapp/WhatsAppKillSwitchService' <<< "$DEX_CONTENT"
           MANIFEST="samurai-whatsapp/src/main/AndroidManifest.xml"
           grep -Fq 'android:name="com.whatsapp"' "$MANIFEST"
-          grep -Fq 'android:name="com.whatsapp.w4b"' "$MANIFEST"
+          grep -Fq 'android:name=".LauncherActivity"' "$MANIFEST"
+          grep -Fq 'android:name=".ModuleCenterActivity"' "$MANIFEST"
+          awk '/android:name=".LauncherActivity"/ { found=1; if (getline && $0 ~ /android:exported="true"/) exported=1 } END { exit !(found && exported) }' "$MANIFEST"
+          awk '/android:name=".ModuleCenterActivity"/ { found=1; if (getline && $0 ~ /android:exported="false"/) internal=1 } END { exit !(found && internal) }' "$MANIFEST"
           if grep -Fq 'android.permission.QUERY_ALL_PACKAGES' "$MANIFEST"; then
             echo "Broad QUERY_ALL_PACKAGES permission is not allowed"
             exit 1
@@ -128,14 +134,35 @@ jobs:
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
+  android-tests:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Make Gradle executable
+        working-directory: android
+        run: chmod +x gradlew
+
       - name: Run SAMURAI WhatsApp archive tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # This module tests Android framework APIs and Android Keystore; it does not
-          # need Play services or screenshot rendering. AOSP ATD reduces background
-          # services and resource pressure in hosted CI runners.
           api-level: 34
-          target: aosp_atd
+          target: google_apis
           arch: x86_64
           profile: pixel_2
           cores: 2
@@ -156,3 +183,4 @@ jobs:
           name: samurai-whatsapp-emulator-diagnostics
           path: artifacts/diagnostics/
           if-no-files-found: warn
+
