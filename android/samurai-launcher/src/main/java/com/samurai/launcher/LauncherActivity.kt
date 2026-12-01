@@ -20,6 +20,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,7 +73,7 @@ class LauncherActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = black
         window.navigationBarColor = black
-        window.decorView.systemUiVisibility = 0
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildHome()
         refreshApps()
@@ -98,6 +101,12 @@ class LauncherActivity : Activity() {
             setPadding(dp(20), dp(22), dp(20), dp(18))
         }
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(0, systemBars.top, 0, maxOf(systemBars.bottom, ime.bottom))
+            insets
+        }
 
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -161,7 +170,7 @@ class LauncherActivity : Activity() {
         content.addView(deckBottom)
 
         content.addView(sectionTitle("FAVORITES").apply { setPadding(0, dp(20), 0, dp(8)) })
-        content.addView(label("Tap to launch  /  Hold to remove", 10f, muted, false))
+        content.addView(label("Tap to launch  /  Hold to pin or unpin", 10f, muted, false))
         favoritesList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = panel(surface, Color.rgb(45, 45, 51), 12)
@@ -207,7 +216,7 @@ class LauncherActivity : Activity() {
                 topMargin = dp(18)
                 bottomMargin = dp(10)
             })
-        content.addView(label("LOCAL-FIRST  •  NO TELEMETRY  •  NO PLAY SERVICES DEPENDENCY", 9f, muted, true).apply {
+        content.addView(label("LAUNCHER OFFLINE  •  NO NETWORK  •  NO TELEMETRY", 9f, muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
         })
