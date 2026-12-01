@@ -25,7 +25,7 @@ class LauncherActivity : Activity() {
     private val background = 0xFF080B10.toInt()
     private val panel = 0xFF121923.toInt()
     private val accent = 0xFF00D6A0.toInt()
-    private val text = 0xFFEAF1F7.toInt()
+    private val primaryTextColor = 0xFFEAF1F7.toInt()
     private val muted = 0xFF9AA8B7.toInt()
     private lateinit var personalStatus: TextView
     private lateinit var businessStatus: TextView
@@ -52,7 +52,7 @@ class LauncherActivity : Activity() {
         }
 
         root.addView(label("SAMURAI  /  BUSINESS COMMAND", accent, 11f, true))
-        root.addView(label("WHATSAPP\nCOMMAND", text, 34f, true).apply {
+        root.addView(label("WHATSAPP\nCOMMAND", primaryTextColor, 34f, true).apply {
             setPadding(0, dp(18), 0, dp(8))
         })
         root.addView(label(
@@ -140,7 +140,7 @@ class LauncherActivity : Activity() {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             setBackgroundColor(panel)
         }
-        card.addView(label(title, text, 17f, true))
+        card.addView(label(title, primaryTextColor, 17f, true))
         card.addView(label(subtitle, muted, 11f, false).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
@@ -204,7 +204,7 @@ class LauncherActivity : Activity() {
             text = title
             isAllCaps = false
             textSize = 12f
-            setTextColor(text)
+            setTextColor(primaryTextColor)
             backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF263746.toInt())
             setOnClickListener { action() }
         }
