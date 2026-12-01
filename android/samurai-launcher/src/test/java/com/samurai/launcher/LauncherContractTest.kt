@@ -37,6 +37,14 @@ class LauncherContractTest {
     }
 
     @Test
+    fun launcherAppliesSystemAndKeyboardInsets() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("WindowCompat.setDecorFitsSystemWindows(window, false)"))
+        assertTrue(source.contains("WindowInsetsCompat.Type.systemBars()"))
+        assertTrue(source.contains("WindowInsetsCompat.Type.ime()"))
+    }
+
+    @Test
     fun launcherSourceDoesNotDeclareNetworkOrTelemetryCapabilities() {
         val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
         assertFalse(source.contains("INTERNET"))
