@@ -135,7 +135,7 @@ jobs:
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
-      - name: Run SAMURAI WhatsApp archive tests on Android emulator
+      - name: Run SAMURAI Android smoke tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -156,7 +156,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: >-
-            bash -lc 'cd android && ./gradlew :samurai-whatsapp:connectedDebugAndroidTest --stacktrace; TEST_EXIT=$?; mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"; adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true; adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/artifacts/diagnostics/emulator-logcat.txt" 2>&1 || true; adb shell dumpsys activity processes > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-processes.txt" 2>&1 || true; adb shell dumpsys package com.samurai.whatsapp > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-whatsapp.txt" 2>&1 || true; exit "$TEST_EXIT"'
+            bash -lc 'cd android && ./gradlew :samurai-whatsapp:connectedDebugAndroidTest --stacktrace; TEST_EXIT=$?; if [ "$TEST_EXIT" -eq 0 ]; then adb install -r samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk && adb shell am start -n com.samurai.launcher/.LauncherActivity && sleep 5; if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then echo "Launcher emulator smoke test: CRASH"; TEST_EXIT=1; else echo "Launcher emulator smoke test: no fatal AndroidRuntime exception detected"; fi; fi; mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"; adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true; adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/artifacts/diagnostics/emulator-logcat.txt" 2>&1 || true; adb shell dumpsys activity processes > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-processes.txt" 2>&1 || true; adb shell dumpsys package com.samurai.whatsapp > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-whatsapp.txt" 2>&1 || true; adb shell dumpsys package com.samurai.launcher > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher.txt" 2>&1 || true; exit "$TEST_EXIT"'
 
       - name: Upload emulator diagnostics
         if: always()
