@@ -45,6 +45,13 @@ class LauncherContractTest {
     }
 
     @Test
+    fun launcherDoesNotFinishWhenBackIsPressedOnHome() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("override fun onBackPressed()"))
+        assertTrue(source.contains("A HOME launcher should remain on the home screen"))
+    }
+
+    @Test
     fun launcherSourceDoesNotDeclareNetworkOrTelemetryCapabilities() {
         val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
         assertFalse(source.contains("INTERNET"))
