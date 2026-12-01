@@ -1,4 +1,4 @@
-name: Build SamuraiOS and SAMURAI WhatsApp APKs
+name: Build SamuraiOS, SAMURAI WhatsApp and X10 Launcher APKs
 
 on:
   push:
@@ -48,9 +48,9 @@ jobs:
         working-directory: android
         run: chmod +x gradlew
 
-      - name: Build both Android applications
+      - name: Build all Android applications
         working-directory: android
-        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin :samurai-whatsapp:assembleDebug --stacktrace
+        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin :samurai-whatsapp:assembleDebug :samurai-launcher:testDebugUnitTest --stacktrace
 
       - name: Verify APKs and packaged Kotlin classes
         id: verify-apks
@@ -59,6 +59,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f app/build/outputs/apk/debug/app-debug.apk
+          LAUNCHER_APK="samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"
+          test -f "$LAUNCHER_APK"
+          ls -lh "$LAUNCHER_APK"
           APK="samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk"
           test -f "$APK"
           ls -lh app/build/outputs/apk/debug/app-debug.apk
@@ -66,6 +69,7 @@ jobs:
           DEX_LIST="$(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$')"
           test -n "$DEX_LIST"
           DEX_CONTENT="$(while IFS= read -r dex; do unzip -p "$APK" "$dex"; done <<< "$DEX_LIST" | strings)"
+          grep -Fq 'com/samurai/launcher/LauncherActivity' < <(unzip -p "$LAUNCHER_APK" classes.dex | strings)
           grep -Fq 'com/samurai/whatsapp/MainActivity' <<< "$DEX_CONTENT"
           grep -Fq 'com/samurai/whatsapp/WhatsAppNotificationListener' <<< "$DEX_CONTENT"
           grep -Fq 'com/samurai/whatsapp/NotificationArchive' <<< "$DEX_CONTENT"
@@ -85,7 +89,7 @@ jobs:
             echo "Broad QUERY_ALL_PACKAGES permission is not allowed"
             exit 1
           fi
-          echo "WhatsApp classes and narrow package visibility: PASS"
+          echo "Launcher + WhatsApp classes and narrow package visibility: PASS"
 
       - name: Package full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
@@ -94,6 +98,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/SamuraiOS-debug.apk
+          cp android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk dist/SAMURAI-X10-Launcher-debug.apk
           cp android/samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk dist/SAMURAI-WhatsApp-debug.apk
           git archive --format=zip --output=dist/SAMURAI-source.zip HEAD
           {
@@ -103,11 +108,12 @@ jobs:
             echo "Build type: debug (not production-signed)"
             echo "SamuraiOS APK: SamuraiOS-debug.apk"
             echo "SAMURAI WhatsApp APK: SAMURAI-WhatsApp-debug.apk"
+            echo "SAMURAI X10 Launcher APK: SAMURAI-X10-Launcher-debug.apk"
             echo "Source archive: SAMURAI-source.zip"
             echo
-            sha256sum dist/SamuraiOS-debug.apk dist/SAMURAI-WhatsApp-debug.apk dist/SAMURAI-source.zip
+            sha256sum dist/SamuraiOS-debug.apk dist/SAMURAI-WhatsApp-debug.apk dist/SAMURAI-X10-Launcher-debug.apk dist/SAMURAI-source.zip
           } > dist/BUILD-MANIFEST.txt
-          (cd dist && zip -9 SAMURAI-FULL-BUNDLE.zip SamuraiOS-debug.apk SAMURAI-WhatsApp-debug.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
+          (cd dist && zip -9 SAMURAI-FULL-BUNDLE.zip SamuraiOS-debug.apk SAMURAI-WhatsApp-debug.apk SAMURAI-X10-Launcher-debug.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
 
       - name: Upload full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
@@ -125,6 +131,7 @@ jobs:
           path: |
             dist/SamuraiOS-debug.apk
             dist/SAMURAI-WhatsApp-debug.apk
+            dist/SAMURAI-X10-Launcher-debug.apk
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
