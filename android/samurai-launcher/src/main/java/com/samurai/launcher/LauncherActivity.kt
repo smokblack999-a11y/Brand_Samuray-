@@ -240,7 +240,7 @@ class LauncherActivity : Activity() {
         favoritesList.removeAllViews()
         val saved = favoritePackages()
         val installed = launchables.associateBy { it.packageName }
-        val favorites = saved.mapNotNull { installed[it] }.sortedBy { it.label.lowercase(Locale.getDefault()) }
+        val favorites = saved.mapNotNull { installed[it] }
         if (favorites.isEmpty()) {
             favoritesList.addView(label("NO FAVORITES PINNED", 11f, muted, false).apply {
                 gravity = Gravity.CENTER
@@ -255,7 +255,10 @@ class LauncherActivity : Activity() {
         if (!::appList.isInitialized) return
         appList.removeAllViews()
         val normalized = query.trim().lowercase(Locale.getDefault())
-        val filtered = launchables.filter { it.label.lowercase(Locale.getDefault()).contains(normalized) }
+        val filtered = launchables.filter {
+            it.label.lowercase(Locale.getDefault()).contains(normalized) ||
+                it.packageName.lowercase(Locale.getDefault()).contains(normalized)
+        }
         countView.text = "${filtered.size} / ${launchables.size} APPS"
         if (filtered.isEmpty()) {
             appList.addView(label(
@@ -346,13 +349,22 @@ class LauncherActivity : Activity() {
             .onFailure { toast("Unable to open ${app.label}") }
     }
 
-    private fun favoritePackages(): MutableSet<String> =
-        prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+    private fun favoritePackages(): MutableList<String> {
+        val ordered = prefs.getString("favorites_ordered", null)
+        if (ordered != null) return ordered.split("\n").filter { it.isNotBlank() }.distinct().toMutableList()
+
+        // One-time migration from the first X10 prototype's unordered StringSet.
+        val legacy = prefs.getStringSet("favorites", emptySet())?.toList().orEmpty().sorted()
+        if (legacy.isNotEmpty()) {
+            prefs.edit().putString("favorites_ordered", legacy.joinToString("\n")).remove("favorites").apply()
+        }
+        return legacy.toMutableList()
+    }
 
     private fun toggleFavorite(packageName: String) {
         val favorites = favoritePackages()
-        if (!favorites.add(packageName)) favorites.remove(packageName)
-        prefs.edit().putStringSet("favorites", favorites).apply()
+        if (!favorites.remove(packageName)) favorites.add(packageName)
+        prefs.edit().putString("favorites_ordered", favorites.joinToString("\n")).apply()
         renderFavorites()
         renderApps(search.text.toString())
     }
