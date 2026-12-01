@@ -2,7 +2,7 @@
 
 ## Product role
 
-An Android command dashboard for SAMURAI WhatsApp Hybrid and the wider SAMURAI toolchain. It is a companion launcher, not a replacement or modified WhatsApp client and not yet a default-home replacement.
+An Android command dashboard for SAMURAI WhatsApp Hybrid and the wider SAMURAI toolchain. It is a companion launcher, not a replacement or modified WhatsApp client and can be selected as an optional Android Home app through system settings.
 
 ## Implemented in this slice
 
@@ -10,7 +10,8 @@ An Android command dashboard for SAMURAI WhatsApp Hybrid and the wider SAMURAI t
 - Launch installed official WhatsApp and WhatsApp Business clients; show only installed/not-installed state.
 - Quick chat handoff through the public wa.me URI using a user-entered international number.
 - Open the existing WhatsApp Control Center, which contains Notification Archive, Media Vault, chat export import, Status Saver, Message Timeline, Contact Timeline, App Lock, Screenshot Protection, themes/fonts and WhatsApp per-app VPN block controls.
-- Searchable app matrix based on Android launcher activities; only apps visible under the declared package-visibility query are listed.
+- Searchable app matrix based on Android launcher activities, with locally persisted favorites; only apps visible under the declared package-visibility query are listed.
+- Declares the Android HOME intent so the user can select SAMURAI as the default Home app; it does not silently change the system default.
 - Direct launch handoff to the separate SAMURAI OS Android app when installed.
 - Honest module registry for Ghost Shield, WhatsApp Hybrid, AI Core, NEXUS, Revenue Center and Telegram Business, distinguishing available control surfaces from integrations not connected to this APK.
 
@@ -34,7 +35,7 @@ An Android command dashboard for SAMURAI WhatsApp Hybrid and the wider SAMURAI t
 - **CODE EXISTS:** tactical dashboard, package launch, quick-chat handoff, app matrix/search, local device telemetry and module registry.
 - **PENDING:** CI build and emulator tests for the latest PR head.
 - **NOT VERIFIED:** physical Samsung Galaxy A54 testing.
-- **NOT IMPLEMENTED:** default-home launcher role, widgets/gesture engine, contact sync/CRM inbox, WhatsApp Business Platform API, AI Core/NEXUS/Revenue Recovery native panels, safe cloud sync.
+- **NOT IMPLEMENTED:** widgets/gesture engine, contact sync/CRM inbox, WhatsApp Business Platform API, AI Core/NEXUS/Revenue Recovery native panels, safe cloud sync.
 
 ## Build
 
