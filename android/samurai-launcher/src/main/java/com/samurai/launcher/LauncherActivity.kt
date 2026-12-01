@@ -346,16 +346,6 @@ class LauncherActivity : Activity() {
             .onFailure { toast("Unable to launch application") }
     }
 
-    private fun launchIntent(intent: Intent) {
-        runCatching {
-            if (intent.resolveActivity(packageManager) == null) {
-                toast("No compatible application found")
-            } else {
-                startActivity(intent)
-            }
-        }.onFailure { toast("Action unavailable on this device") }
-    }
-
     private fun launchApp(app: LaunchableApp) {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
