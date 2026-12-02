@@ -134,6 +134,7 @@ jobs:
           TRUSTED_WORKFLOW_SHA: ${{ github.sha }}
           TRUSTED_WORKFLOW_RUN_ID: ${{ github.run_id }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -156,6 +157,7 @@ jobs:
             trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
             trustedWorkflowEvent: "pull_request_target",
             pullRequestNumber: String(process.env.PR_NUMBER),
+            defaultBranch: process.env.DEFAULT_BRANCH,
             conclusion: "success",
             runner: "github-hosted-ephemeral-docker-v1",
             networkDuringTests: "none",
