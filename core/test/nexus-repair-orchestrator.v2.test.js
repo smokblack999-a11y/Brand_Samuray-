@@ -60,13 +60,16 @@ process.stdout.write(output + "\\n");
 
   const patchPath = path.join(evidenceDir, "candidate.patch");
   const receiptPath = path.join(evidenceDir, "receipt.json");
+  const testLogPath = path.join(evidenceDir, "test.log");
+  const testLog = "105 tests passed";
   fs.writeFileSync(patchPath, PATCH);
+  fs.writeFileSync(testLogPath, testLog);
   const receipt = createSandboxReceipt({
     repository: REPOSITORY,
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
     patch: Buffer.from(PATCH),
-    testLog: "105 tests passed",
+    testLog,
     runId: "44165311952",
     conclusion: "success"
   });
@@ -83,7 +86,7 @@ process.stdout.write(output + "\\n");
     else process.env.NODE_ENV = previous.nodeEnv;
     fs.rmSync(dir, {recursive: true, force: true});
   });
-  return {dir, evidenceDir, argsPath, patchPath, receiptPath};
+  return {dir, evidenceDir, argsPath, patchPath, receiptPath, testLogPath};
 }
 
 function createReadyForSandbox(maxAttempts = 3) {
@@ -114,7 +117,8 @@ test("failure -> Kill Critic -> attested sandbox -> verified CI -> proof -> revi
 
   job = await o.recordSandbox(job, {
     receiptPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "receipt.json"),
-    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch")
+    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
+    testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
   assert.equal(job.state, "CI_REQUIRED");
   assert.equal(job.evidence.sandbox.verified, true);
@@ -141,7 +145,8 @@ test("tampered candidate patch is rejected and cannot reach CI_REQUIRED", async 
   fs.writeFileSync(path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"), PATCH + "// changed");
   const failed = await o.recordSandbox(job, {
     receiptPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "receipt.json"),
-    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch")
+    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
+    testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
   assert.equal(failed.state, "SANDBOX_FAILED");
   assert.equal(failed.evidence.sandbox.verified, false);
@@ -168,7 +173,8 @@ test("CI failure cannot create proof", async t => {
   let job = createReadyForSandbox();
   job = await o.recordSandbox(job, {
     receiptPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "receipt.json"),
-    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch")
+    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
+    testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
   job = await o.recordCI(job, {runId: "44165311953"});
   assert.equal(job.state, "CI_FAILED");
@@ -180,7 +186,8 @@ test("retry budget stops repeated CI failures", async t => {
   let job = createReadyForSandbox(1);
   job = await o.recordSandbox(job, {
     receiptPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "receipt.json"),
-    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch")
+    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
+    testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
   job = await o.recordCI(job, {runId: "44165311953"});
   assert.equal(job.state, "STOPPED");
@@ -208,7 +215,8 @@ test("CI proof rejects a run for a different commit", async t => {
   setupGh(t, {headSha: "c".repeat(40)});
   const job = await o.recordSandbox(createReadyForSandbox(), {
     receiptPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "receipt.json"),
-    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch")
+    patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
+    testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
   await assert.rejects(o.recordCI(job, {runId: "44165311953"}), /CI_RUN_HEAD_MISMATCH/);
 });
