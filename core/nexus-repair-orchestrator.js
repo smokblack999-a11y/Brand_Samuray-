@@ -76,6 +76,11 @@ function resolveEventContext(event) {
 
 function createJob(event, options = {}) {
   if (!event || !event.resource) throw new Error("resource_identity_missing");
+  const conclusion = String(event.conclusion || event.workflow_run?.conclusion || "").trim().toLowerCase();
+  if (!conclusion) throw new Error("workflow_conclusion_missing");
+  if (!["failure", "timed_out", "startup_failure", "cancelled", "success", "action_required", "neutral", "skipped"].includes(conclusion)) {
+    throw new Error("workflow_conclusion_invalid");
+  }
   const context = resolveEventContext(event);
   return {
     schema: "nexus-repair-job/v3",
@@ -87,7 +92,7 @@ function createJob(event, options = {}) {
     workflowRunId: context.workflowRunId,
     changedFiles: policy.normalizeFiles(event.changedFiles),
     failure: {
-      conclusion: event.conclusion || event.workflow_run?.conclusion || "failure",
+      conclusion,
       message: event.message || null
     },
     attempt: 0,
