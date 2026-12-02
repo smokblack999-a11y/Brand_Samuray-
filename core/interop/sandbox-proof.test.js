@@ -26,17 +26,23 @@ function fixture(t, options = {}) {
   const cli = path.join(dir, "mock-gh.js");
   const output = JSON.stringify([{"verificationResult":"verified"}]);
   const run = JSON.stringify({
+    id: 1234,
+    repository: {full_name: REPOSITORY},
+    workflow_id: options.workflowId || 352286074,
+    path: options.workflowPath || ".github/workflows/core.yml",
     status: "completed",
     conclusion: options.conclusion || "success",
-    headSha: options.headSha || HEAD_SHA,
-    workflowName: options.workflowName || "SamuraiOS Core CI",
+    head_sha: options.headSha || HEAD_SHA,
     event: options.event || "pull_request"
   });
   const sandboxRun = JSON.stringify({
+    id: 44165311952,
+    repository: {full_name: REPOSITORY},
+    workflow_id: options.sandboxWorkflowId || 421809221,
+    path: options.sandboxWorkflowPath || ".github/workflows/nexus-sandbox.yml",
     status: "completed",
     conclusion: options.sandboxConclusion || "success",
-    headSha: options.sandboxHeadSha || HEAD_SHA,
-    workflowName: options.sandboxWorkflowName || "SAMURAI NEXUS Isolated Patch Sandbox",
+    head_sha: options.sandboxHeadSha || HEAD_SHA,
     event: options.sandboxEvent || "pull_request"
   });
   const script = `"use strict";
@@ -45,8 +51,8 @@ const args = process.argv.slice(2);
 fs.appendFileSync(process.env.GH_TEST_ARGS_FILE, args.join("\\n") + "\\n");
 let output;
 if (args[0] === "attestation") output = ${JSON.stringify(output)};
-else if (args[0] === "run" && args[2] === "44165311952") output = ${JSON.stringify(sandboxRun)};
-else if (args[0] === "run") output = ${JSON.stringify(run)};
+else if (args[0] === "api" && args[1].endsWith("/44165311952")) output = ${JSON.stringify(sandboxRun)};
+else if (args[0] === "api") output = ${JSON.stringify(run)};
 else process.exit(64);
 process.stdout.write(output + "\\n");
 `;
@@ -166,8 +172,8 @@ test("verifies CI by run id, repository, completed status, workflow and exact he
   assert.equal(result.conclusion, "success");
   assert.equal(result.headSha, HEAD_SHA);
   const args = fs.readFileSync(f.argsPath, "utf8");
-  assert.match(args, /^run\nview\n1234/m);
-  assert.match(args, /--json\nstatus,conclusion,headSha,workflowName,event/);
+  assert.match(args, /^api\nrepos\/smokblack999-a11y\/Brand_Samuray-\/actions\/runs\/1234/m);
+  assert.match(args, /actions\/runs\/1234/);
 });
 
 test("rejects CI run for another candidate or workflow", async t => {
@@ -176,6 +182,27 @@ test("rejects CI run for another candidate or workflow", async t => {
 });
 
 test("rejects a non-Core workflow and non-PR event as CI proof", async t => {
-  fixture(t, {workflowName: "Untrusted workflow", event: "workflow_dispatch"});
+  fixture(t, {workflowId: 999999, workflowPath: ".github/workflows/untrusted.yml", event: "workflow_dispatch"});
   await assert.rejects(verifyCiRun({runId: 1234, repository: REPOSITORY, headSha: HEAD_SHA}), /CI_RUN_IDENTITY_MISMATCH/);
+});
+
+test("rejects a renamed or substituted workflow even when the display name is irrelevant", async t => {
+  fixture(t, {workflowId: 999999, workflowPath: ".github/workflows/core.yml"});
+  await assert.rejects(
+    verifyCiRun({runId: 1234, repository: REPOSITORY, headSha: HEAD_SHA}),
+    /CI_RUN_IDENTITY_MISMATCH/
+  );
+});
+
+test("rejects sandbox run from a different workflow id or path", async t => {
+  const f = fixture(t, {sandboxWorkflowId: 999999});
+  await assert.rejects(
+    verifySandboxAttestation({
+      receiptPath: f.receiptPath,
+      patchPath: f.patchPath,
+      testLogPath: f.testLogPath,
+      expected: {repository: REPOSITORY, baseSha: BASE_SHA, headSha: HEAD_SHA}
+    }),
+    /SANDBOX_RUN_IDENTITY_OR_SUBJECT_MISMATCH/
+  );
 });
