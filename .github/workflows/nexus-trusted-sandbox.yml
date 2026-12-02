@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  attestations: write
+  id-token: write
 
 concurrency:
   group: nexus-trusted-sandbox-${{ github.event.pull_request.number || github.run_id }}
@@ -113,7 +115,50 @@ jobs:
           if [ "$rc" -ne 0 ]; then exit "$rc"; fi
         id: sandbox
 
-      - name: Upload test log
+      - name: Create trusted sandbox receipt
+        if: steps.sandbox.outputs.sandbox_exit_code == '0'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TRUSTED_WORKFLOW_SHA: ${{ github.sha }}
+          TRUSTED_WORKFLOW_RUN_ID: ${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const sha256 = value => crypto.createHash("sha256").update(value).digest("hex");
+          const patch = fs.readFileSync(process.env.RUNNER_TEMP + "/candidate.patch");
+          const log = fs.readFileSync(process.env.RUNNER_TEMP + "/nexus-trusted/test.log");
+          const payload = {
+            schema: "samurai-nexus-sandbox-receipt/v1",
+            repository: process.env.REPOSITORY,
+            baseSha: process.env.BASE_SHA.toLowerCase(),
+            headSha: process.env.HEAD_SHA.toLowerCase(),
+            patchSha256: sha256(patch),
+            testLogSha256: sha256(log),
+            workflowRunId: String(process.env.TRUSTED_WORKFLOW_RUN_ID),
+            trustedWorkflowRunId: String(process.env.TRUSTED_WORKFLOW_RUN_ID),
+            trustedWorkflowSha: process.env.TRUSTED_WORKFLOW_SHA.toLowerCase(),
+            trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+            trustedWorkflowEvent: "pull_request_target",
+            pullRequestNumber: String(process.env.PR_NUMBER),
+            conclusion: "success",
+            runner: "github-hosted-ephemeral-docker-v1",
+            networkDuringTests: "none",
+            secretsAvailableToTestContainer: false,
+            createdAt: new Date().toISOString()
+          };
+          const receipt = {...payload, receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))};
+          const dir = process.env.RUNNER_TEMP + "/nexus-trusted";
+          fs.writeFileSync(dir + "/receipt.json", JSON.stringify(receipt, null, 2) + "\\n");
+          console.log("Trusted receipt SHA-256:", receipt.receiptSha256);
+          NODE
+
+      - name: Upload trusted sandbox evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -122,8 +167,15 @@ jobs:
             ${{ runner.temp }}/candidate.patch
             ${{ runner.temp }}/changed-files.txt
             ${{ runner.temp }}/nexus-trusted/test.log
+            ${{ runner.temp }}/nexus-trusted/receipt.json
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30
+
+      - name: Attest trusted sandbox receipt
+        if: steps.sandbox.outputs.sandbox_exit_code == '0'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/nexus-trusted/receipt.json
 
       - name: Publish result summary
         if: always()
