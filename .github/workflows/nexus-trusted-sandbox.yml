@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  attestations: write
+  id-token: write
 
 concurrency:
   group: nexus-trusted-sandbox-${{ github.event.pull_request.number || github.run_id }}
@@ -15,6 +17,7 @@ concurrency:
 
 jobs:
   trusted-sandbox:
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.base.sha == github.sha
     name: Validate candidate in base-controlled sandbox
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -48,12 +51,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nexus-trusted"
           git diff --binary --no-ext-diff --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/candidate.patch"
           git diff --name-status --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/changed-files.txt"
+          git diff --raw --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/raw-diff.txt"
           test -s "$RUNNER_TEMP/candidate.patch"
           node - <<'NODE'
           const fs = require("node:fs");
           const changes = fs.readFileSync(process.env.RUNNER_TEMP + "/changed-files.txt", "utf8")
             .trim().split("\n").filter(Boolean);
           if (!changes.length || changes.length > 20) throw new Error("CANDIDATE_FILE_COUNT_BLOCKED");
+          const raw = fs.readFileSync(process.env.RUNNER_TEMP + "/raw-diff.txt", "utf8")
+            .trim().split("\n").filter(Boolean);
+          if (raw.length !== changes.length) throw new Error("CANDIDATE_RAW_DIFF_COUNT_MISMATCH");
+          for (const line of raw) {
+            if (!/^:(000000|100644) 100644 [a-f0-9]+ [a-f0-9]+ [AM]\t/.test(line)) {
+              throw new Error("CANDIDATE_FILE_MODE_BLOCKED");
+            }
+          }
           for (const line of changes) {
             const match = line.match(/^([AM])\t(.+)$/);
             if (!match) throw new Error("CANDIDATE_CHANGE_TYPE_BLOCKED");
@@ -61,7 +73,7 @@ jobs:
             if (file.includes("\\") || file.split("/").some(p => !p || p === "." || p === ".." || p.toLowerCase() === ".git")) {
               throw new Error("CANDIDATE_PATH_BLOCKED");
             }
-            if (!file.startsWith("core/") || !file.endsWith(".js") ||
+            if (!/^[A-Za-z0-9._/@+ -]+$/.test(file) || !file.startsWith("core/") || !file.endsWith(".js") ||
                 /(^|\/)(test|tests|__tests__)(\/|$)/i.test(file) ||
                 /\.(test|spec)\.js$/i.test(file) ||
                 /(^|\/)(package(-lock)?\.json|\.env(?:\.|$)|Dockerfile)$/i.test(file)) {
@@ -113,7 +125,50 @@ jobs:
           if [ "$rc" -ne 0 ]; then exit "$rc"; fi
         id: sandbox
 
-      - name: Upload test log
+      - name: Create trusted sandbox receipt
+        if: steps.sandbox.outputs.sandbox_exit_code == '0'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TRUSTED_WORKFLOW_SHA: ${{ github.sha }}
+          TRUSTED_WORKFLOW_RUN_ID: ${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const sha256 = value => crypto.createHash("sha256").update(value).digest("hex");
+          const patch = fs.readFileSync(process.env.RUNNER_TEMP + "/candidate.patch");
+          const log = fs.readFileSync(process.env.RUNNER_TEMP + "/nexus-trusted/test.log");
+          const payload = {
+            schema: "samurai-nexus-sandbox-receipt/v1",
+            repository: process.env.REPOSITORY,
+            baseSha: process.env.BASE_SHA.toLowerCase(),
+            headSha: process.env.HEAD_SHA.toLowerCase(),
+            patchSha256: sha256(patch),
+            testLogSha256: sha256(log),
+            workflowRunId: String(process.env.TRUSTED_WORKFLOW_RUN_ID),
+            trustedWorkflowRunId: String(process.env.TRUSTED_WORKFLOW_RUN_ID),
+            trustedWorkflowSha: process.env.TRUSTED_WORKFLOW_SHA.toLowerCase(),
+            trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+            trustedWorkflowEvent: "pull_request_target",
+            pullRequestNumber: String(process.env.PR_NUMBER),
+            conclusion: "success",
+            runner: "github-hosted-ephemeral-docker-v1",
+            networkDuringTests: "none",
+            secretsAvailableToTestContainer: false,
+            createdAt: new Date().toISOString()
+          };
+          const receipt = {...payload, receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))};
+          const dir = process.env.RUNNER_TEMP + "/nexus-trusted";
+          fs.writeFileSync(dir + "/receipt.json", JSON.stringify(receipt, null, 2) + "\n");
+          console.log("Trusted receipt SHA-256:", receipt.receiptSha256);
+          NODE
+
+      - name: Upload trusted sandbox evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -122,8 +177,15 @@ jobs:
             ${{ runner.temp }}/candidate.patch
             ${{ runner.temp }}/changed-files.txt
             ${{ runner.temp }}/nexus-trusted/test.log
+            ${{ runner.temp }}/nexus-trusted/receipt.json
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30
+
+      - name: Attest trusted sandbox receipt
+        if: steps.sandbox.outputs.sandbox_exit_code == '0'
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/nexus-trusted/receipt.json
 
       - name: Publish result summary
         if: always()
