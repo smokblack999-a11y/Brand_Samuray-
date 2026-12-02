@@ -7,7 +7,7 @@ const os = require("node:os");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const ac = require("./agent-control");
-const {createSandboxReceipt} = require("./interop/patch-sandbox");
+const {sha256} = require("./interop/sandbox-proof");
 
 const REPOSITORY = "smokblack999-a11y/Brand_Samuray-";
 function makeContext() {
@@ -30,21 +30,37 @@ function installArtifactMock(t, context) {
   const evidenceDir = path.join(root, "durable-evidence");
   const argsPath = path.join(root, "gh-args.txt");
   const cliPath = path.join(root, "mock-gh.js");
-  const receipt = createSandboxReceipt({
+  const receiptPayload = {
+    schema: "samurai-nexus-sandbox-receipt/v1",
     repository: REPOSITORY,
     baseSha: context.baseSha,
     headSha: context.headSha,
-    patch: Buffer.from(PATCH),
-    testLog: TEST_LOG,
-    runId: SANDBOX_RUN_ID,
-    conclusion: "success"
-  });
+    patchSha256: sha256(Buffer.from(PATCH)),
+    testLogSha256: sha256(TEST_LOG),
+    workflowRunId: SANDBOX_RUN_ID,
+    trustedWorkflowRunId: SANDBOX_RUN_ID,
+    trustedWorkflowSha: context.baseSha,
+    trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+    trustedWorkflowEvent: "pull_request_target",
+    pullRequestNumber: "151",
+    defaultBranch: "main",
+    conclusion: "success",
+    runner: "github-hosted-ephemeral-docker-v1",
+    networkDuringTests: "none",
+    secretsAvailableToTestContainer: false,
+    createdAt: new Date().toISOString()
+  };
+  const receipt = {
+    ...receiptPayload,
+    receiptSha256: sha256(Buffer.from(JSON.stringify(receiptPayload)))
+  };
   const runInfo = {
     status: "completed",
     conclusion: "success",
-    headSha: context.headSha,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
-    event: "pull_request"
+    headSha: context.baseSha,
+    headBranch: "main",
+    workflowName: "SAMURAI NEXUS Trusted Sandbox",
+    event: "pull_request_target"
   };
 
   const script = [
@@ -61,10 +77,10 @@ function installArtifactMock(t, context) {
     '  const index = args.indexOf("--dir");',
     '  if (index < 0) process.exit(64);',
     '  const dir = args[index + 1];',
-    '  fs.mkdirSync(path.join(dir, "nexus-evidence"), {recursive: true});',
+    '  fs.mkdirSync(path.join(dir, "nexus-trusted"), {recursive: true});',
     '  fs.writeFileSync(path.join(dir, "candidate.patch"), ' + JSON.stringify(PATCH) + ');',
-    '  fs.writeFileSync(path.join(dir, "nexus-test.log"), Buffer.from(' + JSON.stringify(TEST_LOG.toString("base64")) + ', "base64"));',
-    '  fs.writeFileSync(path.join(dir, "nexus-evidence", "receipt.json"), ' + JSON.stringify(JSON.stringify(receipt, null, 2) + "\n") + ');',
+    '  fs.writeFileSync(path.join(dir, "nexus-trusted", "test.log"), Buffer.from(' + JSON.stringify(TEST_LOG.toString("base64")) + ', "base64"));',
+    '  fs.writeFileSync(path.join(dir, "nexus-trusted", "receipt.json"), ' + JSON.stringify(JSON.stringify(receipt, null, 2) + "\n") + ');',
     '  process.stdout.write("downloaded\\n");',
     '} else { process.exit(64); }'
   ].join("\n") + "\n";
@@ -123,11 +139,11 @@ function sandboxWebhook(context) {
     repository: {full_name: REPOSITORY},
     workflow_run: {
       id: Number(SANDBOX_RUN_ID),
-      name: "SAMURAI NEXUS Isolated Patch Sandbox",
-      event: "pull_request",
+      name: "SAMURAI NEXUS Trusted Sandbox",
+      event: "pull_request_target",
       status: "completed",
       conclusion: "success",
-      head_sha: context.headSha,
+      head_sha: context.baseSha,
       repository: {full_name: REPOSITORY},
       pull_requests: [{
         number: 151,
@@ -219,7 +235,7 @@ test("ignores unsuccessful sandbox completion without granting CI_REQUIRED", asy
   const result = await ac.ingestSandboxWorkflowRun(payload);
 
   assert.equal(result.ignored, true);
-  assert.equal(result.reason, "sandbox_run_not_successful");
+  assert.equal(result.reason, "trusted_sandbox_run_not_successful");
   assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "SANDBOX_REQUIRED");
   assert.equal(proposed.orchestrator.state, "SANDBOX_REQUIRED");
 });
