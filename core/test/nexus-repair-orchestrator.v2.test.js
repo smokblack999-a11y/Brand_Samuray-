@@ -100,6 +100,13 @@ function createReadyForSandbox(maxAttempts = 3) {
   return job;
 }
 
+test("createJob rejects a missing workflow conclusion instead of fabricating a failure", () => {
+  assert.throws(
+    () => o.createJob({resource: "github://" + REPOSITORY + "/pull/151", changedFiles: ["core/server.js"]}),
+    /workflow_conclusion_missing/
+  );
+});
+
 test("failure -> Kill Critic -> attested sandbox -> verified CI -> proof -> review", async t => {
   setupGh(t);
   let job = createReadyForSandbox();
@@ -141,7 +148,7 @@ test("tampered candidate patch is rejected and cannot reach CI_REQUIRED", async 
 });
 
 test("dangerous patch is blocked by Kill Critic before sandbox", () => {
-  let job = o.createJob({resource: "github://" + REPOSITORY + "/pull/151", changedFiles: ["core/server.js"]});
+  let job = o.createJob({resource: "github://" + REPOSITORY + "/pull/151", changedFiles: ["core/server.js"], conclusion: "failure"});
   job = o.nextState(job, "DIAGNOSING");
   const result = o.evaluateRepair(job, {diff: "+ rm -rf /"});
   assert.equal(result.evaluation.decision, "BLOCK");
@@ -149,7 +156,7 @@ test("dangerous patch is blocked by Kill Critic before sandbox", () => {
 });
 
 test("safe proposal without repository/base/head context is stopped before sandbox", () => {
-  let job = o.createJob({resource: "github://" + REPOSITORY + "/pull/151", changedFiles: ["core/server.js"]});
+  let job = o.createJob({resource: "github://" + REPOSITORY + "/pull/151", changedFiles: ["core/server.js"], conclusion: "failure"});
   job = o.nextState(job, "DIAGNOSING");
   const result = o.evaluateRepair(job, {diff: "+ safeFix();"});
   assert.equal(result.job.state, "STOPPED");
