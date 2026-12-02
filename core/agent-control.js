@@ -192,20 +192,24 @@ function diagnose(job, evidence = {}) {
   ];
   const matches = patterns.filter(([, re]) => re.test(logs)).map(([name]) => name);
   const category = matches[0] || job.classification.category || "unknown";
-  const reproduction = evidence.reproduction === true;
-  const causality = evidence.causality === true;
+  // Caller-supplied booleans are claims, not independently verified evidence.
+  // Keep them for audit visibility, but never use them to authorize repair.
+  const reportedReproduction = evidence.reproduction === true;
+  const reportedCausality = evidence.causality === true;
 
   const updated = {
     ...job,
     updatedAt: now(),
-    state: reproduction && causality ? "REPAIR_ELIGIBLE" : "EVIDENCE_PENDING",
+    state: "EVIDENCE_PENDING",
     diagnosis: {
-      status: reproduction && causality ? "confirmed" : "insufficient_evidence",
+      status: "awaiting_independent_verification",
       category,
       matches,
-      reproduction,
-      causality,
-      source: evidence.source || "manual-or-external-evidence"
+      reproduction: false,
+      causality: false,
+      reportedReproduction,
+      reportedCausality,
+      source: evidence.source || "unverified-caller-input"
     }
   };
 
@@ -259,6 +263,11 @@ function proposeRepair(job, proposal = {}) {
     throw error;
   }
   if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
+  if (job.state !== "REPAIR_ELIGIBLE" || job.diagnosis?.status !== "independently_verified") {
+    const error = new Error("repair_requires_independently_verified_evidence");
+    error.code = "REPAIR_EVIDENCE_NOT_VERIFIED";
+    throw error;
+  }
   const result = orchestrator.evaluateRepair(job.orchestrator, proposal);
   const updated = {...job, updatedAt: now(), orchestrator: result.job};
   append({ type: "STATE", at: now(), jobId: job.id, job: updated });
