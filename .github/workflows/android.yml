@@ -175,35 +175,48 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set +e
-            # CI-only: avoid Android package verifier timing out while installing the test APK.
+            # CI-only: disable package verification and extend its timeout on the disposable emulator.
             adb shell settings put global package_verifier_enable 0 || true
             adb shell settings put global verifier_verify_adb_installs 0 || true
-            "$GITHUB_WORKSPACE/android/gradlew" -p "$GITHUB_WORKSPACE/android" :samurai-whatsapp:connectedDebugAndroidTest --stacktrace
-            TEST_EXIT=$?
+            adb shell settings put global verifier_timeout 300000 || true
+            adb shell settings put global verifier_default_response 1 || true
+            echo "Package verifier settings:"
+            adb shell settings get global package_verifier_enable || true
+            adb shell settings get global verifier_verify_adb_installs || true
+            adb shell settings get global verifier_timeout || true
+            adb shell settings get global verifier_default_response || true
 
-            if [ "$TEST_EXIT" -eq 0 ]; then
-              adb install -r "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"
-              INSTALL_EXIT=$?
-              if [ "$INSTALL_EXIT" -eq 0 ]; then
-                adb logcat -c
-                adb shell am start -n com.samurai.launcher/.LauncherActivity
-                START_EXIT=$?
-                if [ "$START_EXIT" -ne 0 ]; then
-                  echo "Launcher smoke test: activity start failed"
-                  TEST_EXIT=1
-                else
-                  sleep 5
-                  if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-                    echo "Launcher smoke test: fatal AndroidRuntime exception detected"
-                    TEST_EXIT=1
-                  else
-                    echo "Launcher smoke test: no fatal AndroidRuntime exception detected"
-                  fi
-                fi
+            "$GITHUB_WORKSPACE/android/gradlew" -p "$GITHUB_WORKSPACE/android" :samurai-whatsapp:connectedDebugAndroidTest --stacktrace
+            WHATSAPP_TEST_EXIT=$?
+            if [ "$WHATSAPP_TEST_EXIT" -eq 0 ]; then
+              echo "WhatsApp instrumentation tests: passed"
+            else
+              echo "WhatsApp instrumentation tests: failed (exit $WHATSAPP_TEST_EXIT)"
+            fi
+
+            # Run the Launcher smoke test independently; WhatsApp test failure must not skip it.
+            adb install -r "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"
+            INSTALL_EXIT=$?
+            LAUNCHER_TEST_EXIT=0
+            if [ "$INSTALL_EXIT" -eq 0 ]; then
+              adb logcat -c
+              adb shell am start -n com.samurai.launcher/.LauncherActivity
+              START_EXIT=$?
+              if [ "$START_EXIT" -ne 0 ]; then
+                echo "Launcher smoke test: activity start failed"
+                LAUNCHER_TEST_EXIT=1
               else
-                echo "Launcher smoke test: APK install failed"
-                TEST_EXIT=1
+                sleep 5
+                if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+                  echo "Launcher smoke test: fatal AndroidRuntime exception detected"
+                  LAUNCHER_TEST_EXIT=1
+                else
+                  echo "Launcher smoke test: no fatal AndroidRuntime exception detected"
+                fi
               fi
+            else
+              echo "Launcher smoke test: APK install failed"
+              LAUNCHER_TEST_EXIT=1
             fi
 
             mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
@@ -212,7 +225,11 @@ jobs:
             adb shell dumpsys activity processes > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-processes.txt" 2>&1 || true
             adb shell dumpsys package com.samurai.whatsapp > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-whatsapp.txt" 2>&1 || true
             adb shell dumpsys package com.samurai.launcher > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher.txt" 2>&1 || true
-            exit "$TEST_EXIT"
+
+            if [ "$WHATSAPP_TEST_EXIT" -ne 0 ] || [ "$LAUNCHER_TEST_EXIT" -ne 0 ]; then
+              exit 1
+            fi
+            exit 0
 
       - name: Upload emulator diagnostics
         if: always()
