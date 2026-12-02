@@ -11,7 +11,13 @@ const SANDBOX_RECEIPT_SCHEMA = "samurai-nexus-sandbox-receipt/v1";
 const SANDBOX_PROOF_SCHEMA = "nexus-verified-sandbox-proof/v1";
 const SLSA_PREDICATE = "https://slsa.dev/provenance/v1";
 const SANDBOX_WORKFLOW = ".github/workflows/nexus-sandbox.yml";
-const CI_WORKFLOWS = new Set(["SamuraiOS Core CI", "SamuraiOS Core X22 CI"]);
+const WORKFLOW_IDENTITIES = Object.freeze({
+  sandbox: Object.freeze({id: 421809221, path: ".github/workflows/nexus-sandbox.yml"}),
+  ci: Object.freeze([
+    Object.freeze({id: 352286074, path: ".github/workflows/core.yml"}),
+    Object.freeze({id: 353882959, path: ".github/workflows/core-x22.yml"})
+  ])
+});
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -94,6 +100,50 @@ async function runGh(args, options = {}) {
 }
 
 
+async function fetchWorkflowRun({runId, repository} = {}) {
+  let result;
+  try {
+    result = await runGh([
+      "api",
+      `repos/${repository}/actions/runs/${runId}`
+    ]);
+  } catch (error) {
+    throw new Error("WORKFLOW_RUN_LOOKUP_FAILED:" + String(error.message || error).slice(0, 300));
+  }
+
+  try {
+    return JSON.parse(String(result.stdout || "").trim());
+  } catch {
+    throw new Error("WORKFLOW_RUN_OUTPUT_INVALID");
+  }
+}
+
+function validateWorkflowRun(run, {runId, repository, headSha, identity, prefix} = {}) {
+  if (!run || String(run.id) !== String(runId) ||
+      run.repository?.full_name !== repository ||
+      Number(run.workflow_id) !== identity.id ||
+      run.path !== identity.path ||
+      run.status !== "completed" ||
+      run.conclusion !== "success" ||
+      String(run.head_sha || "").toLowerCase() !== headSha.toLowerCase() ||
+      run.event !== "pull_request") {
+    throw new Error(prefix + "_IDENTITY_OR_SUBJECT_MISMATCH");
+  }
+
+  return Object.freeze({
+    verified: true,
+    verifier: "github-rest-workflow-run",
+    repository,
+    runId: String(runId),
+    workflowId: Number(run.workflow_id),
+    workflowPath: run.path,
+    headSha: run.head_sha.toLowerCase(),
+    event: run.event,
+    conclusion: run.conclusion,
+    verifiedAt: new Date().toISOString()
+  });
+}
+
 async function verifySandboxRun({runId, repository, headSha} = {}) {
   if (!/^[1-9][0-9]*$/.test(String(runId || "")) ||
       !validRepository(repository) ||
@@ -101,43 +151,13 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
     throw new Error("SANDBOX_RUN_EXPECTED_CONTEXT_INVALID");
   }
 
-  let result;
-  try {
-    result = await runGh([
-      "run", "view", String(runId),
-      "--repo", repository,
-      "--json", "status,conclusion,headSha,workflowName,event"
-    ]);
-  } catch (error) {
-    throw new Error("SANDBOX_RUN_LOOKUP_FAILED:" + String(error.message || error).slice(0, 300));
-  }
-
-  let run;
-  try {
-    run = JSON.parse(String(result.stdout || "").trim());
-  } catch {
-    throw new Error("SANDBOX_RUN_OUTPUT_INVALID");
-  }
-  if (!run || run.status !== "completed" || run.conclusion !== "success") {
-    throw new Error("SANDBOX_RUN_NOT_SUCCESSFUL");
-  }
-  if (String(run.headSha || "").toLowerCase() !== headSha.toLowerCase()) {
-    throw new Error("SANDBOX_RUN_HEAD_MISMATCH");
-  }
-  if (run.workflowName !== "SAMURAI NEXUS Isolated Patch Sandbox" || run.event !== "pull_request") {
-    throw new Error("SANDBOX_RUN_IDENTITY_MISMATCH");
-  }
-
-  return Object.freeze({
-    verified: true,
-    verifier: "gh-run-view",
+  const run = await fetchWorkflowRun({runId, repository});
+  return validateWorkflowRun(run, {
+    runId,
     repository,
-    runId: String(runId),
-    headSha: run.headSha.toLowerCase(),
-    workflowName: run.workflowName,
-    event: run.event,
-    conclusion: run.conclusion,
-    verifiedAt: new Date().toISOString()
+    headSha,
+    identity: WORKFLOW_IDENTITIES.sandbox,
+    prefix: "SANDBOX_RUN"
   });
 }
 
@@ -233,47 +253,22 @@ async function verifyCiRun({runId, repository, headSha} = {}) {
     throw new Error("CI_EXPECTED_CONTEXT_INVALID");
   }
 
-  let result;
-  try {
-    result = await runGh([
-      "run", "view", String(runId),
-      "--repo", repository,
-      "--json", "status,conclusion,headSha,workflowName,event"
-    ]);
-  } catch (error) {
-    throw new Error("CI_RUN_LOOKUP_FAILED:" + String(error.message || error).slice(0, 300));
-  }
-
-  let run;
-  try {
-    run = JSON.parse(String(result.stdout || "").trim());
-  } catch {
-    throw new Error("CI_RUN_OUTPUT_INVALID");
-  }
-  if (!run || run.status !== "completed") {
-    throw new Error("CI_RUN_NOT_COMPLETED");
-  }
-  if (String(run.headSha || "").toLowerCase() !== headSha.toLowerCase()) {
-    throw new Error("CI_RUN_HEAD_MISMATCH");
-  }
-  if (!CI_WORKFLOWS.has(run.workflowName) || run.event !== "pull_request") {
+  const run = await fetchWorkflowRun({runId, repository});
+  const identity = WORKFLOW_IDENTITIES.ci.find(item =>
+    item.id === Number(run?.workflow_id) && item.path === run?.path
+  );
+  if (!identity) {
     throw new Error("CI_RUN_IDENTITY_MISMATCH");
   }
-  if (!["success", "failure", "cancelled", "timed_out", "action_required"].includes(run.conclusion)) {
-    throw new Error("CI_RUN_CONCLUSION_INVALID");
-  }
 
-  return Object.freeze({
-    verified: true,
-    verifier: "gh-run-view",
+  const proof = validateWorkflowRun(run, {
+    runId,
     repository,
-    runId: String(runId),
-    headSha: run.headSha.toLowerCase(),
-    workflowName: run.workflowName,
-    event: run.event,
-    conclusion: run.conclusion,
-    verifiedAt: new Date().toISOString()
+    headSha,
+    identity,
+    prefix: "CI_RUN"
   });
+  return proof;
 }
 
 module.exports = {
@@ -281,7 +276,7 @@ module.exports = {
   SANDBOX_PROOF_SCHEMA,
   SLSA_PREDICATE,
   SANDBOX_WORKFLOW,
-  CI_WORKFLOWS,
+  WORKFLOW_IDENTITIES,
   sha256,
   validateSandboxReceipt,
   verifySandboxAttestation,
