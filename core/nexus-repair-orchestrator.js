@@ -202,7 +202,8 @@ async function recordSandbox(job, result) {
   if (!job || job.state !== "SANDBOX_REQUIRED") {
     throw new Error("sandbox_requires_sandbox_required_state");
   }
-  if (!result || typeof result.receiptPath !== "string" || typeof result.patchPath !== "string") {
+  if (!result || typeof result.receiptPath !== "string" ||
+      typeof result.patchPath !== "string" || typeof result.testLogPath !== "string") {
     throw new Error("sandbox_proof_required");
   }
 
@@ -211,6 +212,7 @@ async function recordSandbox(job, result) {
     proof = await verifySandboxAttestation({
       receiptPath: result.receiptPath,
       patchPath: result.patchPath,
+      testLogPath: result.testLogPath,
       expected: {
         repository: job.repository,
         baseSha: job.baseSha,
