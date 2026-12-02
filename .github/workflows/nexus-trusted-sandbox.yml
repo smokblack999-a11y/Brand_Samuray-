@@ -1,0 +1,140 @@
+name: SAMURAI NEXUS Trusted Sandbox
+
+on:
+  pull_request_target:
+    paths:
+      - "core/**"
+      - ".github/workflows/nexus-trusted-sandbox.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-trusted-sandbox-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  trusted-sandbox:
+    name: Validate candidate in base-controlled sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Checkout trusted base only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch candidate commit as data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BASE_SHA"
+          test -n "$HEAD_SHA"
+          git fetch --no-tags --depth=1 origin "$HEAD_SHA"
+          git cat-file -e "$HEAD_SHA^{commit}"
+          mkdir -p "$RUNNER_TEMP/nexus-trusted"
+          git diff --binary --no-ext-diff --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/candidate.patch"
+          git diff --name-status --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/changed-files.txt"
+          test -s "$RUNNER_TEMP/candidate.patch"
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const changes = fs.readFileSync(process.env.RUNNER_TEMP + "/changed-files.txt", "utf8")
+            .trim().split("\n").filter(Boolean);
+          if (!changes.length || changes.length > 20) throw new Error("CANDIDATE_FILE_COUNT_BLOCKED");
+          for (const line of changes) {
+            const match = line.match(/^([AM])\t(.+)$/);
+            if (!match) throw new Error("CANDIDATE_CHANGE_TYPE_BLOCKED");
+            const file = match[2];
+            if (file.includes("\\") || file.split("/").some(p => !p || p === "." || p === ".." || p.toLowerCase() === ".git")) {
+              throw new Error("CANDIDATE_PATH_BLOCKED");
+            }
+            if (!file.startsWith("core/") || !file.endsWith(".js") ||
+                /(^|\/)(test|tests|__tests__)(\/|$)/i.test(file) ||
+                /\.(test|spec)\.js$/i.test(file) ||
+                /(^|\/)(package(-lock)?\.json|\.env(?:\.|$)|Dockerfile)$/i.test(file)) {
+              throw new Error("CANDIDATE_FILE_POLICY_BLOCKED");
+            }
+          }
+          NODE
+          git apply --check "$RUNNER_TEMP/candidate.patch"
+          git archive "$BASE_SHA" core | tar -x -C "$RUNNER_TEMP/nexus-trusted"
+          test -f "$RUNNER_TEMP/nexus-trusted/core/package-lock.json"
+
+      - name: Build image from trusted base source
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull -t samurai-nexus-trusted-base -f - "$RUNNER_TEMP/nexus-trusted/core" <<'DOCKERFILE'
+          FROM node:22-bookworm-slim
+          WORKDIR /base/core
+          COPY . .
+          RUN npm ci --ignore-scripts --no-audit --no-fund
+          RUN mkdir -p /input /workspace/core && chown -R node:node /base /input /workspace
+          USER node
+          DOCKERFILE
+
+      - name: Apply candidate patch and test without network or secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 128 \
+            --memory 1536m \
+            --cpus 2 \
+            --tmpfs /workspace:rw,nosuid,nodev,size=1g,uid=1000,gid=1000 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,uid=1000,gid=1000 \
+            --mount "type=bind,src=$RUNNER_TEMP/candidate.patch,dst=/input/candidate.patch,readonly" \
+            --entrypoint /bin/sh \
+            samurai-nexus-trusted-base \
+            -lc 'mkdir -p /workspace/core && cp -a /base/core/. /workspace/core/ && cd /workspace && git apply --check /input/candidate.patch && git apply /input/candidate.patch && cd /workspace/core && npm test' \
+            > "$RUNNER_TEMP/nexus-trusted/test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/nexus-trusted/test.log"
+          echo "sandbox_exit_code=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+        id: sandbox
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-trusted-sandbox-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/candidate.patch
+            ${{ runner.temp }}/changed-files.txt
+            ${{ runner.temp }}/nexus-trusted/test.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Publish result summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## NEXUS trusted sandbox"
+            echo "- Base SHA: $BASE_SHA"
+            echo "- Candidate SHA: $HEAD_SHA"
+            echo "- Workflow source: base revision (pull_request_target)"
+            echo "- Candidate code executed on host: no"
+            echo "- Candidate patch applied only inside disposable container: yes"
+            echo "- Container network: disabled"
+            echo "- Secrets passed to test container: none"
+            echo "- Sandbox outcome: ${{ steps.sandbox.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
