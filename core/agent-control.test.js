@@ -21,17 +21,23 @@ function installGithubProofFixture(t, {repository, baseSha, headSha, sandboxRunI
   const argsPath = path.join(dir, "gh-args.txt");
 
   const sandboxRun = JSON.stringify({
+    id: Number(sandboxRunId),
+    repository: {full_name: repository},
+    workflow_id: 421809221,
+    path: ".github/workflows/nexus-sandbox.yml",
     status: "completed",
     conclusion: "success",
-    headSha,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
+    head_sha: headSha,
     event: "pull_request"
   });
   const ciRun = JSON.stringify({
+    id: Number(ciRunId),
+    repository: {full_name: repository},
+    workflow_id: 352286074,
+    path: ".github/workflows/core.yml",
     status: "completed",
     conclusion: "success",
-    headSha,
-    workflowName: "SamuraiOS Core CI",
+    head_sha: headSha,
     event: "pull_request"
   });
   const cli = path.join(dir, "mock-gh.js");
@@ -41,8 +47,8 @@ const args = process.argv.slice(2);
 fs.appendFileSync(process.env.GH_TEST_ARGS_FILE, args.join("\\n") + "\\n");
 let output;
 if (args[0] === "attestation") output = '[{"verificationResult":{"verified":true}}]';
-else if (args[0] === "run" && args[2] === process.env.GH_SANDBOX_RUN_ID) output = process.env.GH_SANDBOX_RUN_JSON;
-else if (args[0] === "run" && args[2] === process.env.GH_CI_RUN_ID) output = process.env.GH_CI_RUN_JSON;
+else if (args[0] === "api" && args[1].endsWith("/" + process.env.GH_SANDBOX_RUN_ID)) output = process.env.GH_SANDBOX_RUN_JSON;
+else if (args[0] === "api" && args[1].endsWith("/" + process.env.GH_CI_RUN_ID)) output = process.env.GH_CI_RUN_JSON;
 else process.exit(64);
 process.stdout.write(output + "\\n");
 `;
