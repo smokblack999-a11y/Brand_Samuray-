@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const {createSandboxReceipt} = require("./interop/patch-sandbox");
+const {sha256} = require("./interop/sandbox-proof");
 
 const REPOSITORY = "smokblack999-a11y/Brand_Samuray-";
 const BASE_SHA = "a".repeat(40);
@@ -19,13 +19,14 @@ function installGithubProofFixture(t, {repository, baseSha, headSha, sandboxRunI
   const evidenceDir = path.join(dir, "evidence");
   fs.mkdirSync(evidenceDir);
   const argsPath = path.join(dir, "gh-args.txt");
-
+  const testLog = "Core sandbox tests passed";
   const sandboxRun = JSON.stringify({
     status: "completed",
     conclusion: "success",
-    headSha,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
-    event: "pull_request"
+    headSha: baseSha,
+    headBranch: "main",
+    workflowName: "SAMURAI NEXUS Trusted Sandbox",
+    event: "pull_request_target"
   });
   const ciRun = JSON.stringify({
     status: "completed",
@@ -70,15 +71,30 @@ process.stdout.write(output + "\\n");
   const patchPath = path.join(evidenceDir, "candidate.patch");
   const receiptPath = path.join(evidenceDir, "receipt.json");
   fs.writeFileSync(patchPath, patch);
-  const receipt = createSandboxReceipt({
+  const payload = {
+    schema: "samurai-nexus-sandbox-receipt/v1",
     repository,
-    baseSha,
-    headSha,
-    patch: Buffer.from(patch),
-    testLog: "Core sandbox tests passed",
-    runId: String(sandboxRunId),
-    conclusion: "success"
-  });
+    baseSha: baseSha.toLowerCase(),
+    headSha: headSha.toLowerCase(),
+    patchSha256: sha256(Buffer.from(patch)),
+    testLogSha256: sha256(Buffer.from(testLog)),
+    workflowRunId: String(sandboxRunId),
+    trustedWorkflowRunId: String(sandboxRunId),
+    trustedWorkflowSha: baseSha.toLowerCase(),
+    trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+    trustedWorkflowEvent: "pull_request_target",
+    pullRequestNumber: "17",
+    defaultBranch: "main",
+    conclusion: "success",
+    runner: "github-hosted-ephemeral-docker-v1",
+    networkDuringTests: "none",
+    secretsAvailableToTestContainer: false,
+    createdAt: new Date().toISOString()
+  };
+  const receipt = {
+    ...payload,
+    receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))
+  };
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
 
   t.after(() => {
@@ -120,6 +136,49 @@ test("verifies GitHub HMAC SHA-256 signatures", () => {
   const signature = "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
   assert.equal(ac.verifyGithubSignature(body, signature, secret), true);
   assert.equal(ac.verifyGithubSignature(body, signature, "wrong"), false);
+});
+
+test("ignores legacy candidate sandbox workflow as proof", async () => {
+  const result = await ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1001,
+      name: "SAMURAI NEXUS Isolated Patch Sandbox",
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success"
+    }
+  });
+  assert.equal(result.ignored, true);
+  assert.equal(result.reason, "not_trusted_nexus_sandbox_workflow");
+});
+
+test("trusted sandbox webhook requires pull_request_target and one exact PR context", async () => {
+  const wrongEvent = await ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1002,
+      name: "SAMURAI NEXUS Trusted Sandbox",
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success"
+    }
+  });
+  assert.equal(wrongEvent.ignored, true);
+  assert.equal(wrongEvent.reason, "trusted_sandbox_event_mismatch");
+
+  await assert.rejects(ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1003,
+      name: "SAMURAI NEXUS Trusted Sandbox",
+      event: "pull_request_target",
+      status: "completed",
+      conclusion: "success",
+      repository: {full_name: REPOSITORY},
+      pull_requests: []
+    }
+  }), /SANDBOX_WEBHOOK_PULL_REQUEST_CONTEXT_INVALID/);
 });
 
 test("requires reproduction and causality before repair eligibility", () => {

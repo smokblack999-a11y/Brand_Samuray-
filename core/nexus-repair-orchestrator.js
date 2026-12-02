@@ -69,8 +69,9 @@ function resolveEventContext(event) {
   return {
     repository,
     baseSha: event.baseSha || event.base_sha || event.base?.sha || workflowRun.base?.sha || pullRequest.base?.sha || null,
-    headSha: event.headSha || event.head_sha || workflowRun.head_sha || event.head?.sha || pullRequest.head?.sha || null,
-    workflowRunId: event.workflowRunId || workflowRun.id || null
+    headSha: event.headSha || event.head_sha || pullRequest.head?.sha || null,
+    workflowRunId: event.workflowRunId || workflowRun.id || null,
+    pullRequestNumber: event.pullRequestNumber || pullRequest.number || null
   };
 }
 
@@ -85,6 +86,7 @@ function createJob(event, options = {}) {
     baseSha: context.baseSha,
     headSha: context.headSha,
     workflowRunId: context.workflowRunId,
+    pullRequestNumber: context.pullRequestNumber ? String(context.pullRequestNumber) : null,
     changedFiles: policy.normalizeFiles(event.changedFiles),
     failure: {
       conclusion: event.conclusion || event.workflow_run?.conclusion || "failure",

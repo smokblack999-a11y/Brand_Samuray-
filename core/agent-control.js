@@ -90,6 +90,7 @@ function normalizeWorkflow(payload) {
     baseSha: w.base?.sha || pullRequest.base?.sha || null,
     repository: w.repository?.full_name || w.head_repository?.full_name ||
       pullRequest.base?.repo?.full_name || null,
+    pullRequestNumber: pullRequest.number || null,
     actor: w.actor?.login || null,
     htmlUrl: w.html_url || null
   };
@@ -118,6 +119,8 @@ function ingestWorkflowRun(payload, deliveryId) {
         repository: workflow.repository,
         baseSha: workflow.baseSha,
         headSha: workflow.headSha,
+        pullRequestNumber: workflow.pullRequestNumber,
+        workflow_run: payload?.workflow_run,
         changedFiles: [],
         conclusion: workflow.conclusion
       })
@@ -298,7 +301,8 @@ async function ingestSandbox(job, options = {}) {
     expected: {
       repository: job.orchestrator.repository,
       baseSha: job.orchestrator.baseSha,
-      headSha: job.orchestrator.headSha
+      headSha: job.orchestrator.headSha,
+      pullRequestNumber: job.orchestrator.pullRequestNumber
     }
   });
 
@@ -307,29 +311,51 @@ async function ingestSandbox(job, options = {}) {
 
 
 async function ingestSandboxWorkflowRun(payload) {
-  const workflow = normalizeWorkflow(payload);
   const rawWorkflow = payload?.workflow_run || {};
 
-  if (rawWorkflow.name !== "SAMURAI NEXUS Isolated Patch Sandbox") {
-    return {ignored: true, reason: "not_nexus_sandbox_workflow"};
+  if (rawWorkflow.name !== "SAMURAI NEXUS Trusted Sandbox") {
+    return {ignored: true, reason: "not_trusted_nexus_sandbox_workflow"};
   }
   if (payload?.action && payload.action !== "completed") {
-    return {ignored: true, reason: "workflow_run_not_completed"};
+    return {ignored: true, reason: "trusted_workflow_run_not_completed"};
   }
   if (rawWorkflow.status !== "completed" || rawWorkflow.conclusion !== "success") {
-    return {ignored: true, reason: "sandbox_run_not_successful"};
+    return {ignored: true, reason: "trusted_sandbox_run_not_successful"};
   }
-  if (workflow.event !== "pull_request") {
-    return {ignored: true, reason: "sandbox_run_not_pull_request"};
+  if (rawWorkflow.event !== "pull_request_target") {
+    return {ignored: true, reason: "trusted_sandbox_event_mismatch"};
   }
-  if (!workflow.id || !workflow.repository || !workflow.baseSha || !workflow.headSha) {
-    const error = new Error("SANDBOX_WEBHOOK_CANDIDATE_CONTEXT_MISSING");
-    error.code = "SANDBOX_WEBHOOK_CANDIDATE_CONTEXT_MISSING";
+
+  const pullRequests = Array.isArray(rawWorkflow.pull_requests)
+    ? rawWorkflow.pull_requests
+    : (Array.isArray(payload?.pull_requests) ? payload.pull_requests : []);
+  if (pullRequests.length !== 1) {
+    const error = new Error("SANDBOX_WEBHOOK_PULL_REQUEST_CONTEXT_INVALID");
+    error.code = "SANDBOX_WEBHOOK_PULL_REQUEST_CONTEXT_INVALID";
+    throw error;
+  }
+  const pullRequest = pullRequests[0] || {};
+  const repository = rawWorkflow.repository?.full_name ||
+    payload?.repository?.full_name ||
+    pullRequest.base?.repo?.full_name ||
+    null;
+  const baseSha = pullRequest.base?.sha || rawWorkflow.base?.sha || null;
+  const headSha = pullRequest.head?.sha || null;
+  const pullRequestNumber = String(pullRequest.number || "");
+  const runId = String(rawWorkflow.id || "");
+
+  if (!/^[1-9][0-9]*$/.test(runId) ||
+      !repository ||
+      !/^[a-f0-9]{40}$/i.test(String(baseSha || "")) ||
+      !/^[a-f0-9]{40}$/i.test(String(headSha || "")) ||
+      !/^[1-9][0-9]*$/.test(pullRequestNumber)) {
+    const error = new Error("SANDBOX_WEBHOOK_TRUSTED_CONTEXT_MISSING");
+    error.code = "SANDBOX_WEBHOOK_TRUSTED_CONTEXT_MISSING";
     throw error;
   }
 
   const hookRepository = payload?.repository?.full_name;
-  if (hookRepository && hookRepository !== workflow.repository) {
+  if (hookRepository && hookRepository !== repository) {
     const error = new Error("SANDBOX_WEBHOOK_REPOSITORY_MISMATCH");
     error.code = "SANDBOX_WEBHOOK_REPOSITORY_MISMATCH";
     throw error;
@@ -342,13 +368,15 @@ async function ingestSandboxWorkflowRun(payload) {
     .map(getJob)
     .filter(job =>
       job?.orchestrator?.state === "SANDBOX_REQUIRED" &&
-      job.orchestrator.repository === workflow.repository &&
-      String(job.orchestrator.baseSha || "").toLowerCase() === workflow.baseSha.toLowerCase() &&
-      String(job.orchestrator.headSha || "").toLowerCase() === workflow.headSha.toLowerCase()
+      job.orchestrator.repository === repository &&
+      String(job.orchestrator.baseSha || "").toLowerCase() === baseSha.toLowerCase() &&
+      String(job.orchestrator.headSha || "").toLowerCase() === headSha.toLowerCase() &&
+      (!job.orchestrator.pullRequestNumber ||
+        String(job.orchestrator.pullRequestNumber) === pullRequestNumber)
     );
 
   if (candidates.length === 0) {
-    return {ignored: true, reason: "no_matching_sandbox_required_job", runId: String(workflow.id)};
+    return {ignored: true, reason: "no_matching_sandbox_required_job", runId};
   }
   if (candidates.length > 1) {
     const error = new Error("SANDBOX_WEBHOOK_JOB_MATCH_AMBIGUOUS");
@@ -356,10 +384,9 @@ async function ingestSandboxWorkflowRun(payload) {
     throw error;
   }
 
-  const job = await ingestSandbox(candidates[0], {runId: String(workflow.id)});
-  return {ignored: false, runId: String(workflow.id), job};
+  const job = await ingestSandbox(candidates[0], {runId});
+  return {ignored: false, runId, job};
 }
-
 async function recordCI(job, result) {
   if (!job) throw new Error("job_not_found");
   if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
