@@ -193,6 +193,14 @@ app.post("/api/agent-control/github/webhook", async (req, res) => {
       const result = await agentControl.ingestSandboxWorkflowRun(payload);
       return res.status(result.ignored ? 202 : 200).json({ ok: true, ...result, requestId: req.requestId });
     }
+    if (payload.workflow_run?.name === "SAMURAI NEXUS Isolated Patch Sandbox") {
+      return res.status(202).json({
+        ok: true,
+        ignored: true,
+        reason: "candidate_sandbox_workflow_is_not_trusted_evidence",
+        requestId: req.requestId
+      });
+    }
 
     const result = agentControl.ingestWorkflowRun(payload, req.get("X-GitHub-Delivery"));
     return res.status(result.duplicate ? 200 : 202).json({ ok: true, ...result, requestId: req.requestId });
