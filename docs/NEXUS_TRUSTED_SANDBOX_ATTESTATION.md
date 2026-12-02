@@ -37,3 +37,7 @@ This PR does not by itself activate NEXUS repair authorization. The verifier cur
 The trusted workflow is not executed as a trusted workflow on its own introduction PR. It must first be reviewed and merged through the normal protected-branch process; only then can a disposable follow-up PR exercise the base-controlled workflow.
 
 No production endpoints, secrets, webhook settings, deployments, or merge authorization are changed by this PR.
+
+## GitHub Actions policy prerequisite
+
+GitHub's current documentation states that its default policy for public repositories can block `pull_request_target`, with enforcement for affected repositories beginning on 2026-12-02. The repository-specific Actions event policy was not readable through the available connection, so permission to execute this event is **UNKNOWN / NOT VERIFIED**. Before relying on this workflow, an administrator must confirm the event is allowed in the repository's Actions policy. Do not weaken other repository protections to make the workflow run.
