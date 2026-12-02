@@ -141,14 +141,15 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
   });
 }
 
-async function verifySandboxAttestation({receiptPath, patchPath, expected} = {}) {
-  if (typeof receiptPath !== "string" || typeof patchPath !== "string") {
+async function verifySandboxAttestation({receiptPath, patchPath, testLogPath, expected} = {}) {
+  if (typeof receiptPath !== "string" || typeof patchPath !== "string" || typeof testLogPath !== "string") {
     throw new Error("SANDBOX_EVIDENCE_PATHS_REQUIRED");
   }
 
   let evidenceRoot;
   let receiptFile;
   let patchFile;
+  let testLogFile;
   let receipt;
   try {
     const evidenceRootSetting = process.env.NEXUS_EVIDENCE_DIR ||
@@ -157,7 +158,8 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
     evidenceRoot = fs.realpathSync(path.resolve(evidenceRootSetting));
     receiptFile = fs.realpathSync(path.resolve(receiptPath));
     patchFile = fs.realpathSync(path.resolve(patchPath));
-    for (const file of [receiptFile, patchFile]) {
+    testLogFile = fs.realpathSync(path.resolve(testLogPath));
+    for (const file of [receiptFile, patchFile, testLogFile]) {
       const relative = path.relative(evidenceRoot, file);
       if (!relative || relative.startsWith(".." + path.sep) || relative === ".." || path.isAbsolute(relative)) {
         throw new Error("evidence_path_outside_root");
@@ -168,7 +170,11 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
     throw new Error("SANDBOX_EVIDENCE_UNREADABLE:" + String(error.message || error));
   }
   const patchBytes = fs.readFileSync(patchFile);
+  const testLogBytes = fs.readFileSync(testLogFile);
   const validated = validateSandboxReceipt(receipt, expected, patchBytes);
+  if (sha256(testLogBytes) !== validated.testLogSha256) {
+    throw new Error("SANDBOX_TEST_LOG_DIGEST_MISMATCH");
+  }
 
   const signerWorkflow = "github.com/" + expected.repository + "/" + SANDBOX_WORKFLOW;
   let result;
@@ -209,6 +215,7 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
     baseSha: validated.baseSha,
     headSha: validated.headSha,
     patchSha256: validated.patchSha256,
+    testLogSha256: sha256(testLogBytes),
     workflowRunId: validated.workflowRunId,
     receiptFileSha256: sha256(fs.readFileSync(receiptFile)),
     signerWorkflow,
