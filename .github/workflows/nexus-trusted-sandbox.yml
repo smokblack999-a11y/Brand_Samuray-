@@ -154,7 +154,7 @@ jobs:
           };
           const receipt = {...payload, receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))};
           const dir = process.env.RUNNER_TEMP + "/nexus-trusted";
-          fs.writeFileSync(dir + "/receipt.json", JSON.stringify(receipt, null, 2) + "\\n");
+          fs.writeFileSync(dir + "/receipt.json", JSON.stringify(receipt, null, 2) + "\n");
           console.log("Trusted receipt SHA-256:", receipt.receiptSha256);
           NODE
 
