@@ -222,7 +222,7 @@ test("verifies pull_request_target source SHA without assuming headBranch is the
   assert.equal(proof.verified, true);
   assert.equal(proof.trustedWorkflowSha, BASE_SHA);
   assert.equal(proof.defaultBranch, DEFAULT_BRANCH);
-  assert.equal(proof.headBranch, "security/nexus-bound-trusted-proof-v1");
+  assert.equal(proof.sandboxRun.headBranch, "security/nexus-bound-trusted-proof-v1");
 });
 
 test("rejects a trusted workflow run with wrong source SHA, name or event", async t => {
