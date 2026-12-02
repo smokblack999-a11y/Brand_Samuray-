@@ -157,8 +157,7 @@ async function verifySandboxRun({
   if (String(run.headSha || "").toLowerCase() !== trustedWorkflowSha.toLowerCase()) {
     throw new Error("SANDBOX_TRUSTED_RUN_SOURCE_SHA_MISMATCH");
   }
-  if (run.headBranch !== defaultBranch ||
-      run.workflowName !== "SAMURAI NEXUS Trusted Sandbox" ||
+  if (run.workflowName !== "SAMURAI NEXUS Trusted Sandbox" ||
       run.event !== "pull_request_target") {
     throw new Error("SANDBOX_TRUSTED_RUN_IDENTITY_MISMATCH");
   }
@@ -169,7 +168,8 @@ async function verifySandboxRun({
     repository,
     runId: String(runId),
     trustedWorkflowSha: run.headSha.toLowerCase(),
-    defaultBranch: run.headBranch,
+    defaultBranch,
+    headBranch: String(run.headBranch || ""),
     workflowName: run.workflowName,
     event: run.event,
     conclusion: run.conclusion,
