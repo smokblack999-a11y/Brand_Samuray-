@@ -213,21 +213,9 @@ function diagnose(job, evidence = {}) {
     }
   };
 
-  let finalJob = updated;
-  if (reproduction && causality && updated.orchestrator) {
-    const state = updated.orchestrator.state === "QUEUED"
-      ? orchestrator.nextState(updated.orchestrator, "DIAGNOSING", {
-          evidence: updated.diagnosis.source,
-          reproduction: true,
-          causality: true
-        })
-      : updated.orchestrator;
-    finalJob = {...updated, orchestrator: state};
-  }
-
-  append({ type: "DIAGNOSIS", at: now(), jobId: job.id, diagnosis: finalJob.diagnosis });
-  append({ type: "STATE", at: now(), jobId: job.id, job: finalJob });
-  return finalJob;
+  append({ type: "DIAGNOSIS", at: now(), jobId: job.id, diagnosis: updated.diagnosis });
+  append({ type: "STATE", at: now(), jobId: job.id, job: updated });
+  return updated;
 }
 
 async function collectGithubEvidence(job, githubClient) {
