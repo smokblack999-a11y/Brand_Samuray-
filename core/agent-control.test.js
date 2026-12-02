@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const {createSandboxReceipt} = require("./interop/patch-sandbox");
+const {sha256} = require("./interop/sandbox-proof");
 
 const REPOSITORY = "smokblack999-a11y/Brand_Samuray-";
 const BASE_SHA = "a".repeat(40);
@@ -19,13 +19,14 @@ function installGithubProofFixture(t, {repository, baseSha, headSha, sandboxRunI
   const evidenceDir = path.join(dir, "evidence");
   fs.mkdirSync(evidenceDir);
   const argsPath = path.join(dir, "gh-args.txt");
-
+  const testLog = "Core sandbox tests passed";
   const sandboxRun = JSON.stringify({
     status: "completed",
     conclusion: "success",
-    headSha,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
-    event: "pull_request"
+    headSha: baseSha,
+    headBranch: "main",
+    workflowName: "SAMURAI NEXUS Trusted Sandbox",
+    event: "pull_request_target"
   });
   const ciRun = JSON.stringify({
     status: "completed",
@@ -70,15 +71,30 @@ process.stdout.write(output + "\\n");
   const patchPath = path.join(evidenceDir, "candidate.patch");
   const receiptPath = path.join(evidenceDir, "receipt.json");
   fs.writeFileSync(patchPath, patch);
-  const receipt = createSandboxReceipt({
+  const payload = {
+    schema: "samurai-nexus-sandbox-receipt/v1",
     repository,
-    baseSha,
-    headSha,
-    patch: Buffer.from(patch),
-    testLog: "Core sandbox tests passed",
-    runId: String(sandboxRunId),
-    conclusion: "success"
-  });
+    baseSha: baseSha.toLowerCase(),
+    headSha: headSha.toLowerCase(),
+    patchSha256: sha256(Buffer.from(patch)),
+    testLogSha256: sha256(Buffer.from(testLog)),
+    workflowRunId: String(sandboxRunId),
+    trustedWorkflowRunId: String(sandboxRunId),
+    trustedWorkflowSha: baseSha.toLowerCase(),
+    trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+    trustedWorkflowEvent: "pull_request_target",
+    pullRequestNumber: "17",
+    defaultBranch: "main",
+    conclusion: "success",
+    runner: "github-hosted-ephemeral-docker-v1",
+    networkDuringTests: "none",
+    secretsAvailableToTestContainer: false,
+    createdAt: new Date().toISOString()
+  };
+  const receipt = {
+    ...payload,
+    receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))
+  };
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
 
   t.after(() => {
