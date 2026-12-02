@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   trusted-sandbox:
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.base.sha == github.sha
     name: Validate candidate in base-controlled sandbox
     runs-on: ubuntu-latest
     timeout-minutes: 20
