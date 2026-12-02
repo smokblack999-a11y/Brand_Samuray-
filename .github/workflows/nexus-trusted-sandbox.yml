@@ -50,12 +50,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nexus-trusted"
           git diff --binary --no-ext-diff --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/candidate.patch"
           git diff --name-status --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/changed-files.txt"
+          git diff --raw --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/raw-diff.txt"
           test -s "$RUNNER_TEMP/candidate.patch"
           node - <<'NODE'
           const fs = require("node:fs");
           const changes = fs.readFileSync(process.env.RUNNER_TEMP + "/changed-files.txt", "utf8")
             .trim().split("\n").filter(Boolean);
           if (!changes.length || changes.length > 20) throw new Error("CANDIDATE_FILE_COUNT_BLOCKED");
+          const raw = fs.readFileSync(process.env.RUNNER_TEMP + "/raw-diff.txt", "utf8")
+            .trim().split("\n").filter(Boolean);
+          if (raw.length !== changes.length) throw new Error("CANDIDATE_RAW_DIFF_COUNT_MISMATCH");
+          for (const line of raw) {
+            if (!/^:(000000|100644) 100644 [a-f0-9]+ [a-f0-9]+ [AM]\t/.test(line)) {
+              throw new Error("CANDIDATE_FILE_MODE_BLOCKED");
+            }
+          }
           for (const line of changes) {
             const match = line.match(/^([AM])\t(.+)$/);
             if (!match) throw new Error("CANDIDATE_CHANGE_TYPE_BLOCKED");
@@ -63,7 +72,7 @@ jobs:
             if (file.includes("\\") || file.split("/").some(p => !p || p === "." || p === ".." || p.toLowerCase() === ".git")) {
               throw new Error("CANDIDATE_PATH_BLOCKED");
             }
-            if (!file.startsWith("core/") || !file.endsWith(".js") ||
+            if (!/^[A-Za-z0-9._/@+ -]+$/.test(file) || !file.startsWith("core/") || !file.endsWith(".js") ||
                 /(^|\/)(test|tests|__tests__)(\/|$)/i.test(file) ||
                 /\.(test|spec)\.js$/i.test(file) ||
                 /(^|\/)(package(-lock)?\.json|\.env(?:\.|$)|Dockerfile)$/i.test(file)) {
