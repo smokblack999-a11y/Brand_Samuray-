@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 const SANDBOX_RECEIPT_SCHEMA = "samurai-nexus-sandbox-receipt/v1";
 const SANDBOX_PROOF_SCHEMA = "nexus-verified-sandbox-proof/v1";
 const SLSA_PREDICATE = "https://slsa.dev/provenance/v1";
-const SANDBOX_WORKFLOW = ".github/workflows/nexus-sandbox.yml";
+const SANDBOX_WORKFLOW = ".github/workflows/nexus-trusted-sandbox.yml";
 const CI_WORKFLOWS = new Set(["SamuraiOS Core CI", "SamuraiOS Core X22 CI"]);
 
 function sha256(value) {
@@ -53,10 +53,27 @@ function validateSandboxReceipt(receipt, expected, patchBytes) {
       receipt.secretsAvailableToTestContainer !== false) {
     throw new Error("SANDBOX_RECEIPT_POLICY_MISMATCH");
   }
-  if (!/^[1-9][0-9]*$/.test(String(receipt.workflowRunId || "")) ||
+
+  const runId = String(receipt.workflowRunId || "");
+  const trustedRunId = String(receipt.trustedWorkflowRunId || "");
+  const pullRequestNumber = String(receipt.pullRequestNumber || "");
+  const defaultBranch = String(receipt.defaultBranch || "");
+  const trustedWorkflowSha = String(receipt.trustedWorkflowSha || "").toLowerCase();
+  if (!/^[1-9][0-9]*$/.test(runId) ||
+      runId !== trustedRunId ||
+      !/^[1-9][0-9]*$/.test(pullRequestNumber) ||
+      !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(defaultBranch) ||
+      !isSha(trustedWorkflowSha) ||
+      trustedWorkflowSha !== expected.baseSha.toLowerCase() ||
+      receipt.trustedWorkflowPath !== SANDBOX_WORKFLOW ||
+      receipt.trustedWorkflowEvent !== "pull_request_target" ||
       !/^[a-f0-9]{64}$/i.test(String(receipt.testLogSha256 || "")) ||
       !Number.isFinite(Date.parse(receipt.createdAt))) {
-    throw new Error("SANDBOX_RECEIPT_FIELDS_INVALID");
+    throw new Error("SANDBOX_TRUSTED_RECEIPT_FIELDS_INVALID");
+  }
+  if (expected.pullRequestNumber !== undefined &&
+      String(expected.pullRequestNumber) !== pullRequestNumber) {
+    throw new Error("SANDBOX_RECEIPT_PULL_REQUEST_MISMATCH");
   }
 
   const actualPatchSha256 = sha256(patchBytes);
@@ -75,10 +92,18 @@ function validateSandboxReceipt(receipt, expected, patchBytes) {
     headSha: receipt.headSha.toLowerCase(),
     patchSha256: actualPatchSha256,
     testLogSha256: receipt.testLogSha256.toLowerCase(),
-    workflowRunId: String(receipt.workflowRunId),
+    workflowRunId: runId,
+    trustedWorkflowRunId: trustedRunId,
+    trustedWorkflowSha,
+    trustedWorkflowPath: receipt.trustedWorkflowPath,
+    trustedWorkflowEvent: receipt.trustedWorkflowEvent,
+    pullRequestNumber,
+    defaultBranch,
     createdAt: receipt.createdAt
   };
 }
+
+
 
 async function runGh(args, options = {}) {
   const testScript = process.env.NODE_ENV === "test" && process.env.NEXUS_GH_TEST_EXEC;
@@ -95,11 +120,17 @@ async function runGh(args, options = {}) {
 }
 
 
-async function verifySandboxRun({runId, repository, headSha} = {}) {
+async function verifySandboxRun({
+  runId,
+  repository,
+  trustedWorkflowSha,
+  defaultBranch
+} = {}) {
   if (!/^[1-9][0-9]*$/.test(String(runId || "")) ||
       !validRepository(repository) ||
-      !isSha(headSha)) {
-    throw new Error("SANDBOX_RUN_EXPECTED_CONTEXT_INVALID");
+      !isSha(trustedWorkflowSha) ||
+      !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(String(defaultBranch || ""))) {
+    throw new Error("SANDBOX_TRUSTED_RUN_EXPECTED_CONTEXT_INVALID");
   }
 
   let result;
@@ -107,7 +138,7 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
     result = await runGh([
       "run", "view", String(runId),
       "--repo", repository,
-      "--json", "status,conclusion,headSha,workflowName,event"
+      "--json", "status,conclusion,headSha,headBranch,workflowName,event"
     ]);
   } catch (error) {
     throw new Error("SANDBOX_RUN_LOOKUP_FAILED:" + String(error.message || error).slice(0, 300));
@@ -122,11 +153,13 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
   if (!run || run.status !== "completed" || run.conclusion !== "success") {
     throw new Error("SANDBOX_RUN_NOT_SUCCESSFUL");
   }
-  if (String(run.headSha || "").toLowerCase() !== headSha.toLowerCase()) {
-    throw new Error("SANDBOX_RUN_HEAD_MISMATCH");
+  if (String(run.headSha || "").toLowerCase() !== trustedWorkflowSha.toLowerCase()) {
+    throw new Error("SANDBOX_TRUSTED_RUN_SOURCE_SHA_MISMATCH");
   }
-  if (run.workflowName !== "SAMURAI NEXUS Isolated Patch Sandbox" || run.event !== "pull_request") {
-    throw new Error("SANDBOX_RUN_IDENTITY_MISMATCH");
+  if (run.headBranch !== defaultBranch ||
+      run.workflowName !== "SAMURAI NEXUS Trusted Sandbox" ||
+      run.event !== "pull_request_target") {
+    throw new Error("SANDBOX_TRUSTED_RUN_IDENTITY_MISMATCH");
   }
 
   return Object.freeze({
@@ -134,13 +167,16 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
     verifier: "gh-run-view",
     repository,
     runId: String(runId),
-    headSha: run.headSha.toLowerCase(),
+    trustedWorkflowSha: run.headSha.toLowerCase(),
+    defaultBranch: run.headBranch,
     workflowName: run.workflowName,
     event: run.event,
     conclusion: run.conclusion,
     verifiedAt: new Date().toISOString()
   });
 }
+
+
 
 async function verifySandboxAttestation({receiptPath, patchPath, expected} = {}) {
   if (typeof receiptPath !== "string" || typeof patchPath !== "string") {
@@ -178,7 +214,7 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
       "attestation", "verify", receiptFile,
       "--repo", expected.repository,
       "--signer-workflow", signerWorkflow,
-      "--source-digest", expected.headSha.toLowerCase(),
+      "--source-digest", validated.trustedWorkflowSha,
       "--predicate-type", SLSA_PREDICATE,
       "--format", "json"
     ]);
@@ -197,9 +233,10 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
   }
 
   const sandboxRun = await verifySandboxRun({
-    runId: validated.workflowRunId,
+    runId: validated.trustedWorkflowRunId,
     repository: validated.repository,
-    headSha: validated.headSha
+    trustedWorkflowSha: validated.trustedWorkflowSha,
+    defaultBranch: validated.defaultBranch
   });
 
   return Object.freeze({
@@ -211,6 +248,11 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
     headSha: validated.headSha,
     patchSha256: validated.patchSha256,
     workflowRunId: validated.workflowRunId,
+    trustedWorkflowRunId: validated.trustedWorkflowRunId,
+    trustedWorkflowSha: validated.trustedWorkflowSha,
+    trustedWorkflowPath: validated.trustedWorkflowPath,
+    pullRequestNumber: validated.pullRequestNumber,
+    defaultBranch: validated.defaultBranch,
     receiptFileSha256: sha256(fs.readFileSync(receiptFile)),
     signerWorkflow,
     predicateType: SLSA_PREDICATE,
@@ -219,6 +261,7 @@ async function verifySandboxAttestation({receiptPath, patchPath, expected} = {})
     verifiedAt: new Date().toISOString()
   });
 }
+
 
 
 function errorWithCode(code, message) {
@@ -251,48 +294,14 @@ function safeEvidenceFile(root, relativePath) {
   return real;
 }
 
-async function findSandboxRun({repository, headSha} = {}) {
-  if (!validRepository(repository) || !isSha(headSha)) {
-    throw errorWithCode("SANDBOX_RUN_EXPECTED_CONTEXT_INVALID");
-  }
-
-  let result;
-  try {
-    result = await runGh([
-      "run", "list",
-      "--repo", repository,
-      "--workflow", SANDBOX_WORKFLOW,
-      "--commit", headSha.toLowerCase(),
-      "--event", "pull_request",
-      "--json", "databaseId,status,conclusion,headSha,workflowName,event,createdAt",
-      "--limit", "20"
-    ]);
-  } catch (error) {
-    throw errorWithCode("SANDBOX_RUN_DISCOVERY_FAILED", String(error.message || error).slice(0, 300));
-  }
-
-  let runs;
-  try {
-    runs = JSON.parse(String(result.stdout || "").trim());
-  } catch {
-    throw errorWithCode("SANDBOX_RUN_DISCOVERY_OUTPUT_INVALID");
-  }
-  if (!Array.isArray(runs)) throw errorWithCode("SANDBOX_RUN_DISCOVERY_OUTPUT_INVALID");
-
-  const matches = runs.filter(run =>
-    String(run.headSha || "").toLowerCase() === headSha.toLowerCase() &&
-    run.workflowName === "SAMURAI NEXUS Isolated Patch Sandbox" &&
-    run.event === "pull_request" &&
-    /^[1-9][0-9]*$/.test(String(run.databaseId || ""))
-  ).sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
-
-  if (!matches.length) throw errorWithCode("SANDBOX_RUN_NOT_FOUND");
-  const latest = matches[0];
-  if (latest.status !== "completed" || latest.conclusion !== "success") {
-    throw errorWithCode("SANDBOX_LATEST_RUN_NOT_SUCCESSFUL");
-  }
-  return String(latest.databaseId);
+async function findSandboxRun() {
+  throw errorWithCode(
+    "SANDBOX_TRUSTED_RUN_ID_REQUIRED",
+    "A trusted pull_request_target workflow run ID is required; candidate workflow runs are never accepted as sandbox proof"
+  );
 }
+
+
 
 function sameEvidenceFiles(directory, patchBytes, receiptBytes) {
   try {
@@ -315,24 +324,15 @@ async function ingestSandboxArtifact({runId, expected, evidenceRoot} = {}) {
       !isSha(expected?.headSha)) {
     throw errorWithCode("SANDBOX_EXPECTED_CONTEXT_INVALID");
   }
-
-  const resolvedRunId = runId === undefined || runId === null || runId === ""
-    ? await findSandboxRun({repository: expected.repository, headSha: expected.headSha})
-    : String(runId);
+  const resolvedRunId = String(runId || "");
   if (!/^[1-9][0-9]*$/.test(resolvedRunId)) {
-    throw errorWithCode("SANDBOX_RUN_ID_INVALID");
+    throw errorWithCode("SANDBOX_TRUSTED_RUN_ID_REQUIRED");
   }
 
-  const sandboxRun = await verifySandboxRun({
-    runId: resolvedRunId,
-    repository: expected.repository,
-    headSha: expected.headSha
-  });
-
-  const downloadRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-sandbox-download-"));
+  const downloadRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-trusted-sandbox-download-"));
   let stagingDirectory = null;
   try {
-    const artifactName = "nexus-sandbox-evidence-" + resolvedRunId;
+    const artifactName = "nexus-trusted-sandbox-" + resolvedRunId;
     try {
       await runGh([
         "run", "download", resolvedRunId,
@@ -349,8 +349,8 @@ async function ingestSandboxArtifact({runId, expected, evidenceRoot} = {}) {
     let testLogPath;
     try {
       patchPath = safeEvidenceFile(downloadRoot, "candidate.patch");
-      receiptPath = safeEvidenceFile(downloadRoot, path.join("nexus-evidence", "receipt.json"));
-      testLogPath = safeEvidenceFile(downloadRoot, "nexus-test.log");
+      receiptPath = safeEvidenceFile(downloadRoot, path.join("nexus-trusted", "receipt.json"));
+      testLogPath = safeEvidenceFile(downloadRoot, path.join("nexus-trusted", "test.log"));
     } catch (error) {
       if (String(error.code || "").startsWith("SANDBOX_ARTIFACT_")) throw error;
       throw errorWithCode("SANDBOX_ARTIFACT_LAYOUT_INVALID", "SANDBOX_ARTIFACT_LAYOUT_INVALID: " + String(error.message || error));
@@ -367,12 +367,19 @@ async function ingestSandboxArtifact({runId, expected, evidenceRoot} = {}) {
     }
 
     const validated = validateSandboxReceipt(receipt, expected, patchBytes);
-    if (validated.workflowRunId !== resolvedRunId) {
+    if (validated.trustedWorkflowRunId !== resolvedRunId) {
       throw errorWithCode("SANDBOX_RECEIPT_RUN_ID_MISMATCH");
     }
     if (sha256(testLogBytes) !== validated.testLogSha256) {
       throw errorWithCode("SANDBOX_TEST_LOG_DIGEST_MISMATCH");
     }
+
+    const sandboxRun = await verifySandboxRun({
+      runId: resolvedRunId,
+      repository: expected.repository,
+      trustedWorkflowSha: validated.trustedWorkflowSha,
+      defaultBranch: validated.defaultBranch
+    });
 
     const rootSetting = evidenceRoot ||
       process.env.NEXUS_EVIDENCE_DIR ||
@@ -419,6 +426,8 @@ async function ingestSandboxArtifact({runId, expected, evidenceRoot} = {}) {
     fs.rmSync(downloadRoot, {recursive: true, force: true});
   }
 }
+
+
 
 async function verifyCiRun({runId, repository, headSha} = {}) {
   if (!/^[1-9][0-9]*$/.test(String(runId || "")) ||
