@@ -21,17 +21,23 @@ function setupGh(t, options = {}) {
   const cli = path.join(dir, "mock-gh.js");
   const attestationOutput = '[{"verificationResult":"verified"}]';
   const ciOutput = JSON.stringify({
+    id: 44165311953,
+    repository: {full_name: REPOSITORY},
+    workflow_id: options.workflowId || 352286074,
+    path: options.workflowPath || ".github/workflows/core.yml",
     status: "completed",
     conclusion: options.conclusion || "success",
-    headSha: options.headSha || HEAD_SHA,
-    workflowName: options.workflowName || "SamuraiOS Core CI",
+    head_sha: options.headSha || HEAD_SHA,
     event: options.event || "pull_request"
   });
   const sandboxOutput = JSON.stringify({
+    id: 44165311952,
+    repository: {full_name: REPOSITORY},
+    workflow_id: 421809221,
+    path: ".github/workflows/nexus-sandbox.yml",
     status: "completed",
     conclusion: "success",
-    headSha: HEAD_SHA,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
+    head_sha: HEAD_SHA,
     event: "pull_request"
   });
   const script = `"use strict";
@@ -40,8 +46,8 @@ const args = process.argv.slice(2);
 fs.appendFileSync(process.env.GH_TEST_ARGS_FILE, args.join("\\n") + "\\n");
 let output;
 if (args[0] === "attestation") output = ${JSON.stringify(attestationOutput)};
-else if (args[0] === "run" && args[2] === "44165311952") output = ${JSON.stringify(sandboxOutput)};
-else if (args[0] === "run") output = ${JSON.stringify(ciOutput)};
+else if (args[0] === "api" && args[1].endsWith("/44165311952")) output = ${JSON.stringify(sandboxOutput)};
+else if (args[0] === "api") output = ${JSON.stringify(ciOutput)};
 else process.exit(64);
 process.stdout.write(output + "\\n");
 `;
