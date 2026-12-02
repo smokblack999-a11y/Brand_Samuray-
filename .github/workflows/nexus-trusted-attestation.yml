@@ -76,7 +76,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git cat-file -e "${BASE_SHA}^{commit}" || git fetch --no-tags origin "$BASE_SHA"
           git cat-file -e "${BASE_SHA}^{commit}"
           mapfile -t PATCHES < <(find "$RUNNER_TEMP/incoming" -type f -name candidate.patch -print)
           test "${#PATCHES[@]}" -eq 1
