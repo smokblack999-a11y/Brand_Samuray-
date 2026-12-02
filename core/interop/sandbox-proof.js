@@ -63,6 +63,7 @@ function validateSandboxReceipt(receipt, expected, patchBytes) {
       runId !== trustedRunId ||
       !/^[1-9][0-9]*$/.test(pullRequestNumber) ||
       !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(defaultBranch) ||
+      defaultBranch.split("/").some(segment => !segment || segment === "." || segment === "..") ||
       !isSha(trustedWorkflowSha) ||
       trustedWorkflowSha !== expected.baseSha.toLowerCase() ||
       receipt.trustedWorkflowPath !== SANDBOX_WORKFLOW ||
