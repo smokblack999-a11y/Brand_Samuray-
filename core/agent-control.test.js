@@ -138,6 +138,49 @@ test("verifies GitHub HMAC SHA-256 signatures", () => {
   assert.equal(ac.verifyGithubSignature(body, signature, "wrong"), false);
 });
 
+test("ignores legacy candidate sandbox workflow as proof", async () => {
+  const result = await ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1001,
+      name: "SAMURAI NEXUS Isolated Patch Sandbox",
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success"
+    }
+  });
+  assert.equal(result.ignored, true);
+  assert.equal(result.reason, "not_trusted_nexus_sandbox_workflow");
+});
+
+test("trusted sandbox webhook requires pull_request_target and one exact PR context", async () => {
+  const wrongEvent = await ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1002,
+      name: "SAMURAI NEXUS Trusted Sandbox",
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success"
+    }
+  });
+  assert.equal(wrongEvent.ignored, true);
+  assert.equal(wrongEvent.reason, "trusted_sandbox_event_mismatch");
+
+  await assert.rejects(ac.ingestSandboxWorkflowRun({
+    action: "completed",
+    workflow_run: {
+      id: 1003,
+      name: "SAMURAI NEXUS Trusted Sandbox",
+      event: "pull_request_target",
+      status: "completed",
+      conclusion: "success",
+      repository: {full_name: REPOSITORY},
+      pull_requests: []
+    }
+  }), /SANDBOX_WEBHOOK_PULL_REQUEST_CONTEXT_INVALID/);
+});
+
 test("requires reproduction and causality before repair eligibility", () => {
   const job = {
     id: "test-job",
