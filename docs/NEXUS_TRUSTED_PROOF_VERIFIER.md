@@ -17,7 +17,7 @@ The accepted receipt must bind all of the following:
 - pull-request number and repository default branch;
 - success result, network-disabled sandbox and no secrets passed to the test container.
 
-The verifier asks GitHub CLI to verify the SLSA provenance attestation with the exact trusted workflow signer path and `trustedWorkflowSha` as the source digest. It then independently looks up the exact workflow run ID and checks completion, success, source SHA, default branch, workflow name and event.
+The verifier asks GitHub CLI to verify the SLSA provenance attestation with the exact trusted workflow signer path and `trustedWorkflowSha` as the source digest. It then independently looks up the exact workflow run ID and checks completion, success, source SHA, workflow name and event. It does not require the Actions REST `head_branch` field to equal the repository default branch: for `pull_request_target`, the run's source SHA is the base/default-branch SHA while the branch metadata can identify the PR head branch. The trusted default-branch condition is enforced by the workflow's job gate and the equality of `baseSha` and `GITHUB_SHA`.
 
 The verifier no longer accepts candidate-workflow receipts or discovers candidate sandbox runs automatically. Missing trusted run ID is fail-closed.
 
