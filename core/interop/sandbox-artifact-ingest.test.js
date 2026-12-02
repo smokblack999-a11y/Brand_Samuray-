@@ -126,8 +126,8 @@ test("requires an explicit trusted workflow run ID; never discovers candidate ru
   assert.equal(fs.readFileSync(f.argsPath, "utf8"), "");
 });
 
-test("downloads trusted artifact, verifies run identity and stages only receipt + patch", async t => {
-  const f = fixture(t);
+test("downloads trusted artifact without assuming PR head branch equals default branch", async t => {
+  const f = fixture(t, {headBranch: "security/nexus-bound-trusted-proof-v1"});
   const result = await ingestSandboxArtifact({runId: f.runId, expected});
 
   assert.equal(result.runId, f.runId);
@@ -153,9 +153,8 @@ test("rejects a trusted run whose source SHA is not the receipt's base commit", 
   assert.equal(fs.existsSync(path.join(f.evidenceRoot, "run-" + f.runId)), false);
 });
 
-test("rejects a trusted run from another branch, workflow or event", async t => {
+test("rejects a trusted run with the wrong workflow or event", async t => {
   for (const options of [
-    {headBranch: "attacker-branch"},
     {workflowName: "SAMURAI NEXUS Isolated Patch Sandbox"},
     {event: "pull_request"}
   ]) {
