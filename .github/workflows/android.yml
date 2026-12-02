@@ -175,12 +175,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set +e
-            cd android
-            ./gradlew :samurai-whatsapp:connectedDebugAndroidTest --stacktrace
+            "$GITHUB_WORKSPACE/android/gradlew" -p "$GITHUB_WORKSPACE/android" :samurai-whatsapp:connectedDebugAndroidTest --stacktrace
             TEST_EXIT=$?
 
             if [ "$TEST_EXIT" -eq 0 ]; then
-              adb install -r samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk
+              adb install -r "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"
               INSTALL_EXIT=$?
               if [ "$INSTALL_EXIT" -eq 0 ]; then
                 adb logcat -c
