@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const o = require("../nexus-repair-orchestrator");
-const {createSandboxReceipt} = require("../interop/patch-sandbox");
+const {sha256} = require("../interop/sandbox-proof");
 
 const REPOSITORY = "smokblack999-a11y/Brand_Samuray-";
 const BASE_SHA = "a".repeat(40);
@@ -30,9 +30,10 @@ function setupGh(t, options = {}) {
   const sandboxOutput = JSON.stringify({
     status: "completed",
     conclusion: "success",
-    headSha: HEAD_SHA,
-    workflowName: "SAMURAI NEXUS Isolated Patch Sandbox",
-    event: "pull_request"
+    headSha: BASE_SHA,
+    headBranch: "main",
+    workflowName: "SAMURAI NEXUS Trusted Sandbox",
+    event: "pull_request_target"
   });
   const script = `"use strict";
 const fs = require("node:fs");
@@ -61,15 +62,30 @@ process.stdout.write(output + "\\n");
   const patchPath = path.join(evidenceDir, "candidate.patch");
   const receiptPath = path.join(evidenceDir, "receipt.json");
   fs.writeFileSync(patchPath, PATCH);
-  const receipt = createSandboxReceipt({
+  const receiptPayload = {
+    schema: "samurai-nexus-sandbox-receipt/v1",
     repository: REPOSITORY,
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
-    patch: Buffer.from(PATCH),
-    testLog: "105 tests passed",
-    runId: "44165311952",
-    conclusion: "success"
-  });
+    patchSha256: sha256(Buffer.from(PATCH)),
+    testLogSha256: sha256(Buffer.from("105 tests passed")),
+    workflowRunId: "44165311952",
+    trustedWorkflowRunId: "44165311952",
+    trustedWorkflowSha: BASE_SHA,
+    trustedWorkflowPath: ".github/workflows/nexus-trusted-sandbox.yml",
+    trustedWorkflowEvent: "pull_request_target",
+    pullRequestNumber: "151",
+    defaultBranch: "main",
+    conclusion: "success",
+    runner: "github-hosted-ephemeral-docker-v1",
+    networkDuringTests: "none",
+    secretsAvailableToTestContainer: false,
+    createdAt: new Date().toISOString()
+  };
+  const receipt = {
+    ...receiptPayload,
+    receiptSha256: sha256(Buffer.from(JSON.stringify(receiptPayload)))
+  };
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
 
   t.after(() => {
