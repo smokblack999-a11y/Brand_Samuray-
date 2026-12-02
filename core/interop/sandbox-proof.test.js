@@ -73,18 +73,21 @@ process.stdout.write(output + "\\n");
 
   const patchPath = path.join(evidenceDir, "candidate.patch");
   const receiptPath = path.join(evidenceDir, "receipt.json");
+  const testLogPath = path.join(evidenceDir, "test.log");
+  const testLog = "105 tests passed";
+  fs.writeFileSync(testLogPath, testLog);
   fs.writeFileSync(patchPath, PATCH);
   const receipt = createSandboxReceipt({
     repository: REPOSITORY,
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
     patch: Buffer.from(PATCH),
-    testLog: "105 tests passed",
+    testLog,
     runId: "44165311952",
     conclusion: "success"
   });
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + "\n");
-  return {dir, patchPath, receiptPath, argsPath, receipt};
+  return {dir, patchPath, receiptPath, testLogPath, argsPath, receipt};
 }
 
 test("validates receipt against repository, both commits and exact patch bytes", () => {
@@ -121,6 +124,7 @@ test("verifies sandbox receipt with fixed repository, workflow, source and predi
   const proof = await verifySandboxAttestation({
     receiptPath: f.receiptPath,
     patchPath: f.patchPath,
+    testLogPath: f.testLogPath,
     expected: {repository: REPOSITORY, baseSha: BASE_SHA, headSha: HEAD_SHA}
   });
   assert.equal(proof.verified, true);
@@ -133,12 +137,24 @@ test("verifies sandbox receipt with fixed repository, workflow, source and predi
   assert.match(args, /https:\/\/slsa\.dev\/provenance\/v1/);
 });
 
+test("rejects a tampered test log even when the receipt digest remains unchanged", async t => {
+  const f = fixture(t);
+  fs.writeFileSync(f.testLogPath, "forged test log");
+  await assert.rejects(verifySandboxAttestation({
+    receiptPath: f.receiptPath,
+    patchPath: f.patchPath,
+    testLogPath: f.testLogPath,
+    expected: {repository: REPOSITORY, baseSha: BASE_SHA, headSha: HEAD_SHA}
+  }), /SANDBOX_TEST_LOG_DIGEST_MISMATCH/);
+});
+
 test("rejects missing or tampered receipt data before attestation verification", async t => {
   const f = fixture(t);
   fs.writeFileSync(f.patchPath, PATCH + "// tampered");
   await assert.rejects(verifySandboxAttestation({
     receiptPath: f.receiptPath,
     patchPath: f.patchPath,
+    testLogPath: f.testLogPath,
     expected: {repository: REPOSITORY, baseSha: BASE_SHA, headSha: HEAD_SHA}
   }), /SANDBOX_PATCH_DIGEST_MISMATCH/);
 });
