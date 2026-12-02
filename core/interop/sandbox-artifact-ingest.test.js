@@ -24,6 +24,7 @@ function fixture(t, options = {}) {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "nexus-artifact-test-"));
   const evidenceRoot = path.join(workspace, "durable-evidence");
   const argsPath = path.join(workspace, "gh-args.txt");
+  fs.writeFileSync(argsPath, "", "utf8");
   const cliPath = path.join(workspace, "mock-gh.js");
   const runId = String(options.runId || "123456789");
   const testLog = Buffer.from(options.testLog || TEST_LOG);
@@ -33,7 +34,7 @@ function fixture(t, options = {}) {
     baseSha: BASE_SHA,
     headSha: HEAD_SHA,
     patchSha256: sha256(PATCH),
-    testLogSha256: sha256(testLog),
+    testLogSha256: sha256(TEST_LOG),
     workflowRunId: runId,
     trustedWorkflowRunId: runId,
     trustedWorkflowSha: BASE_SHA,
