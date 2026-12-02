@@ -182,7 +182,7 @@ jobs:
 
       - name: Attest trusted sandbox receipt
         if: steps.sandbox.outputs.sandbox_exit_code == '0'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest@v4
         with:
           subject-path: ${{ runner.temp }}/nexus-trusted/receipt.json
 
