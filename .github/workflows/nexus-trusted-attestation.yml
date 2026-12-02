@@ -1,0 +1,232 @@
+name: SAMURAI NEXUS Trusted Sandbox Attestation
+
+on:
+  workflow_run:
+    workflows: ["SAMURAI NEXUS Isolated Patch Sandbox"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  attestations: write
+  id-token: write
+
+concurrency:
+  group: nexus-trusted-attestation-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  trusted-retest-and-attest:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/nexus-sandbox.yml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout trusted default-branch code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate triggering run context
+        id: context
+        env:
+          EVENT_JSON: ${{ toJSON(github.event.workflow_run) }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const run = JSON.parse(process.env.EVENT_JSON);
+          const pr = Array.isArray(run.pull_requests) ? run.pull_requests[0] : null;
+          if (!run || String(run.repository?.full_name || "") !== process.env.REPOSITORY) {
+            throw new Error("TRIGGER_REPOSITORY_MISMATCH");
+          }
+          if (!pr || !/^[a-f0-9]{40}$/i.test(String(pr.base?.sha || "")) ||
+              !/^[a-f0-9]{40}$/i.test(String(pr.head?.sha || ""))) {
+            throw new Error("TRIGGER_PULL_REQUEST_CONTEXT_MISSING");
+          }
+          if (String(run.path || "") !== ".github/workflows/nexus-sandbox.yml" ||
+              String(run.event || "") !== "pull_request") {
+            throw new Error("TRIGGER_WORKFLOW_IDENTITY_INVALID");
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            "base_sha=" + pr.base.sha.toLowerCase() + "\n" +
+            "head_sha=" + pr.head.sha.toLowerCase() + "\n" +
+            "source_run_id=" + String(run.id) + "\n");
+          NODE
+
+      - name: Download candidate patch artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nexus-sandbox-evidence-${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/incoming
+
+      - name: Validate patch against trusted allowlist
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git cat-file -e "${BASE_SHA}^{commit}" || git fetch --no-tags origin "$BASE_SHA"
+          git cat-file -e "${BASE_SHA}^{commit}"
+          mapfile -t PATCHES < <(find "$RUNNER_TEMP/incoming" -type f -name candidate.patch -print)
+          test "${#PATCHES[@]}" -eq 1
+          cp "${PATCHES[0]}" "$RUNNER_TEMP/candidate.patch"
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const patch = fs.readFileSync(process.env.RUNNER_TEMP + "/candidate.patch", "utf8");
+          if (!patch || Buffer.byteLength(patch) > 262144) throw new Error("PATCH_SIZE_INVALID");
+          if (/^(GIT binary patch|Binary files |rename (from|to) |copy (from|to) )/m.test(patch)) {
+            throw new Error("PATCH_BINARY_OR_RENAME_BLOCKED");
+          }
+          if (/^(old mode|new mode|new file mode|deleted file mode) /m.test(patch)) {
+            throw new Error("PATCH_MODE_CHANGE_BLOCKED");
+          }
+          const paths = [...patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)];
+          if (!paths.length || paths.length > 20) throw new Error("PATCH_FILE_COUNT_INVALID");
+          const seen = new Set();
+          for (const match of paths) {
+            const oldPath = match[1], newPath = match[2];
+            if (oldPath !== newPath || seen.has(oldPath)) throw new Error("PATCH_PATH_MISMATCH");
+            seen.add(oldPath);
+            const parts = oldPath.split("/");
+            if (!oldPath.startsWith("core/") || !oldPath.endsWith(".js") ||
+                parts.some(x => !x || x === "." || x === ".." || x.toLowerCase() === ".git") ||
+                /(^|\/)(test|tests|__tests__)(\/|$)/i.test(oldPath) ||
+                /\.(test|spec)\.js$/i.test(oldPath) ||
+                /(^|\/)(package(?:-lock)?\.json|Dockerfile|\.env(?:\.|$))/i.test(oldPath)) {
+              throw new Error("PATCH_PATH_NOT_ALLOWED:" + oldPath);
+            }
+          }
+          console.log("Trusted allowlist accepted:", [...seen].join(", "));
+          NODE
+
+      - name: Build test image from trusted base commit
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted-base/core"
+          git archive "$BASE_SHA" core | tar -x -C "$RUNNER_TEMP/trusted-base"
+          test -f "$RUNNER_TEMP/trusted-base/core/package-lock.json"
+          docker build --pull -t samurai-nexus-trusted-base:latest -f - "$RUNNER_TEMP/trusted-base/core" <<'DOCKERFILE'
+          FROM node:22-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+              && rm -rf /var/lib/apt/lists/*
+          WORKDIR /base/core
+          COPY . .
+          RUN npm ci --ignore-scripts --no-audit --no-fund
+          RUN mkdir -p /input /workspace/core && chown -R node:node /base /input /workspace
+          USER node
+          DOCKERFILE
+
+      - name: Apply patch and run trusted base test suite
+        id: retest
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 128 \
+            --memory 1536m \
+            --cpus 2 \
+            --tmpfs /workspace:rw,nosuid,nodev,size=1g,uid=1000,gid=1000 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,uid=1000,gid=1000 \
+            --mount "type=bind,src=$RUNNER_TEMP/candidate.patch,dst=/input/candidate.patch,readonly" \
+            --entrypoint /bin/sh \
+            samurai-nexus-trusted-base:latest \
+            -lc 'mkdir -p /workspace/core && cp -a /base/core/. /workspace/core/ && cd /workspace && git apply --check /input/candidate.patch && git apply /input/candidate.patch && cd /workspace/core && npm test' \
+            > "$RUNNER_TEMP/trusted-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/trusted-test.log"
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+
+      - name: Create receipt from trusted runner results
+        if: steps.retest.outputs.exit_code == '0'
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+          SOURCE_RUN_ID: ${{ steps.context.outputs.source_run_id }}
+          REPOSITORY: ${{ github.repository }}
+          TRUSTED_WORKFLOW_SHA: ${{ github.sha }}
+          TRUSTED_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const sha256 = value => crypto.createHash("sha256").update(value).digest("hex");
+          const patch = fs.readFileSync(process.env.RUNNER_TEMP + "/candidate.patch");
+          const log = fs.readFileSync(process.env.RUNNER_TEMP + "/trusted-test.log");
+          const payload = {
+            schema: "samurai-nexus-sandbox-receipt/v1",
+            repository: process.env.REPOSITORY,
+            baseSha: process.env.BASE_SHA,
+            headSha: process.env.HEAD_SHA,
+            patchSha256: sha256(patch),
+            testLogSha256: sha256(log),
+            workflowRunId: process.env.SOURCE_RUN_ID,
+            trustedWorkflowRunId: process.env.TRUSTED_RUN_ID,
+            trustedWorkflowSha: process.env.TRUSTED_WORKFLOW_SHA,
+            trustedWorkflow: ".github/workflows/nexus-trusted-attestation.yml",
+            conclusion: "success",
+            runner: "github-hosted-ephemeral-docker-v1",
+            networkDuringTests: "none",
+            secretsAvailableToTestContainer: false,
+            createdAt: new Date().toISOString()
+          };
+          const receipt = {...payload, receiptSha256: sha256(Buffer.from(JSON.stringify(payload)))};
+          fs.mkdirSync(process.env.RUNNER_TEMP + "/trusted-evidence", {recursive: true});
+          fs.writeFileSync(process.env.RUNNER_TEMP + "/trusted-evidence/receipt.json",
+            JSON.stringify(receipt, null, 2) + "\n");
+          NODE
+
+      - name: Upload trusted evidence
+        if: steps.retest.outputs.exit_code == '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-trusted-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/candidate.patch
+            ${{ runner.temp }}/trusted-test.log
+            ${{ runner.temp }}/trusted-evidence/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attest trusted receipt
+        if: steps.retest.outputs.exit_code == '0'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/trusted-evidence/receipt.json
+
+      - name: Publish trusted summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## NEXUS trusted sandbox retest"
+            echo "- Source workflow run: ${{ github.event.workflow_run.id }}"
+            echo "- Candidate head: ${{ steps.context.outputs.head_sha || 'unavailable' }}"
+            echo "- Tests rerun from trusted base suite: ${{ steps.retest.outputs.exit_code || 'not-started' }}"
+            echo "- Candidate workflow receipt is not trusted or reused."
+            echo "- Attestation is created only for this trusted workflow's receipt."
+          } >> "$GITHUB_STEP_SUMMARY"
