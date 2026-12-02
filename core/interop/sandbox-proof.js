@@ -298,7 +298,7 @@ function safeEvidenceFile(root, relativePath) {
 async function findSandboxRun() {
   throw errorWithCode(
     "SANDBOX_TRUSTED_RUN_ID_REQUIRED",
-    "A trusted pull_request_target workflow run ID is required; candidate workflow runs are never accepted as sandbox proof"
+    "SANDBOX_TRUSTED_RUN_ID_REQUIRED: a trusted pull_request_target workflow run ID is required; candidate workflow runs are never accepted as sandbox proof"
   );
 }
 
