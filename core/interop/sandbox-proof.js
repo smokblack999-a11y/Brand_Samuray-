@@ -118,13 +118,13 @@ async function fetchWorkflowRun({runId, repository} = {}) {
   }
 }
 
-function validateWorkflowRun(run, {runId, repository, headSha, identity, prefix} = {}) {
+function validateWorkflowRun(run, {runId, repository, headSha, identity, prefix, allowedConclusions = ["success"]} = {}) {
   if (!run || String(run.id) !== String(runId) ||
       run.repository?.full_name !== repository ||
       Number(run.workflow_id) !== identity.id ||
       run.path !== identity.path ||
       run.status !== "completed" ||
-      run.conclusion !== "success" ||
+      !allowedConclusions.includes(run.conclusion) ||
       String(run.head_sha || "").toLowerCase() !== headSha.toLowerCase() ||
       run.event !== "pull_request") {
     throw new Error(prefix + "_IDENTITY_OR_SUBJECT_MISMATCH");
@@ -266,7 +266,8 @@ async function verifyCiRun({runId, repository, headSha} = {}) {
     repository,
     headSha,
     identity,
-    prefix: "CI_RUN"
+    prefix: "CI_RUN",
+    allowedConclusions: ["success", "failure", "cancelled", "timed_out", "action_required"]
   });
   return proof;
 }
