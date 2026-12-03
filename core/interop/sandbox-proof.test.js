@@ -178,7 +178,7 @@ test("verifies CI by run id, repository, completed status, workflow and exact he
 
 test("rejects CI run for another candidate or workflow", async t => {
   fixture(t, {headSha: "c".repeat(40)});
-  await assert.rejects(verifyCiRun({runId: 1234, repository: REPOSITORY, headSha: HEAD_SHA}), /CI_RUN_HEAD_MISMATCH/);
+  await assert.rejects(verifyCiRun({runId: 1234, repository: REPOSITORY, headSha: HEAD_SHA}), /CI_RUN_IDENTITY_OR_SUBJECT_MISMATCH/);
 });
 
 test("rejects a non-Core workflow and non-PR event as CI proof", async t => {
