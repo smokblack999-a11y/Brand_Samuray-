@@ -224,7 +224,7 @@ test("CI proof rejects a run for a different commit", async t => {
     patchPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "candidate.patch"),
     testLogPath: path.join(process.env.NEXUS_EVIDENCE_DIR, "test.log")
   });
-  await assert.rejects(o.recordCI(job, {runId: "44165311953"}), /CI_RUN_HEAD_MISMATCH/);
+  await assert.rejects(o.recordCI(job, {runId: "44165311953"}), /CI_RUN_IDENTITY_OR_SUBJECT_MISMATCH/);
 });
 
 
