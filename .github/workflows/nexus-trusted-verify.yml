@@ -115,6 +115,8 @@ jobs:
           set -euo pipefail
           docker build --pull -t samurai-nexus-trusted:base -f - "$RUNNER_TEMP/nexus-base/core" <<'DOCKERFILE'
           FROM node:22-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+              && rm -rf /var/lib/apt/lists/*
           WORKDIR /base/core
           COPY . .
           RUN npm ci --ignore-scripts --no-audit --no-fund
