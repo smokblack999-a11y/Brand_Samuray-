@@ -1,0 +1,207 @@
+name: SAMURAI NEXUS Trusted Sandbox Verification
+
+on:
+  workflow_run:
+    workflows: ["SamuraiOS Core CI"]
+    types: [completed]
+
+# This workflow is intentionally independent of PR artifacts and PR-controlled workflow code.
+# It must be present on the default branch before GitHub will execute workflow_run triggers.
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  attestations: write
+  id-token: write
+
+concurrency:
+  group: nexus-trusted-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  trusted-sandbox:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.status == 'completed' &&
+      github.event.workflow_run.repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout trusted default-branch workflow source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate triggering workflow and PR metadata
+        id: context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          TRIGGER_WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$TRIGGER_EVENT" = "pull_request"
+          test "$TRIGGER_WORKFLOW_ID" = "352286074"
+          test "$TRIGGER_WORKFLOW_PATH" = ".github/workflows/core.yml"
+          [[ "$TRIGGER_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TRIGGER_HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+
+          gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const pr = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pr.json", "utf8"));
+          const expectedRepo = process.env.REPOSITORY;
+          const expectedHead = process.env.TRIGGER_HEAD_SHA.toLowerCase();
+          if (pr.state !== "open" ||
+              pr.base?.ref !== "main" ||
+              pr.base?.repo?.full_name !== expectedRepo ||
+              pr.head?.repo?.full_name !== expectedRepo ||
+              String(pr.head?.sha || "").toLowerCase() !== expectedHead ||
+              String(pr.number) !== process.env.PR_NUMBER) {
+            throw new Error("TRUSTED_PR_CONTEXT_REJECTED");
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "base_sha=" + pr.base.sha + "\n");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "head_sha=" + pr.head.sha + "\n");
+          NODE
+
+      - name: Fetch exact base and candidate commits
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          git cat-file -e "$HEAD_SHA^{commit}"
+
+      - name: Generate and validate candidate patch using trusted validators
+        id: prepare
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nexus-evidence" "$RUNNER_TEMP/nexus-base"
+          git diff --binary --no-ext-diff --no-renames "$BASE_SHA" "$HEAD_SHA" -- core/ > "$RUNNER_TEMP/candidate.patch"
+          test -s "$RUNNER_TEMP/candidate.patch"
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const { validateUnifiedDiff } = require(path.join(process.env.GITHUB_WORKSPACE, "core/interop/patch-candidate.js"));
+          const { validateSandboxFiles } = require(path.join(process.env.GITHUB_WORKSPACE, "core/interop/patch-sandbox.js"));
+          const patch = fs.readFileSync(path.join(process.env.RUNNER_TEMP, "candidate.patch"), "utf8");
+          const parsed = validateUnifiedDiff(patch);
+          const files = validateSandboxFiles(parsed.files);
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, "nexus-evidence/changed-files.json"), JSON.stringify(files, null, 2));
+          console.log("Trusted validator accepted:", files.join(", "));
+          NODE
+          git archive "$BASE_SHA" core | tar -x -C "$RUNNER_TEMP/nexus-base"
+          test -f "$RUNNER_TEMP/nexus-base/core/package-lock.json"
+
+      - name: Build trusted base test image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull -t samurai-nexus-trusted:base -f - "$RUNNER_TEMP/nexus-base/core" <<'DOCKERFILE'
+          FROM node:22-bookworm-slim
+          WORKDIR /base/core
+          COPY . .
+          RUN npm ci --ignore-scripts --no-audit --no-fund
+          RUN mkdir -p /input /workspace/core && chown -R node:node /base /input /workspace
+          USER node
+          DOCKERFILE
+
+      - name: Apply patch and test with no network or credentials
+        id: sandbox
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 128 \
+            --memory 1536m \
+            --cpus 2 \
+            --tmpfs /workspace:rw,nosuid,nodev,size=1g,uid=1000,gid=1000 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m,uid=1000,gid=1000 \
+            --mount "type=bind,src=$RUNNER_TEMP/candidate.patch,dst=/input/candidate.patch,readonly" \
+            --entrypoint /bin/sh \
+            samurai-nexus-trusted:base \
+            -lc 'mkdir -p /workspace/core && cp -a /base/core/. /workspace/core/ && cd /workspace && git apply --check /input/candidate.patch && git apply /input/candidate.patch && cd /workspace/core && npm test' \
+            > "$RUNNER_TEMP/nexus-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/nexus-test.log"
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+
+      - name: Create trusted candidate-bound receipt
+        if: success() && steps.sandbox.outputs.exit_code == '0'
+        env:
+          BASE_SHA: ${{ steps.context.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const { createSandboxReceipt } = require(path.join(process.env.GITHUB_WORKSPACE, "core/interop/patch-sandbox.js"));
+          const patch = fs.readFileSync(path.join(process.env.RUNNER_TEMP, "candidate.patch"));
+          const log = fs.readFileSync(path.join(process.env.RUNNER_TEMP, "nexus-test.log"));
+          const receipt = createSandboxReceipt({
+            repository: process.env.REPOSITORY,
+            baseSha: process.env.BASE_SHA,
+            headSha: process.env.HEAD_SHA,
+            patch,
+            testLog: log,
+            runId: process.env.GITHUB_RUN_ID,
+            conclusion: "success"
+          });
+          const out = path.join(process.env.RUNNER_TEMP, "nexus-evidence");
+          fs.writeFileSync(path.join(out, "receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
+          fs.writeFileSync(path.join(out, "candidate-context.json"), JSON.stringify({
+            trustedWorkflowRunId: process.env.GITHUB_RUN_ID,
+            triggeringCiRunId: process.env.TRIGGER_RUN_ID,
+            repository: process.env.REPOSITORY,
+            baseSha: process.env.BASE_SHA,
+            headSha: process.env.HEAD_SHA
+          }, null, 2) + "\n");
+          NODE
+
+      - name: Attest trusted receipt
+        if: success() && steps.sandbox.outputs.exit_code == '0'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/nexus-evidence/receipt.json
+
+      - name: Upload trusted evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-trusted-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/candidate.patch
+            ${{ runner.temp }}/nexus-test.log
+            ${{ runner.temp }}/nexus-evidence/
+          if-no-files-found: warn
+          retention-days: 14
