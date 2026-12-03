@@ -132,6 +132,7 @@ function validateWorkflowRun(run, {
   const headShaMatches = !headSha ||
     String(run?.head_sha || "").toLowerCase() === headSha.toLowerCase();
   if (!run || String(run.id) !== String(runId) ||
+      !isSha(run.head_sha) ||
       run.repository?.full_name !== repository ||
       !workflowIdMatches ||
       run.path !== identity.path ||
