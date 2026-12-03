@@ -42,7 +42,7 @@ jobs:
           TRIGGER_WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
           TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
           TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
-          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_EVENT_HEAD_SHA: ${{ github.event.workflow_run.pull_requests[0].head.sha }}
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           REPOSITORY: ${{ github.repository }}
         shell: bash
@@ -52,7 +52,7 @@ jobs:
           test "$TRIGGER_WORKFLOW_ID" = "352286074"
           test "$TRIGGER_WORKFLOW_PATH" = ".github/workflows/core.yml"
           [[ "$TRIGGER_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          [[ "$TRIGGER_HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$PR_EVENT_HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
 
           gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
@@ -60,7 +60,7 @@ jobs:
           const fs = require("node:fs");
           const pr = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pr.json", "utf8"));
           const expectedRepo = process.env.REPOSITORY;
-          const expectedHead = process.env.TRIGGER_HEAD_SHA.toLowerCase();
+          const expectedHead = process.env.PR_EVENT_HEAD_SHA.toLowerCase();
           if (pr.state !== "open" ||
               pr.base?.ref !== "main" ||
               pr.base?.repo?.full_name !== expectedRepo ||
