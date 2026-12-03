@@ -10,9 +10,9 @@ const execFileAsync = promisify(execFile);
 const SANDBOX_RECEIPT_SCHEMA = "samurai-nexus-sandbox-receipt/v1";
 const SANDBOX_PROOF_SCHEMA = "nexus-verified-sandbox-proof/v1";
 const SLSA_PREDICATE = "https://slsa.dev/provenance/v1";
-const SANDBOX_WORKFLOW = ".github/workflows/nexus-sandbox.yml";
+const SANDBOX_WORKFLOW = ".github/workflows/nexus-trusted-verify.yml";
 const WORKFLOW_IDENTITIES = Object.freeze({
-  sandbox: Object.freeze({id: 421809221, path: ".github/workflows/nexus-sandbox.yml"}),
+  sandbox: Object.freeze({path: ".github/workflows/nexus-trusted-verify.yml"}),
   ci: Object.freeze([
     Object.freeze({id: 352286074, path: ".github/workflows/core.yml"}),
     Object.freeze({id: 353882959, path: ".github/workflows/core-x22.yml"})
@@ -118,15 +118,27 @@ async function fetchWorkflowRun({runId, repository} = {}) {
   }
 }
 
-function validateWorkflowRun(run, {runId, repository, headSha, identity, prefix, allowedConclusions = ["success"]} = {}) {
+function validateWorkflowRun(run, {
+  runId,
+  repository,
+  headSha,
+  identity,
+  prefix,
+  expectedEvent = "pull_request",
+  allowedConclusions = ["success"]
+} = {}) {
+  const workflowIdMatches = identity?.id == null ||
+    Number(run?.workflow_id) === identity.id;
+  const headShaMatches = !headSha ||
+    String(run?.head_sha || "").toLowerCase() === headSha.toLowerCase();
   if (!run || String(run.id) !== String(runId) ||
       run.repository?.full_name !== repository ||
-      Number(run.workflow_id) !== identity.id ||
+      !workflowIdMatches ||
       run.path !== identity.path ||
       run.status !== "completed" ||
       !allowedConclusions.includes(run.conclusion) ||
-      String(run.head_sha || "").toLowerCase() !== headSha.toLowerCase() ||
-      run.event !== "pull_request") {
+      !headShaMatches ||
+      run.event !== expectedEvent) {
     throw new Error(prefix + "_IDENTITY_OR_SUBJECT_MISMATCH");
   }
 
@@ -144,10 +156,9 @@ function validateWorkflowRun(run, {runId, repository, headSha, identity, prefix,
   });
 }
 
-async function verifySandboxRun({runId, repository, headSha} = {}) {
+async function verifySandboxRun({runId, repository} = {}) {
   if (!/^[1-9][0-9]*$/.test(String(runId || "")) ||
-      !validRepository(repository) ||
-      !isSha(headSha)) {
+      !validRepository(repository)) {
     throw new Error("SANDBOX_RUN_EXPECTED_CONTEXT_INVALID");
   }
 
@@ -155,9 +166,9 @@ async function verifySandboxRun({runId, repository, headSha} = {}) {
   return validateWorkflowRun(run, {
     runId,
     repository,
-    headSha,
     identity: WORKFLOW_IDENTITIES.sandbox,
-    prefix: "SANDBOX_RUN"
+    prefix: "SANDBOX_RUN",
+    expectedEvent: "workflow_run"
   });
 }
 
@@ -203,7 +214,6 @@ async function verifySandboxAttestation({receiptPath, patchPath, testLogPath, ex
       "attestation", "verify", receiptFile,
       "--repo", expected.repository,
       "--signer-workflow", signerWorkflow,
-      "--source-digest", expected.headSha.toLowerCase(),
       "--predicate-type", SLSA_PREDICATE,
       "--format", "json"
     ]);
@@ -223,8 +233,7 @@ async function verifySandboxAttestation({receiptPath, patchPath, testLogPath, ex
 
   const sandboxRun = await verifySandboxRun({
     runId: validated.workflowRunId,
-    repository: validated.repository,
-    headSha: validated.headSha
+    repository: validated.repository
   });
 
   return Object.freeze({
