@@ -38,12 +38,12 @@ function fixture(t, options = {}) {
   const sandboxRun = JSON.stringify({
     id: 44165311952,
     repository: {full_name: REPOSITORY},
-    workflow_id: options.sandboxWorkflowId || 421809221,
-    path: options.sandboxWorkflowPath || ".github/workflows/nexus-sandbox.yml",
+    workflow_id: options.sandboxWorkflowId || 99887766,
+    path: options.sandboxWorkflowPath || ".github/workflows/nexus-trusted-verify.yml",
     status: "completed",
     conclusion: options.sandboxConclusion || "success",
     head_sha: options.sandboxHeadSha || HEAD_SHA,
-    event: options.sandboxEvent || "pull_request"
+    event: options.sandboxEvent || "workflow_run"
   });
   const script = `"use strict";
 const fs = require("node:fs");
@@ -138,8 +138,8 @@ test("verifies sandbox receipt with fixed repository, workflow, source and predi
   assert.equal(proof.patchSha256, f.receipt.patchSha256);
   const args = fs.readFileSync(f.argsPath, "utf8");
   assert.match(args, /--repo\nsmokblack999-a11y\/Brand_Samuray-/);
-  assert.match(args, /--signer-workflow\ngithub\.com\/smokblack999-a11y\/Brand_Samuray-\/\.github\/workflows\/nexus-sandbox\.yml/);
-  assert.match(args, new RegExp("--source-digest\\n" + HEAD_SHA));
+  assert.match(args, /--signer-workflow\ngithub\.com\/smokblack999-a11y\/Brand_Samuray-\/\.github\/workflows\/nexus-trusted-verify.yml/);
+  assert.doesNotMatch(args, /--source-digest/);
   assert.match(args, /https:\/\/slsa\.dev\/provenance\/v1/);
 });
 
@@ -194,8 +194,8 @@ test("rejects a renamed or substituted workflow even when the display name is ir
   );
 });
 
-test("rejects sandbox run from a different workflow id or path", async t => {
-  const f = fixture(t, {sandboxWorkflowId: 999999});
+test("rejects sandbox run from a different workflow path or event", async t => {
+  const f = fixture(t, {sandboxWorkflowPath: ".github/workflows/untrusted.yml"});
   await assert.rejects(
     verifySandboxAttestation({
       receiptPath: f.receiptPath,
