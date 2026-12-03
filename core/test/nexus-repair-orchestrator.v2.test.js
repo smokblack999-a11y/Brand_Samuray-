@@ -33,12 +33,12 @@ function setupGh(t, options = {}) {
   const sandboxOutput = JSON.stringify({
     id: 44165311952,
     repository: {full_name: REPOSITORY},
-    workflow_id: 421809221,
-    path: ".github/workflows/nexus-sandbox.yml",
+    workflow_id: 99887766,
+    path: ".github/workflows/nexus-trusted-verify.yml",
     status: "completed",
     conclusion: "success",
     head_sha: HEAD_SHA,
-    event: "pull_request"
+    event: "workflow_run"
   });
   const script = `"use strict";
 const fs = require("node:fs");
