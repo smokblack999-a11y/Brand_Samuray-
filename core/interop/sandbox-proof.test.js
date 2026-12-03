@@ -206,3 +206,16 @@ test("rejects sandbox run from a different workflow path or event", async t => {
     /SANDBOX_RUN_IDENTITY_OR_SUBJECT_MISMATCH/
   );
 });
+
+test("rejects a trusted workflow run that was not triggered by workflow_run", async t => {
+  const f = fixture(t, {sandboxEvent: "pull_request"});
+  await assert.rejects(
+    verifySandboxAttestation({
+      receiptPath: f.receiptPath,
+      patchPath: f.patchPath,
+      testLogPath: f.testLogPath,
+      expected: {repository: REPOSITORY, baseSha: BASE_SHA, headSha: HEAD_SHA}
+    }),
+    /SANDBOX_RUN_IDENTITY_OR_SUBJECT_MISMATCH/
+  );
+});
