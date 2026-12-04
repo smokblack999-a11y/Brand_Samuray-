@@ -14,24 +14,24 @@ async def migrate():
         await conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": LOCK_KEY})
         await conn.commit()
         try:
-            # Bootstrap missing tables for fresh installations; existing tables are altered below.
-            async with engine.begin() as ddl:
-                await ddl.run_sync(Base.metadata.create_all)
-                await ddl.execute(text("""
+            async with conn.begin():
+                # Bootstrap missing tables for fresh installs. Existing tables are altered below.
+                await conn.run_sync(Base.metadata.create_all)
+                await conn.execute(text("""
                     CREATE TABLE IF NOT EXISTS schema_migrations (
                         version VARCHAR(128) PRIMARY KEY,
                         applied_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
                     )
                 """))
-                await ddl.execute(text("""
+                await conn.execute(text("""
                     ALTER TABLE events
                     ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMP WITHOUT TIME ZONE NULL
                 """))
-                await ddl.execute(text("""
+                await conn.execute(text("""
                     ALTER TABLE events
                     ADD COLUMN IF NOT EXISTS processing_owner VARCHAR(64) NULL
                 """))
-                await ddl.execute(text("""
+                await conn.execute(text("""
                     CREATE TABLE IF NOT EXISTS outbox (
                         id VARCHAR(64) PRIMARY KEY,
                         event_id VARCHAR(64) NOT NULL UNIQUE,
@@ -46,17 +46,19 @@ async def migrate():
                         last_error TEXT NULL
                     )
                 """))
-                await ddl.execute(text("""
+                await conn.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_outbox_due
                     ON outbox (published_at, next_attempt_at, locked_until)
                 """))
-                await ddl.execute(text("""
+                await conn.execute(text("""
                     INSERT INTO schema_migrations(version)
                     VALUES (:version) ON CONFLICT (version) DO NOTHING
                 """), {"version": MIGRATION_VERSION})
-        finally:
-            async with engine.begin() as unlock:
-                await unlock.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+            await conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
+            await conn.commit()
+        except Exception:
+            # Closing the connection releases the session-scoped advisory lock.
+            raise
     await engine.dispose()
 
 
