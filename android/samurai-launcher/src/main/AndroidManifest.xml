@@ -15,6 +15,7 @@
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="SAMURAI X10" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".EngineTasksActivity" android:exported="false" />
+        <activity android:name=".EngineTaskDetailActivity" android:exported="false" />
         <activity android:name=".EngineConnectionActivity" android:exported="false" />
         <activity android:name=".ThemeStudioActivity" android:exported="false" />
         <activity android:name=".LauncherActivity" android:exported="true"
