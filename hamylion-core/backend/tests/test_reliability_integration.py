@@ -14,11 +14,13 @@ import app.db as db_module
 import app.main as main_module
 import app.outbox as outbox_module
 import app.queue as queue_module
+import app.worker as worker_module
 from app.auth import validate_api_key
 from app.config import settings
 from app.main import app
 from app.models import Base, Event, Outbox, WebSocketTicket
 from app.outbox import publish_batch
+from app.queue import DEAD_LETTER_STREAM
 
 
 @pytest.fixture(autouse=True)
@@ -34,6 +36,8 @@ async def isolated_services(monkeypatch):
     monkeypatch.setattr(outbox_module, "SessionLocal", sessions)
     monkeypatch.setattr(queue_module, "redis_client", test_redis)
     monkeypatch.setattr(outbox_module, "redis_client", test_redis)
+    monkeypatch.setattr(worker_module, "SessionLocal", sessions)
+    monkeypatch.setattr(worker_module, "redis_client", test_redis)
 
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
@@ -251,3 +255,48 @@ async def test_migration_upgrades_legacy_schema_and_backfills_pending_events(iso
     assert queued_events == 3
     assert version_rows == ["0003_one_time_websocket_tickets"]
     assert stream_names == [settings.STREAM] * 3
+
+
+@pytest.mark.asyncio
+async def test_dead_letter_state_and_stream_publish_are_atomic_via_outbox(isolated_services):
+    sessions = isolated_services["sessions"]
+    test_redis = isolated_services["redis"]
+    event_id = "evt_" + uuid4().hex
+    owner = "worker-" + uuid4().hex
+
+    async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="lead_created",
+            payload={"lead_id": 7},
+            status="processing",
+            attempts=settings.MAX_RETRIES,
+            idempotency_key=uuid4().hex,
+            processing_started_at=datetime.utcnow(),
+            processing_owner=owner,
+        ))
+        session.add(Outbox(
+            id="obx_" + uuid4().hex,
+            event_id=event_id,
+            project_id="integration-project",
+            event_payload={"id": event_id, "project_id": "integration-project", "type": "lead_created", "payload": {"lead_id": 7}},
+            stream_name=settings.STREAM,
+            published_at=datetime.utcnow(),
+        ))
+        await session.commit()
+
+    await worker_module.mark_failed(event_id, owner, RuntimeError("retry budget exhausted"))
+
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        outbox = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
+        assert event.status == "deadletter"
+        assert outbox.stream_name == DEAD_LETTER_STREAM
+        assert outbox.published_at is None
+        assert outbox.event_payload["error"] == "retry budget exhausted"
+
+    assert await publish_batch() == 1
+    messages = await test_redis.xrange(DEAD_LETTER_STREAM)
+    assert len(messages) == 1
+    assert event_id in messages[0][1]["event"]
