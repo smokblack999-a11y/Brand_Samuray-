@@ -75,7 +75,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install backend and test dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
+        run: python -m pip install --disable-pip-version-check -r requirements-test.txt
       - name: Run PostgreSQL and Redis integration tests
         run: python -m pytest -q
 
