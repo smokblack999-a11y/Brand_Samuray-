@@ -16,7 +16,10 @@ internal object EngineConnectionStrings {
             "failed" to "ОШИБКА ПОДКЛЮЧЕНИЯ\n%1$s",
             "token_required" to "ТРЕБУЕТСЯ API-ТОКЕН",
             "details" to "Проверка вызывает GET /api/health и авторизованный GET /api/directions. Планирование и запуск задач не выполняются.",
-            "cleared" to "ОТКЛЮЧЕНО · ЗАШИФРОВАННЫЕ ДАННЫЕ ОЧИЩЕНЫ"
+            "cleared" to "ОТКЛЮЧЕНО · ЗАШИФРОВАННЫЕ ДАННЫЕ ОЧИЩЕНЫ",
+            "yes" to "ДА",
+            "no" to "НЕТ",
+            "unknown_error" to "Неизвестная ошибка"
         ),
         "kk" to mapOf(
             "title" to "АВТОНОМДЫ ҚОЗҒАЛТҚЫШ / ҚОСЫЛУ",
@@ -32,7 +35,10 @@ internal object EngineConnectionStrings {
             "failed" to "ҚОСЫЛУ ҚАТЕСІ\n%1$s",
             "token_required" to "API ТОКЕНІ ҚАЖЕТ",
             "details" to "Тексеру GET /api/health және авторизацияланған GET /api/directions сұрауларын орындайды. Жоспарлау мен іске қосу орындалмайды.",
-            "cleared" to "АЖЫРАТЫЛДЫ · ШИФРЛАНҒАН ДЕРЕКТЕР ӨШІРІЛДІ"
+            "cleared" to "АЖЫРАТЫЛДЫ · ШИФРЛАНҒАН ДЕРЕКТЕР ӨШІРІЛДІ",
+            "yes" to "ИӘ",
+            "no" to "ЖОҚ",
+            "unknown_error" to "Белгісіз қате"
         ),
         "en" to mapOf(
             "title" to "AUTONOMOUS ENGINE / CONNECT",
@@ -48,7 +54,10 @@ internal object EngineConnectionStrings {
             "failed" to "CONNECTION FAILED\n%1$s",
             "token_required" to "TOKEN REQUIRED",
             "details" to "Checks GET /api/health and authenticated GET /api/directions. It does not plan or execute tasks.",
-            "cleared" to "DISCONNECTED · ENCRYPTED CREDENTIALS CLEARED"
+            "cleared" to "DISCONNECTED · ENCRYPTED CREDENTIALS CLEARED",
+            "yes" to "YES",
+            "no" to "NO",
+            "unknown_error" to "Unknown error"
         )
     )
 
