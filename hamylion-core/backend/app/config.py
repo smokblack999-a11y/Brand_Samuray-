@@ -4,6 +4,9 @@ import os
 class Settings:
     # Fail closed: credentials and service endpoints must be supplied by deployment.
     DATABASE_URL = os.environ["DATABASE_URL"]
+    MIGRATION_DATABASE_URL = os.environ.get("MIGRATION_DATABASE_URL", DATABASE_URL)
+    APP_DB_USER = os.environ.get("HAMYLION_APP_DB_USER", "")
+    APP_DB_PASSWORD = os.environ.get("HAMYLION_APP_DB_PASSWORD", "")
     REDIS_URL = os.environ["REDIS_URL"]
     BOOTSTRAP_API_KEY = os.environ.get("HAMYLION_API_KEY", "")
     MAX_RETRIES = max(1, int(os.getenv("MAX_RETRIES", "5")))
