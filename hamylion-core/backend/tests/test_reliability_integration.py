@@ -16,6 +16,9 @@ from app.outbox import publish_batch
 from app.queue import redis_client
 
 
+pytestmark = pytest.mark.asyncio(loop_scope="module")
+
+
 @pytest.fixture(autouse=True)
 async def isolated_services():
     async with engine.begin() as conn:
@@ -29,7 +32,6 @@ async def isolated_services():
     await redis_client.flushdb()
 
 
-@pytest.mark.asyncio
 async def test_concurrent_duplicate_requests_create_one_event_and_outbox():
     app.dependency_overrides[validate_api_key] = lambda: "integration-project"
     transport = ASGITransport(app=app)
