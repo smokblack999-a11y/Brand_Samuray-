@@ -66,6 +66,8 @@ async def create_event(request: EventRequest, project_id: str = Depends(validate
         )
         found = result.scalar_one_or_none()
         if found:
+            if found.event_type != request.type or found.payload != request.payload:
+                raise HTTPException(status_code=409, detail="Idempotency key reused with a different request")
             return EventResponse(event_id=found.id, status=found.status)
 
         event = Event(
@@ -94,6 +96,8 @@ async def create_event(request: EventRequest, project_id: str = Depends(validate
                 select(Event).where(Event.project_id == project_id, Event.idempotency_key == idem)
             )
             found = result.scalar_one()
+            if found.event_type != request.type or found.payload != request.payload:
+                raise HTTPException(status_code=409, detail="Idempotency key reused with a different request")
             return EventResponse(event_id=found.id, status=found.status)
 
     return EventResponse(event_id=event.id, status="queued")
