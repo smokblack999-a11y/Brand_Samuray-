@@ -115,7 +115,7 @@ async def migrate():
                     role_template = (
                         "SELECT format('ALTER ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
                         if role_exists else
-                        "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :user, :password)"
+                        "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
                     )
                     role_sql = await conn.scalar(
                         text(role_template),
@@ -125,7 +125,7 @@ async def migrate():
                     grants = [
                         "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), CAST(:role AS text))",
                         "SELECT format('GRANT USAGE ON SCHEMA public TO %I', CAST(:role AS text))",
-                        "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :role)",
+                        "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', CAST(:role AS text))",
                         "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :role)",
                         "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', current_user, CAST(:role AS text))",
                         "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', current_user, CAST(:role AS text))",
