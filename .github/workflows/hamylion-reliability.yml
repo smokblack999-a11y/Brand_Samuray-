@@ -97,7 +97,8 @@ jobs:
           HAMYLION_APP_DB_PASSWORD=ci-only-app-password
           MIGRATION_DATABASE_URL=postgresql+asyncpg://hamylion_admin:ci-only-admin-password@postgres:5432/hamylion_ci
           DATABASE_URL=postgresql+asyncpg://hamylion_app:ci-only-app-password@postgres:5432/hamylion_ci
-          REDIS_URL=redis://redis:6379/0
+          REDIS_PASSWORD=ci-only-redis-password
+          REDIS_URL=redis://:ci-only-redis-password@redis:6379/0
           HAMYLION_API_KEY=ci-only-api-key
           EOF
       - name: Build and start full Compose stack
