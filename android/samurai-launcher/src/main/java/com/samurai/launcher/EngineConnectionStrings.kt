@@ -36,7 +36,7 @@ internal object EngineConnectionStrings {
             "verifying" to "TLS / HEALTH / AUTH ТЕКСЕРІЛУДЕ...",
             "connected" to "ҚОСЫЛДЫ · ENGINE %1\$s\nЖоспарлағыш бапталған: %2\$s\nӘрекет шегі: %3\$d",
             "failed" to "ҚОСЫЛУ ҚАТЕСІ\n%1\$s",
-            "save_failed" to "Secure token could not be saved in Android Keystore.",
+            "save_failed" to "ТОКЕН ANDROID KEYSTORE ІШІНДЕ САҚТАЛМАДЫ.",
             "token_required" to "API ТОКЕНІ ҚАЖЕТ",
             "details" to "Тексеру GET /api/health және авторизацияланған GET /api/directions сұрауларын орындайды. Жоспарлау мен іске қосу орындалмайды.",
             "cleared" to "АЖЫРАТЫЛДЫ · ШИФРЛАНҒАН ДЕРЕКТЕР ӨШІРІЛДІ",
@@ -57,7 +57,7 @@ internal object EngineConnectionStrings {
             "verifying" to "VERIFYING TLS / HEALTH / AUTH...",
             "connected" to "CONNECTED · ENGINE %1\$s\nPlanner configured: %2\$s\nMax actions: %3\$d",
             "failed" to "CONNECTION FAILED\n%1\$s",
-            "save_failed" to "Secure token could not be saved in Android Keystore.",
+            "save_failed" to "TOKEN COULD NOT BE SAVED IN ANDROID KEYSTORE."
             "token_required" to "TOKEN REQUIRED",
             "details" to "Checks GET /api/health and authenticated GET /api/directions. It does not plan or execute tasks.",
             "cleared" to "DISCONNECTED · ENCRYPTED CREDENTIALS CLEARED",
