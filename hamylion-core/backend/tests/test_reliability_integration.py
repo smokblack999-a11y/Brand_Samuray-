@@ -77,6 +77,17 @@ async def test_concurrent_duplicate_requests_create_one_event_and_outbox(isolate
     assert all(response.status_code == 200 for response in responses)
     assert len({response.json()["event_id"] for response in responses}) == 1
 
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        mismatch = await client.post(
+            "/v1/events",
+            json={
+                "type": "lead_created",
+                "payload": {"lead": {"id": 99}},
+                "idempotency_key": "same-request-key",
+            },
+        )
+    assert mismatch.status_code == 409
+
     async with sessions() as session:
         events = await session.scalar(select(func.count()).select_from(Event))
         outboxes = await session.scalar(select(func.count()).select_from(Outbox))
