@@ -21,9 +21,12 @@ configured `SAMURAI_API_TOKEN`.
 - `GET /api/tasks/{id}` — task and current state.
 - `GET /api/tasks/{id}/events` — event list (JSON response; not an SSE stream).
 - `POST /api/tasks/{id}/plan` — ask the engine to compile a plan.
-- `POST /api/tasks/{id}/run` — start an approved/planned task.
-- `POST /api/tasks/{id}/approve?approved=true|false` — explicit human decision.
-- `POST /api/tasks/{id}/stop` — request stop.
+- `POST /api/tasks/{id}/plan/manual` — submit a user-authored plan; the engine validates it locally without calling an LLM.
+- `POST /api/tasks/{id}/run` — start a task only after its plan is in `planned` state.
+- `GET /api/tasks/{id}/approval` — read the currently pending approval while the task is `awaiting_approval`; response includes the one-time `approval_id`, summary and expiry.
+- `POST /api/tasks/{id}/approve?approval_id=<id>&approved=true|false` — submit the one-time approval decision. The `approval_id` is mandatory; only a `human` principal can decide.
+- `POST /api/tasks/{id}/stop` — request stop; read the task back to confirm its resulting state.
+- `GET /api/tasks/{id}/audit` — retrieve the task's tenant audit events and chain-validity result.
 
 All `/api/*` routes except `/api/health` require `Authorization: Bearer <token>`
 when a token is configured or the service is bound beyond loopback. The engine
@@ -61,7 +64,7 @@ Known states: `draft`, `planning`, `planned`, `queued`, `running`,
 `awaiting_approval`, `previewed`, `succeeded`, `failed`, `stopped`,
 `interrupted`.
 
-The launcher must render the state returned by the engine, not invent progress.
+The launcher must render the state returned by the engine, not invent progress. During `awaiting_approval`, it must poll/read the approval resource, display the exact action summary and expiry, and submit the returned `approval_id`; it must never fabricate or reuse an approval ID.
 A task is successful only when the engine returns `succeeded` and its result
 projection is read back. `previewed` / `DRY_RUN_ONLY` is not execution success.
 Approval must be a direct user action. Network loss must show disconnected or
