@@ -70,12 +70,12 @@ async def migrate():
                         NOW(),
                         COALESCE(e.next_attempt_at, NOW())
                     FROM events e
-                    WHERE e.status IN ('queued', 'queue_error')
+                    WHERE e.status IN ('queued', 'queue_error', 'processing')
                     ON CONFLICT (event_id) DO NOTHING
                 """))
                 await conn.execute(text("""
                     UPDATE events SET status = 'queued'
-                    WHERE status = 'queue_error'
+                    WHERE status IN ('queue_error', 'processing')
                 """))
                 await conn.execute(text("""
                     CREATE TABLE IF NOT EXISTS websocket_tickets (
