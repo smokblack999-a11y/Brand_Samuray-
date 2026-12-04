@@ -38,7 +38,7 @@ if (process.env.NODE_ENV === "production") {
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
-app.use(express.json({ limit: "16mb" }));
+app.use(express.json({ limit: "256kb", type: req => req.path !== "/api/telegram/send-photo" }));
 
 function errorBody(code, message, requestId) {
   return { ok: false, error: { code, message, requestId } };
@@ -146,7 +146,7 @@ app.post("/api/telegram/send", requireApiKey, telegramRateLimit, async (req, res
   } catch (error) { return telegramError(res, req, error); }
 });
 
-app.post("/api/telegram/send-photo", requireApiKey, telegramRateLimit, async (req, res) => {
+app.post("/api/telegram/send-photo", requireApiKey, express.json({ limit: "16mb" }), telegramRateLimit, async (req, res) => {
   try {
     const chatId = String(req.body?.chatId || "").trim();
     const base64 = String(req.body?.base64 || "");
