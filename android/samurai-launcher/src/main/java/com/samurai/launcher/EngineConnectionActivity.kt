@@ -11,7 +11,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.concurrent.Executors\nimport java.util.Locale
+import java.util.concurrent.Executors
+import java.util.Locale
 
 class EngineConnectionActivity : Activity() {
     private val store by lazy { EngineConnectionStore(this) }
@@ -79,15 +80,23 @@ class EngineConnectionActivity : Activity() {
                 verifyButton.isEnabled = true
                 result.onSuccess { health ->
                     store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
-                    status.text = "CONNECTED · ENGINE ${health.version}\nPlanner configured: ${health.plannerConfigured}\nMax actions: ${health.maxActions}"
+                    status.text = String.format(
+                        Locale.ROOT,
+                        tr("connected"),
+                        health.version,
+                        if (health.plannerConfigured) tr("yes") else tr("no"),
+                        health.maxActions
+                    )
                 }.onFailure { error ->
-                    status.text = "CONNECTION FAILED\n${error.message ?: "Unknown error"}"
+                    status.text = String.format(Locale.ROOT, tr("failed"), error.message ?: tr("unknown_error"))
                 }
             }
         }
     }
 
-    private fun tr(key: String): String = EngineConnectionStrings.get(SamuraiThemeStore(this).load().language, key)\n\n    private fun field(hintText: String, value: String, secret: Boolean, theme: SamuraiTheme) =
+    private fun tr(key: String): String = EngineConnectionStrings.get(SamuraiThemeStore(this).load().language, key)
+
+    private fun field(hintText: String, value: String, secret: Boolean, theme: SamuraiTheme) =
         EditText(this).apply {
             hint = hintText
             setText(value)
