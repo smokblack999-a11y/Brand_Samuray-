@@ -68,9 +68,10 @@ function requestId(req, res, next) {
 
 app.use(requestId);
 app.use((req, res, next) => {
+  const routeTimeoutMs = req.path === "/api/telegram/send-photo" ? 70000 : REQUEST_TIMEOUT_MS;
   const timer = setTimeout(() => {
     if (!res.headersSent) res.status(503).json(errorBody("REQUEST_TIMEOUT", "Request timed out", req.requestId));
-  }, REQUEST_TIMEOUT_MS);
+  }, routeTimeoutMs);
   res.on("finish", () => clearTimeout(timer));
   next();
 });
@@ -151,11 +152,25 @@ app.post("/api/telegram/send-photo", requireApiKey, express.json({ limit: "16mb"
     const chatId = String(req.body?.chatId || "").trim();
     const base64 = String(req.body?.base64 || "");
     if (!chatId || !base64) return res.status(400).json(errorBody("TELEGRAM_INPUT_REQUIRED", "chatId and base64 photo are required", req.requestId));
+    const hasLatitude = req.body?.latitude != null;
+    const hasLongitude = req.body?.longitude != null;
+    if (hasLatitude !== hasLongitude) return res.status(400).json(errorBody("INVALID_LOCATION", "latitude and longitude must be provided together", req.requestId));
+    let latitude;
+    let longitude;
+    if (hasLatitude) {
+      latitude = Number(req.body.latitude);
+      longitude = Number(req.body.longitude);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return res.status(400).json(errorBody("INVALID_LOCATION", "Invalid coordinates", req.requestId));
+      }
+    }
     const result = await require("./telegram-camera").sendPhoto({
       chatId,
       fileName: req.body?.fileName,
       caption: req.body?.caption,
-      base64
+      base64,
+      latitude,
+      longitude
     });
     return res.json({ ok: true, result, requestId: req.requestId });
   } catch (error) { return telegramError(res, req, error); }
