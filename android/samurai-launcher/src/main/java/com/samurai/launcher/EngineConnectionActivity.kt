@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import java.util.Locale
 
 class EngineConnectionActivity : Activity() {
+    private class ConnectionSaveException(cause: Throwable) : Exception(cause)
     private val store by lazy { EngineConnectionStore(this) }
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var endpoint: EditText
@@ -87,30 +88,35 @@ class EngineConnectionActivity : Activity() {
         disconnectButton.isEnabled = false
         status.text = tr("verifying")
         executor.execute {
-            val result = runCatching { EngineApiClient.verify(endpointValue, tokenValue) }
+            val result = runCatching {
+                val health = EngineApiClient.verify(endpointValue, tokenValue)
+                try {
+                    store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
+                } catch (error: Exception) {
+                    throw ConnectionSaveException(error)
+                }
+                health
+            }
             runOnUiThread {
                 if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 verifyButton.isEnabled = true
                 disconnectButton.isEnabled = true
                 result.onSuccess { health ->
-                    runCatching {
-                        store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
-                    }.onSuccess {
-                        tasksButton.isEnabled = true
-                        status.text = String.format(
-                            Locale.ROOT,
-                            tr("connected"),
-                            health.version,
-                            if (health.plannerConfigured) tr("yes") else tr("no"),
-                            health.maxActions
-                        )
-                    }.onFailure { error ->
-                        tasksButton.isEnabled = false
-                        status.text = tr("save_failed")
-                    }
+                    tasksButton.isEnabled = true
+                    status.text = String.format(
+                        Locale.ROOT,
+                        tr("connected"),
+                        health.version,
+                        if (health.plannerConfigured) tr("yes") else tr("no"),
+                        health.maxActions
+                    )
                 }.onFailure { error ->
                     tasksButton.isEnabled = false
-                    status.text = String.format(Locale.ROOT, tr("failed"), error.message ?: tr("unknown_error"))
+                    status.text = if (error is ConnectionSaveException) {
+                        tr("save_failed")
+                    } else {
+                        String.format(Locale.ROOT, tr("failed"), error.message ?: tr("unknown_error"))
+                    }
                 }
             }
         }
