@@ -5,7 +5,7 @@ from app.db import engine
 from app.models import Base
 
 
-MIGRATION_VERSION = "0002_transactional_outbox_and_processing_lease"
+MIGRATION_VERSION = "0003_one_time_websocket_tickets"
 LOCK_KEY = 7319042201
 
 
@@ -49,6 +49,23 @@ async def migrate():
                 await conn.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_outbox_due
                     ON outbox (published_at, next_attempt_at, locked_until)
+                """))
+                await conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS websocket_tickets (
+                        token_hash VARCHAR(64) PRIMARY KEY,
+                        project_id VARCHAR(128) NOT NULL,
+                        expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        used_at TIMESTAMP WITHOUT TIME ZONE NULL,
+                        created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+                    )
+                """))
+                await conn.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_websocket_tickets_project_id
+                    ON websocket_tickets (project_id)
+                """))
+                await conn.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_websocket_tickets_expires_at
+                    ON websocket_tickets (expires_at)
                 """))
                 await conn.execute(text("""
                     INSERT INTO schema_migrations(version)
