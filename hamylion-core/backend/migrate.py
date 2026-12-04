@@ -1,8 +1,8 @@
 import asyncio
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import settings
-from app.db import engine
 from app.models import Base
 
 
@@ -11,6 +11,7 @@ LOCK_KEY = 7319042201
 
 
 async def migrate():
+    engine = create_async_engine(settings.MIGRATION_DATABASE_URL, pool_pre_ping=True)
     async with engine.connect() as conn:
         await conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": LOCK_KEY})
         await conn.commit()
