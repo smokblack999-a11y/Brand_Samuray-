@@ -118,7 +118,7 @@ async def migrate():
                     role_template = (
                         "SELECT format('ALTER ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
                         if role_exists else
-                        "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
+                        "SELECT format('CREATE ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
                     )
                     role_sql = await conn.scalar(
                         text(role_template),
