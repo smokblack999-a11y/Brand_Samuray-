@@ -1,7 +1,7 @@
 "use strict";
 
-const { TelegramClient } = require("telegram");
-const { StringSession } = require("telegram/sessions");
+const { TelegramClient, Api } = require("teleproto");
+const { StringSession } = require("teleproto/sessions");
 
 function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries = 5 }) {
   const parsedApiId = Number(apiId);
@@ -64,15 +64,20 @@ function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries
       throw new Error("login attempt expired; request a new code");
     }
     try {
-      await pendingLogin.client.signIn({ phoneNumber, phoneCodeHash, phoneCode: String(phoneCode || "").trim() });
+      await pendingLogin.client.invoke(new Api.auth.SignIn({
+        phoneNumber,
+        phoneCodeHash,
+        phoneCode: String(phoneCode || "").trim()
+      }));
       const loggedIn = pendingLogin.client;
-      sessionStore.save(loggedIn.session.save());
       client = loggedIn;
+      const account = await getMe();
+      sessionStore.save(loggedIn.session.save());
       pendingLogin = null;
-      return { authenticated: true, account: await getMe() };
+      return { authenticated: true, account };
     } catch (error) {
       const message = String(error?.message || "");
-      if (/SESSION_PASSWORD_NEEDED/i.test(message) || /password/i.test(error?.errorMessage || "")) {
+      if (/SESSION_PASSWORD_NEEDED/i.test(message) || /SESSION_PASSWORD_NEEDED/i.test(error?.errorMessage || "")) {
         return { authenticated: false, requiresPassword: true };
       }
       throw error;
@@ -81,11 +86,18 @@ function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries
 
   async function verifyPassword(password) {
     if (!pendingLogin) throw new Error("no pending login requires a password");
-    await pendingLogin.client.signInWithPassword({ password: async () => String(password || "") });
+    await pendingLogin.client.signInWithPassword(
+      { apiId: parsedApiId, apiHash },
+      {
+        password: async () => String(password || ""),
+        onError: (error) => { throw error; }
+      }
+    );
     client = pendingLogin.client;
+    const account = await getMe();
     sessionStore.save(client.session.save());
     pendingLogin = null;
-    return { authenticated: true, account: await getMe() };
+    return { authenticated: true, account };
   }
 
   async function requireClient() {
@@ -146,7 +158,7 @@ function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries
 
   async function logout() {
     if (client) {
-      await client.invoke(new (require("telegram").Api.auth.LogOut)()).catch(() => {});
+      await client.invoke(new Api.auth.LogOut()).catch(() => {});
       await client.disconnect().catch(() => {});
       client = null;
     }
