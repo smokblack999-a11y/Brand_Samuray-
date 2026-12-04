@@ -1,11 +1,11 @@
 package com.samurai.launcher
 
-import org.json.JSONObject
+import org.json.JSONObject\nimport org.json.JSONArray
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-data class EngineHealth(
+data class EngineTaskSummary(val id: String, val name: String, val status: String, val currentStep: Int)\n\ndata class EngineHealth(
     val version: String,
     val plannerConfigured: Boolean,
     val browser: String,
@@ -41,16 +41,81 @@ object EngineApiClient {
         )
     }
 
-    private fun request(url: String, token: String?): String {
+    fun listTasks(endpointRaw: String, token: String): List<EngineTaskSummary> {
+        val endpoint = validateEndpoint(endpointRaw)
+        val array = JSONArray(request("$endpoint/api/tasks", token))
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            EngineTaskSummary(
+                id = item.optString("id"),
+                name = item.optString("name", "Untitled task"),
+                status = item.optString("status", "unknown"),
+                currentStep = item.optInt("current_step", 0)
+            )
+        }
+    }
+
+    fun createDraftTask(
+        endpointRaw: String,
+        token: String,
+        name: String,
+        goal: String,
+        startUrl: String,
+        successUrlMarker: String,
+        alternateTextMarker: String
+    ): EngineTaskSummary {
+        val endpoint = validateEndpoint(endpointRaw)
+        require(name.isNotBlank() && name.length <= 120) { "Название задачи: 1–120 символов" }
+        require(goal.trim().length in 10..5000) { "Описание задачи: 10–5000 символов" }
+        require(startUrl.trim().length in 8..2048) { "Укажи полный стартовый URL" }
+        require(successUrlMarker.isNotBlank() && successUrlMarker.length <= 300) { "Укажи критерий успешного URL" }
+        require(alternateTextMarker.isNotBlank() && alternateTextMarker.length <= 300) { "Укажи альтернативный текстовый критерий" }
+
+        val payload = JSONObject()
+            .put("name", name.trim())
+            .put("direction", "website_automation")
+            .put("goal", goal.trim())
+            .put("start_url", startUrl.trim())
+            .put("reference_urls", JSONArray())
+            .put("allowed_domains", JSONArray())
+            .put("outcome_a", JSONObject()
+                .put("kind", "url_contains")
+                .put("value", successUrlMarker.trim())
+                .put("description", "Success URL marker"))
+            .put("outcome_b", JSONObject()
+                .put("kind", "text_contains")
+                .put("value", alternateTextMarker.trim())
+                .put("description", "Alternate outcome marker"))
+            .put("run_mode", "dry_run")
+            .put("preauthorize_account_creation", false)
+            .put("max_actions", 10)
+            .put("store_screenshots", false)
+            .put("allow_page_context_to_llm", false)
+
+        val created = JSONObject(request("$endpoint/api/tasks", token, "POST", payload.toString()))
+        return EngineTaskSummary(
+            id = created.optString("id"),
+            name = created.optString("name", name.trim()),
+            status = created.optString("status", "draft"),
+            currentStep = created.optInt("current_step", 0)
+        )
+    }
+
+    private fun request(url: String, token: String?, method: String = "GET", body: String? = null): String {
         val connection = URL(url).openConnection() as HttpsURLConnection
         try {
-            connection.requestMethod = "GET"
+            connection.requestMethod = method
             connection.connectTimeout = 8_000
             connection.readTimeout = 8_000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Cache-Control", "no-store")
             if (!token.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
