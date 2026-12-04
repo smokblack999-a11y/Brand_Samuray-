@@ -120,3 +120,14 @@ test("network failures return a sanitized unavailable error", async () => {
       error.status === 503 && !error.message.includes("secret")
   );
 });
+
+
+
+test("engineConfig rejects control characters in token and normalizes invalid timeout", () => {
+  assert.throws(
+    () => engineConfig({ ...env, SAMURAI_AUTONOMOUS_ENGINE_TOKEN: "bad\\ntoken" }),
+    error => error.code === "AUTONOMOUS_ENGINE_TOKEN_INVALID"
+  );
+  const config = engineConfig({ ...env, SAMURAI_AUTONOMOUS_ENGINE_TIMEOUT_MS: "not-a-number" });
+  assert.equal(config.timeoutMs, 15000);
+});
