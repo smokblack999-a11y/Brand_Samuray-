@@ -4,3 +4,7 @@ sqlalchemy==2.0.43
 asyncpg==0.30.0
 redis==6.4.0
 pydantic==2.11.7
+
+pytest==8.4.1
+pytest-asyncio==1.1.0
+httpx==0.28.1
