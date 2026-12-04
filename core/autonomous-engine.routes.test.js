@@ -48,6 +48,7 @@ async function waitForCore(url, child) {
 test("Core Autonomous Engine routes enforce Core auth and proxy to the configured engine", { timeout: 20000 }, async () => {
   let lastAuthorization = null;
   let createdPayload = null;
+  let manualPlanPayload = null;
   const engine = http.createServer(async (req, res) => {
     lastAuthorization = req.headers.authorization || null;
     if (lastAuthorization !== "Bearer engine-test-token") {
@@ -67,6 +68,10 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     if (req.method === "GET" && req.url === "/api/tasks/mission-123") return json(res, 200, { id: "mission-123", status: "planned" });
     if (req.method === "GET" && req.url === "/api/tasks/mission-123/events") return json(res, 200, { events: [{ type: "created" }] });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/plan") return json(res, 200, { id: "mission-123", status: "planned" });
+    if (req.method === "POST" && req.url === "/api/tasks/mission-123/plan/manual") {
+      manualPlanPayload = payload;
+      return json(res, 200, { id: "mission-123", status: "planned", plan: payload });
+    }
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/run") return json(res, 202, { id: "mission-123", status: "running" });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/approve?approved=false") return json(res, 200, { id: "mission-123", approved: false });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/stop") return json(res, 200, { id: "mission-123", status: "stopped" });
@@ -124,6 +129,22 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
 
     const plan = await fetch(`${base}/api/autonomous/missions/mission-123/plan`, { method: "POST", headers });
     assert.equal(plan.status, 200);
+
+    const manualPlanPayloadExpected = {
+      title: "Manual bridge plan",
+      summary: "No LLM is required",
+      steps: [{ id: "inspect", action: "inspect" }],
+    };
+    const manualPlan = await fetch(`${base}/api/autonomous/missions/mission-123/plan/manual`, {
+      method: "POST", headers, body: JSON.stringify(manualPlanPayloadExpected),
+    });
+    assert.equal(manualPlan.status, 200);
+    assert.deepEqual(manualPlanPayload, manualPlanPayloadExpected);
+
+    const invalidManualPlan = await fetch(`${base}/api/autonomous/missions/mission-123/plan/manual`, {
+      method: "POST", headers, body: JSON.stringify([]),
+    });
+    assert.equal(invalidManualPlan.status, 400);
     const run = await fetch(`${base}/api/autonomous/missions/mission-123/run`, { method: "POST", headers });
     assert.equal(run.status, 200);
 
