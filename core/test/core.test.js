@@ -208,10 +208,26 @@ test('Android Telegram API routes require API key and fail closed without creden
   assert.equal(send.status, 503);
   assert.equal((await send.json()).error.code, 'TELEGRAM_NOT_CONFIGURED');
 
+  const invalidPhotoLocation = await api('/api/telegram/send-photo', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chatId: '123', fileName: 'test.jpg', caption: 'test', base64: 'dGVzdA==', latitude: 91, longitude: 0 })
+  });
+  assert.equal(invalidPhotoLocation.status, 400);
+  assert.equal((await invalidPhotoLocation.json()).error.code, 'INVALID_LOCATION');
+
+  const partialPhotoLocation = await api('/api/telegram/send-photo', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chatId: '123', fileName: 'test.jpg', caption: 'test', base64: 'dGVzdA==', latitude: 51.5 })
+  });
+  assert.equal(partialPhotoLocation.status, 400);
+  assert.equal((await partialPhotoLocation.json()).error.code, 'INVALID_LOCATION');
+
   const photo = await api('/api/telegram/send-photo', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chatId: '123', fileName: 'test.jpg', caption: 'test', base64: 'dGVzdA==' })
+    body: JSON.stringify({ chatId: '123', fileName: 'test.jpg', caption: 'test', base64: 'dGVzdA==', latitude: 51.5, longitude: -0.12 })
   });
   assert.equal(photo.status, 503);
   assert.equal((await photo.json()).error.code, 'TELEGRAM_NOT_CONFIGURED');
