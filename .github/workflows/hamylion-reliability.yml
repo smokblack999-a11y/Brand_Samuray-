@@ -29,8 +29,8 @@ jobs:
           with open("hamylion-core/docker-compose.yml", encoding="utf-8") as f:
               compose = yaml.safe_load(f)
           assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker"}
-          assert compose["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
-          assert compose["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+          assert compose["services"]["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+          assert compose["services"]["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
           print("Compose structure: PASS")
           PY
       - name: Whitespace validation
