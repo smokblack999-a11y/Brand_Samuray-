@@ -106,7 +106,7 @@ test('protected API rejects missing key', async () => {
 
 test('revenue endpoints reject global API key even when caller spoofs X-Tenant-Id', async () => {
   const r = await api('/api/revenue/summary', {
-    headers: { 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY }
+    headers: { 'X-Tenant-Id': 'pilot-1' }
   });
   assert.equal(r.status, 403);
   const body = await r.json();
@@ -250,7 +250,7 @@ test('X27 revenue loop persists decision, attributes outcome and deduplicates ou
   const duplicateBody = await duplicate.json();
   assert.equal(duplicateBody.inserted, false);
 
-  const summary = await (await api('/api/revenue/summary', { headers: { 'X-Tenant-Id': 'pilot-1' } })).json();
+  const summary = await (await api('/api/revenue/summary', { headers: { 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY } })).json();
   assert.equal(summary.ok, true);
   assert.equal(summary.summary.outcomes, 1);
   assert.equal(summary.summary.attributableGrossProfitKZT, 150000);
