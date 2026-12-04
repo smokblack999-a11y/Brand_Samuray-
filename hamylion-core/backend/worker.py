@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 
 from app.config import settings
 from app.db import SessionLocal
@@ -78,7 +78,10 @@ async def process(message_id, fields):
                 Event.id == event_id,
                 Event.project_id == project_id,
                 or_(
-                    Event.status == "queued",
+                    and_(
+                        Event.status == "queued",
+                        or_(Event.next_attempt_at.is_(None), Event.next_attempt_at <= now),
+                    ),
                     (Event.status == "processing") & (Event.processing_started_at < lease_cutoff),
                 ),
             )
@@ -131,7 +134,6 @@ async def process(message_id, fields):
 
 
 async def mark_failed(event_id: str, owner: str, exc: Exception):
-    deadletter_payload = None
     async with SessionLocal() as session:
         async with session.begin():
             result = await session.execute(
@@ -147,10 +149,15 @@ async def mark_failed(event_id: str, owner: str, exc: Exception):
             event.last_error = error
             event.processing_started_at = None
             event.processing_owner = None
+            result_outbox = await session.execute(
+                select(Outbox).where(Outbox.event_id == event.id).with_for_update()
+            )
+            outbox = result_outbox.scalar_one_or_none()
             if event.attempts >= settings.MAX_RETRIES:
                 event.status = "deadletter"
                 event.next_attempt_at = None
-                deadletter_payload = {
+                target_stream = DEAD_LETTER_STREAM
+                payload = {
                     **event_payload(event),
                     "error": error,
                     "attempts": event.attempts,
@@ -159,21 +166,28 @@ async def mark_failed(event_id: str, owner: str, exc: Exception):
                 event.status = "queued"
                 retry_at = datetime.utcnow() + timedelta(seconds=backoff(event.attempts))
                 event.next_attempt_at = retry_at
-                result_outbox = await session.execute(
-                    select(Outbox).where(Outbox.event_id == event.id).with_for_update()
+                target_stream = settings.STREAM
+                payload = event_payload(event)
+
+            # Persist retry/dead-letter publication atomically with Event state.
+            if outbox is None:
+                outbox = Outbox(
+                    id=f"obx_{uuid.uuid4().hex}",
+                    event_id=event.id,
+                    project_id=event.project_id,
+                    event_payload=payload,
+                    stream_name=target_stream,
+                    next_attempt_at=event.next_attempt_at or datetime.utcnow(),
                 )
-                outbox = result_outbox.scalar_one_or_none()
-                if outbox:
-                    outbox.published_at = None
-                    outbox.next_attempt_at = retry_at
-                    outbox.locked_until = None
-                    outbox.lock_token = None
-                    outbox.last_error = error
-    if deadletter_payload:
-        await redis_client.xadd(
-            DEAD_LETTER_STREAM,
-            {"event": json.dumps(deadletter_payload, separators=(",", ":"))},
-        )
+                session.add(outbox)
+            else:
+                outbox.event_payload = payload
+                outbox.stream_name = target_stream
+                outbox.published_at = None
+                outbox.next_attempt_at = event.next_attempt_at or datetime.utcnow()
+                outbox.locked_until = None
+                outbox.lock_token = None
+                outbox.last_error = error
 
 
 async def handle_message(message_id, fields):
