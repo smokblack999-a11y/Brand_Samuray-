@@ -311,3 +311,31 @@ async def test_dead_letter_state_and_stream_publish_are_atomic_via_outbox(isolat
     messages = await test_redis.xrange(DEAD_LETTER_STREAM)
     assert len(messages) == 1
     assert event_id in messages[0][1]["event"]
+
+
+@pytest.mark.asyncio
+async def test_stale_legacy_dispatch_recreates_missing_outbox(isolated_services):
+    sessions = isolated_services["sessions"]
+    event_id = "evt_" + uuid4().hex
+    async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="lead_created",
+            payload={"lead_id": 19},
+            status="dispatched",
+            attempts=1,
+            idempotency_key=uuid4().hex,
+            dispatched_at=datetime.utcnow() - timedelta(seconds=settings.ACK_TIMEOUT_SECONDS + 5),
+        ))
+        await session.commit()
+
+    await worker_module.requeue_stale()
+
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        outbox = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
+    assert event.status == "queued"
+    assert outbox.published_at is None
+    assert outbox.stream_name == settings.STREAM
+    assert outbox.event_payload["id"] == event_id
