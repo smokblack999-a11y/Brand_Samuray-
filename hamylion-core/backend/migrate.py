@@ -50,6 +50,10 @@ async def migrate():
                     CREATE INDEX IF NOT EXISTS ix_outbox_due
                     ON outbox (published_at, next_attempt_at, locked_until)
                 """))
+                await conn.execute(text("""
+                    ALTER TABLE outbox
+                    ADD COLUMN IF NOT EXISTS stream_name VARCHAR(256) NOT NULL DEFAULT 'hamylion.events'
+                """))
                 # Preserve previously accepted-but-not-published events during upgrade.
                 await conn.execute(text("""
                     INSERT INTO outbox (
