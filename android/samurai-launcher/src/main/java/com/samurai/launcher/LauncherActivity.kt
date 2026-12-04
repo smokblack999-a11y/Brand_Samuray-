@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,13 +34,16 @@ import java.util.Locale
  * It does not claim to control Android permissions, network state, VPN or SAMURAI Core.
  */
 class LauncherActivity : Activity() {
-    private val black = Color.rgb(7, 8, 10)
-    private val surface = Color.rgb(18, 19, 23)
-    private val surfaceRaised = Color.rgb(27, 28, 33)
-    private val crimson = Color.rgb(220, 28, 48)
-    private val crimsonDark = Color.rgb(92, 13, 25)
-    private val white = Color.rgb(244, 242, 241)
-    private val muted = Color.rgb(153, 151, 154)
+    private val themeStore by lazy { SamuraiThemeStore(this) }
+    private val theme: SamuraiTheme get() = themeStore.load()
+    private val black: Int get() = theme.background
+    private val surface: Int get() = theme.surface
+    private val surfaceRaised: Int get() = theme.raised
+    private val crimson: Int get() = theme.accent
+    private val crimsonDark: Int get() = theme.accentDeep
+    private val white: Int get() = theme.text
+    private val muted: Int get() = theme.muted
+    private var renderedThemeSnapshot: SamuraiTheme? = null
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
 
     private lateinit var clockView: TextView
@@ -82,6 +86,7 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::appList.isInitialized && renderedThemeSnapshot != theme) buildHome()
         if (::appList.isInitialized) refreshApps()
     }
 
@@ -99,7 +104,7 @@ class LauncherActivity : Activity() {
     private fun buildHome() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(black)
+            background = themeStore.wallpaper(this, theme) ?: ColorDrawable(black)
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
@@ -139,8 +144,11 @@ class LauncherActivity : Activity() {
 
         content.addView(label("YOUR DEVICE. YOUR RULES.", 11f, crimson, true).apply {
             letterSpacing = 0.15f
-            setPadding(0, dp(5), 0, dp(18))
+            setPadding(0, dp(5), 0, dp(10))
         })
+        content.addView(commandTile("THEME STUDIO", "COLORS · WALLPAPER · BUTTON SKIN") {
+            startActivity(Intent(this, ThemeStudioActivity::class.java))
+        }, marginParams(bottom = 14))
 
         val clockPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -229,6 +237,7 @@ class LauncherActivity : Activity() {
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        renderedThemeSnapshot = theme
     }
 
     private fun refreshApps() {
@@ -324,7 +333,7 @@ class LauncherActivity : Activity() {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            background = panel(surfaceRaised, crimsonDark, 11)
+            background = themeStore.buttonBackground(this@LauncherActivity, theme)
             setPadding(dp(13), dp(13), dp(10), dp(13))
             contentDescription = "$title. $subtitle"
             isClickable = true
