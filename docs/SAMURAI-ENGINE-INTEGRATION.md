@@ -36,6 +36,7 @@ fails closed for remote bind without a token.
 
 Implemented in the launcher branch:
 - HTTPS-only base endpoint validation (no credentials, query, fragment or API path).
+- Client-side task start URL check requires HTTPS, a hostname, no URL credentials and no fragment; engine-side URL, DNS/IP and exact-domain policy remains authoritative.
 - TLS health check plus authenticated directions request to verify both reachability and Bearer token.
 - AES-256-GCM credential encryption using an Android Keystore-backed key; ciphertext and IV only are stored in app preferences.
 - Explicit Connect / Disconnect screen; credentials are saved only after both checks succeed.
