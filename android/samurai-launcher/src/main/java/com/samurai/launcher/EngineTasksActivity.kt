@@ -91,19 +91,19 @@ class EngineTasksActivity : Activity() {
         }
     }
 
-    private fun refreshTasks() {
+    private fun refreshTasks(showLoadingStatus: Boolean = true) {
         val connection = connectionStore.load() ?: run {
             status.text = tr("no_connection")
             return
         }
         refreshButton.isEnabled = false
-        status.text = tr("loading")
+        if (showLoadingStatus) status.text = tr("loading")
         executor.execute {
             val result = runCatching { EngineApiClient.listTasks(connection.endpoint, connection.token) }
             runOnUiThread {
                 refreshButton.isEnabled = true
                 result.onSuccess { tasks ->
-                    status.text = "${tasks.size} TASKS · ENGINE API VERIFIED"
+                    if (showLoadingStatus) status.text = "${tasks.size} TASKS · ENGINE API VERIFIED"
                     tasksList.removeAllViews()
                     if (tasks.isEmpty()) tasksList.addView(text(tr("empty"), 11f, theme.muted, false))
                     tasks.forEach { task ->
@@ -147,7 +147,7 @@ class EngineTasksActivity : Activity() {
                     status.text = String.format(Locale.ROOT, tr("created"), task.id)
                     nameInput.setText("")
                     goalInput.setText("")
-                    refreshTasks()
+                    refreshTasks(showLoadingStatus = false)
                 }.onFailure { error ->
                     status.text = String.format(Locale.ROOT, tr("failed"), error.message ?: "Unknown error")
                 }
