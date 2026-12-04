@@ -256,7 +256,7 @@ test('X27 revenue loop persists decision, attributes outcome and deduplicates ou
   assert.equal(summary.summary.attributableGrossProfitKZT, 150000);
   assert.equal(summary.summary.actualCostKZT, 5000);
 
-  const integrity = await (await api('/api/revenue/integrity', { headers: { 'X-Tenant-Id': 'pilot-1' } })).json();
+  const integrity = await (await api('/api/revenue/integrity', { headers: { 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY } })).json();
   assert.equal(integrity.ok, true);
   assert.equal(integrity.integrity.ok, true);
   assert.equal(integrity.integrity.records, 4);
