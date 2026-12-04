@@ -2,6 +2,8 @@ import json
 import redis.asyncio as redis
 from .config import settings
 
+DEAD_LETTER_STREAM = settings.STREAM + ".deadletter"
+
 redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 async def ensure_group() -> None:
