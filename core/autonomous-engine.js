@@ -107,6 +107,7 @@ function createAutonomousEngineClient({ env = process.env, fetchImpl = globalThi
     getMission: id => request(`/api/tasks/${idPath(id)}`),
     getEvents: id => request(`/api/tasks/${idPath(id)}/events`),
     planMission: id => request(`/api/tasks/${idPath(id)}/plan`, { method: "POST" }),
+    planManualMission: (id, plan) => request(`/api/tasks/${idPath(id)}/plan/manual`, { method: "POST", body: plan }),
     runMission: id => request(`/api/tasks/${idPath(id)}/run`, { method: "POST" }),
     approveMission: (id, approved) => request(
       `/api/tasks/${idPath(id)}/approve?approved=${approved ? "true" : "false"}`,
