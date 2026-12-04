@@ -36,7 +36,7 @@ The existing working branch is not modified.
    - Mark published only after Redis acknowledges XADD.
    - On crash after XADD but before marking published, duplicate publication is possible: delivery is at-least-once, not exactly-once.
    - All retry, stale-event recovery, and manual replay paths must enqueue/re-arm Outbox rows. No direct XADD from replay/requeue code.
-   - Existing queued and queue_error events are backfilled during migration; verify this against a copy of the previous production schema before rollout.
+   - Existing queued, queue_error, and legacy processing events are backfilled during migration; run this only after stopping old API/worker processes to avoid overlap, then verify against a copy of the previous schema before rollout.
 
 3. **Worker concurrency**
    - Claim an event atomically in PostgreSQL before dispatch.
