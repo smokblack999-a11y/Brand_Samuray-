@@ -1,6 +1,6 @@
 # SAMURAI X10 ↔ Autonomous Engine integration contract
 
-Status: **CONTRACT DEFINED / CLIENT NOT IMPLEMENTED**
+Status: **PARTIAL CLIENT IMPLEMENTED — CONNECTION CHECK ONLY**
 
 This launcher is the Android control surface. The separate repository
 `smokblack999-a11y/SAMURAI-Autonomous-Engine` remains the execution service.
@@ -29,7 +29,7 @@ All `/api/*` routes except `/api/health` require `Authorization: Bearer <token>`
 when a token is configured or the service is bound beyond loopback. The engine
 fails closed for remote bind without a token.
 
-## Task creation payload
+## Android launcher implementation status\n\nImplemented in the launcher branch:\n- HTTPS-only base endpoint validation (no credentials, query, fragment or API path).\n- TLS health check plus authenticated directions request to verify both reachability and Bearer token.\n- AES-256-GCM credential encryption using an Android Keystore-backed key; ciphertext and IV only are stored in app preferences.\n- Explicit Connect / Disconnect screen; credentials are saved only after both checks succeed.\n- Redirect following is disabled; request and read timeouts are bounded.\n\nNot implemented yet: task creation, planning, approval, execution, event polling, result receipts, and reconnect/backoff UI. No planner or execution endpoint is called by the connection check.\n\n## Task creation payload
 
 The Android adapter must send only the engine's strict `TaskCreate` schema:
 
