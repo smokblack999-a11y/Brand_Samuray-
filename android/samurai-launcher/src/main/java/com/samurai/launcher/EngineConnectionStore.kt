@@ -20,10 +20,11 @@ class EngineConnectionStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val payload = (connection.endpoint + "\n" + connection.token).toByteArray(Charsets.UTF_8)
         val encrypted = cipher.doFinal(payload)
-        prefs.edit()
+        val committed = prefs.edit()
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("payload", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .apply()
+            .commit()
+        check(committed) { "Unable to persist encrypted engine credentials" }
     }
 
     fun load(): EngineConnection? = runCatching {
@@ -37,7 +38,7 @@ class EngineConnectionStore(context: Context) {
     }.getOrNull()
 
     fun clear() {
-        prefs.edit().clear().apply()
+        check(prefs.edit().clear().commit()) { "Unable to clear stored engine credentials" }
         runCatching {
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
