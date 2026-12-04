@@ -1,6 +1,7 @@
 import asyncio
 from sqlalchemy import text
 
+from app.config import settings
 from app.db import engine
 from app.models import Base
 
@@ -57,7 +58,7 @@ async def migrate():
                 # Preserve previously accepted-but-not-published events during upgrade.
                 await conn.execute(text("""
                     INSERT INTO outbox (
-                        id, event_id, project_id, event_payload, attempts,
+                        id, event_id, project_id, event_payload, stream_name, attempts,
                         created_at, next_attempt_at
                     )
                     SELECT
@@ -70,13 +71,14 @@ async def migrate():
                             'type', e.event_type,
                             'payload', e.payload
                         ),
+                        :stream_name,
                         0,
                         NOW(),
                         COALESCE(e.next_attempt_at, NOW())
                     FROM events e
                     WHERE e.status IN ('queued', 'queue_error', 'processing')
                     ON CONFLICT (event_id) DO NOTHING
-                """))
+                """), {"stream_name": settings.STREAM})
                 await conn.execute(text("""
                     UPDATE events SET status = 'queued'
                     WHERE status IN ('queue_error', 'processing')
