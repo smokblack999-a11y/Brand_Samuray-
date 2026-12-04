@@ -213,8 +213,13 @@ class ThemeStudioActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        runCatching {
+        val persisted = runCatching {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        }.getOrDefault(false)
+        if (!persisted) {
+            Toast.makeText(this, "Не удалось сохранить доступ к изображению", Toast.LENGTH_LONG).show()
+            return
         }
         if (requestCode == REQUEST_WALLPAPER) wallpaperUri = uri.toString()
         if (requestCode == REQUEST_BUTTONS) pendingButtonImageUri = uri.toString()
