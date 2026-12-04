@@ -109,8 +109,5 @@ async def migrate():
         except Exception:
             # Closing the connection releases the session-scoped advisory lock.
             raise
-    await engine.dispose()
-
-
-if __name__ == "__main__":
+\n\nif __name__ == "__main__":
     asyncio.run(migrate())
