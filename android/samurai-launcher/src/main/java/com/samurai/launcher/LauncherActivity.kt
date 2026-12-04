@@ -67,7 +67,7 @@ class LauncherActivity : Activity() {
             if (::clockView.isInitialized) {
                 clockView.text = SimpleDateFormat("HH:mm", themeLocale()).format(Date())
                 dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", themeLocale())
-                    .format(Date()).uppercase(Locale.getDefault())
+                    .format(Date()).uppercase(themeLocale())
             }
             handler.postDelayed(this, 30_000L)
         }
