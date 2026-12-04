@@ -184,6 +184,9 @@ class LauncherActivity : Activity() {
                 .onFailure { toast("System Settings unavailable") }
         }, weightedTile(left = 8))
         content.addView(deckBottom)
+        content.addView(commandTile("AUTONOMOUS ENGINE", "SECURE CONNECTION / API STATUS", skinId = "engine") {
+            startActivity(Intent(this, EngineConnectionActivity::class.java))
+        }, marginParams(top = 8, bottom = 8))
 
         content.addView(sectionTitle(tr("favorites")).apply { setPadding(0, dp(20), 0, dp(8)) })
         content.addView(label(tr("favorite_hint"), 10f, muted, false))
