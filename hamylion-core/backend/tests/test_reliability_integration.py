@@ -4,35 +4,56 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
+import redis.asyncio as redis
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
+import app.db as db_module
+import app.main as main_module
+import app.outbox as outbox_module
+import app.queue as queue_module
 from app.auth import validate_api_key
 from app.config import settings
-from app.db import SessionLocal, engine
 from app.main import app
 from app.models import Base, Event, Outbox, WebSocketTicket
 from app.outbox import publish_batch
-from app.queue import redis_client
-
-
-pytestmark = pytest.mark.asyncio(loop_scope="module")
 
 
 @pytest.fixture(autouse=True)
-async def isolated_services():
-    async with engine.begin() as conn:
+async def isolated_services(monkeypatch):
+    # A fresh NullPool engine/client per test prevents async resources crossing event loops.
+    test_engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    test_redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
+
+    monkeypatch.setattr(db_module, "engine", test_engine)
+    monkeypatch.setattr(db_module, "SessionLocal", sessions)
+    monkeypatch.setattr(main_module, "SessionLocal", sessions)
+    monkeypatch.setattr(outbox_module, "SessionLocal", sessions)
+    monkeypatch.setattr(queue_module, "redis_client", test_redis)
+    monkeypatch.setattr(outbox_module, "redis_client", test_redis)
+
+    async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
-    await redis_client.flushdb()
-    yield
+    await test_redis.flushdb()
+
+    yield {"engine": test_engine, "sessions": sessions, "redis": test_redis}
+
     app.dependency_overrides.pop(validate_api_key, None)
-    async with engine.begin() as conn:
+    async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
-    await redis_client.flushdb()
+        await conn.execute(text("DROP TABLE IF EXISTS schema_migrations CASCADE"))
+    await test_redis.flushdb()
+    await test_redis.aclose()
+    await test_engine.dispose()
 
 
-async def test_concurrent_duplicate_requests_create_one_event_and_outbox():
+@pytest.mark.asyncio
+async def test_concurrent_duplicate_requests_create_one_event_and_outbox(isolated_services):
+    sessions = isolated_services["sessions"]
     app.dependency_overrides[validate_api_key] = lambda: "integration-project"
     transport = ASGITransport(app=app)
 
@@ -50,10 +71,9 @@ async def test_concurrent_duplicate_requests_create_one_event_and_outbox():
         responses = await asyncio.gather(*[submit() for _ in range(12)])
 
     assert all(response.status_code == 200 for response in responses)
-    event_ids = {response.json()["event_id"] for response in responses}
-    assert len(event_ids) == 1
+    assert len({response.json()["event_id"] for response in responses}) == 1
 
-    async with SessionLocal() as session:
+    async with sessions() as session:
         events = await session.scalar(select(func.count()).select_from(Event))
         outboxes = await session.scalar(select(func.count()).select_from(Outbox))
     assert events == 1
@@ -61,9 +81,11 @@ async def test_concurrent_duplicate_requests_create_one_event_and_outbox():
 
 
 @pytest.mark.asyncio
-async def test_outbox_survives_redis_failure_and_publishes_after_recovery(monkeypatch):
+async def test_outbox_survives_redis_failure_and_publishes_after_recovery(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    test_redis = isolated_services["redis"]
     event_id = "evt_" + uuid4().hex
-    async with SessionLocal() as session:
+    async with sessions() as session:
         session.add(Outbox(
             id="obx_" + uuid4().hex,
             event_id=event_id,
@@ -74,15 +96,15 @@ async def test_outbox_survives_redis_failure_and_publishes_after_recovery(monkey
         ))
         await session.commit()
 
-    original_xadd = redis_client.xadd
+    original_xadd = test_redis.xadd
 
     async def unavailable(*args, **kwargs):
         raise ConnectionError("simulated Redis outage")
 
-    monkeypatch.setattr(redis_client, "xadd", unavailable)
+    monkeypatch.setattr(test_redis, "xadd", unavailable)
     assert await publish_batch() == 0
 
-    async with SessionLocal() as session:
+    async with sessions() as session:
         row = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
         assert row.published_at is None
         assert "simulated Redis outage" in row.last_error
@@ -91,21 +113,22 @@ async def test_outbox_survives_redis_failure_and_publishes_after_recovery(monkey
         row.locked_until = None
         await session.commit()
 
-    monkeypatch.setattr(redis_client, "xadd", original_xadd)
+    monkeypatch.setattr(test_redis, "xadd", original_xadd)
     assert await publish_batch() == 1
-    messages = await redis_client.xrange(settings.STREAM)
+    messages = await test_redis.xrange(settings.STREAM)
     assert len(messages) == 1
     assert event_id in messages[0][1]["event"]
 
-    async with SessionLocal() as session:
+    async with sessions() as session:
         row = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
         assert row.published_at is not None
 
 
 @pytest.mark.asyncio
-async def test_two_workers_cannot_claim_same_event():
+async def test_two_workers_cannot_claim_same_event(isolated_services):
+    sessions = isolated_services["sessions"]
     event_id = "evt_" + uuid4().hex
-    async with SessionLocal() as session:
+    async with sessions() as session:
         session.add(Event(
             id=event_id,
             project_id="integration-project",
@@ -118,7 +141,7 @@ async def test_two_workers_cannot_claim_same_event():
         await session.commit()
 
     async def claim(owner):
-        async with SessionLocal() as session:
+        async with sessions() as session:
             result = await session.execute(
                 update(Event)
                 .where(Event.id == event_id, Event.status == "queued")
@@ -138,10 +161,11 @@ async def test_two_workers_cannot_claim_same_event():
 
 
 @pytest.mark.asyncio
-async def test_websocket_ticket_is_single_use_under_concurrency():
+async def test_websocket_ticket_is_single_use_under_concurrency(isolated_services):
+    sessions = isolated_services["sessions"]
     raw_ticket = "integration-ticket-" + uuid4().hex
     token_hash = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
-    async with SessionLocal() as session:
+    async with sessions() as session:
         session.add(WebSocketTicket(
             token_hash=token_hash,
             project_id="integration-project",
@@ -150,15 +174,16 @@ async def test_websocket_ticket_is_single_use_under_concurrency():
         await session.commit()
 
     async def consume():
-        async with SessionLocal() as session:
+        async with sessions() as session:
+            now = datetime.utcnow()
             result = await session.execute(
                 update(WebSocketTicket)
                 .where(
                     WebSocketTicket.token_hash == token_hash,
-                    WebSocketTicket.expires_at > datetime.utcnow(),
+                    WebSocketTicket.expires_at > now,
                     WebSocketTicket.used_at.is_(None),
                 )
-                .values(used_at=datetime.utcnow())
+                .values(used_at=now)
                 .returning(WebSocketTicket.project_id)
             )
             project = result.scalar_one_or_none()
@@ -171,11 +196,12 @@ async def test_websocket_ticket_is_single_use_under_concurrency():
 
 
 @pytest.mark.asyncio
-async def test_migration_upgrades_legacy_schema_and_backfills_pending_events():
-    from sqlalchemy import text
+async def test_migration_upgrades_legacy_schema_and_backfills_pending_events(isolated_services):
     from migrate import migrate
 
-    async with engine.begin() as conn:
+    test_engine = isolated_services["engine"]
+    sessions = isolated_services["sessions"]
+    async with test_engine.begin() as conn:
         await conn.execute(text(
             "DROP TABLE IF EXISTS websocket_tickets, outbox, events, projects, schema_migrations CASCADE"
         ))
@@ -211,7 +237,7 @@ async def test_migration_upgrades_legacy_schema_and_backfills_pending_events():
 
     await migrate()
 
-    async with SessionLocal() as session:
+    async with sessions() as session:
         pending_outbox = await session.scalar(select(func.count()).select_from(Outbox))
         queued_events = await session.scalar(
             select(func.count()).select_from(Event).where(Event.status == "queued")
