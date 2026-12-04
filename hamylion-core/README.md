@@ -47,7 +47,7 @@ Not yet verified: production reverse-proxy log redaction, backup/restore, load t
 
 ## Local configuration
 
-Copy `.env.example` to `.env` and replace every placeholder with independent random secrets. The migration service uses `MIGRATION_DATABASE_URL` (privileged); API and Worker use `DATABASE_URL` (restricted application role). Redis is protected by `REDIS_PASSWORD` and the authenticated `REDIS_URL`. URL-encode special characters in credentials before placing them in connection URLs.
+Copy `.env.example` to `.env` and replace every placeholder with independent random secrets. The migration service uses `MIGRATION_DATABASE_URL` (privileged); API and Worker use `DATABASE_URL` (restricted application role). Redis is protected by `REDIS_PASSWORD` and the authenticated `REDIS_URL`. URL-encode special characters in credentials before placing them in connection URLs.\n\n**Existing-volume upgrade:** changing `POSTGRES_ADMIN_USER` does not rename or create a PostgreSQL role inside an already initialized volume. Set `POSTGRES_ADMIN_USER` and `POSTGRES_ADMIN_PASSWORD` to the existing database administrator credentials (the previous `POSTGRES_USER` / `POSTGRES_PASSWORD` values, if that was how this Compose stack was initialized). Choose a different `HAMYLION_APP_DB_USER` for the new restricted runtime role; never reuse the migration account. Back up the volume before changing credentials or starting the new migration configuration.
 
 From this directory:
 
