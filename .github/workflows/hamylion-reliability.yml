@@ -146,6 +146,8 @@ jobs:
           test "$app_privileged" = "f"
           app_create="$(docker compose exec -T postgres psql -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SELECT has_schema_privilege('$HAMYLION_APP_DB_USER', 'public', 'CREATE')")"
           test "$app_create" = "f"
+          app_migration_write="$(docker compose exec -T postgres psql -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -Atc "SELECT has_table_privilege('$HAMYLION_APP_DB_USER', 'schema_migrations', 'INSERT')")"
+          test "$app_migration_write" = "f"
       - name: Stop Compose stack
         if: always()
         run: docker compose down -v
