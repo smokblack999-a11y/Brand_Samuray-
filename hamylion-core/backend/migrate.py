@@ -113,7 +113,7 @@ async def migrate():
                         {"user": settings.APP_DB_USER},
                     )
                     role_template = (
-                        "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :user, :password)"
+                        "SELECT format('ALTER ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS LOGIN PASSWORD %L', :user, :password)"
                         if role_exists else
                         "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :user, :password)"
                     )
