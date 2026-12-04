@@ -239,7 +239,7 @@ async def test_migration_upgrades_legacy_schema_and_backfills_pending_events(iso
                 VALUES (:id, 'migration-project', 'lead_created', '{}'::jsonb, :status, 0, :idem)
             """), {"id": f"legacy-{idx}", "status": status, "idem": f"legacy-idem-{idx}"})
 
-    await migrate()
+    await asyncio.gather(migrate(), migrate())
 
     async with sessions() as session:
         pending_outbox = await session.scalar(select(func.count()).select_from(Outbox))
