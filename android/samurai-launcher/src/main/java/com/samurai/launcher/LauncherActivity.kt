@@ -166,18 +166,18 @@ class LauncherActivity : Activity() {
 
         content.addView(sectionTitle(tr("deck")))
         val deckTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER") {
+        deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER", skinId = "telegram") {
             launchPackage("org.telegram.messenger")
         }, weightedTile())
-        deckTop.addView(commandTile("CAMERA + GPS", "SAMURAI CAMERA / GALLERY") {
+        deckTop.addView(commandTile("CAMERA + GPS", "SAMURAI CAMERA / GALLERY", skinId = "camera") {
             launchPackage("com.samuraios.app")
         }, weightedTile(left = 8))
         content.addView(deckTop)
         val deckBottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        deckBottom.addView(commandTile("SAMURAI OS", "CORE APP") {
+        deckBottom.addView(commandTile("SAMURAI OS", "CORE APP", skinId = "samurai") {
             launchPackage("com.samuraios.app")
         }, weightedTile())
-        deckBottom.addView(commandTile("SYSTEM", "ANDROID SETTINGS") {
+        deckBottom.addView(commandTile("SYSTEM", "ANDROID SETTINGS", skinId = "system") {
             runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                 .onFailure { toast("System Settings unavailable") }
         }, weightedTile(left = 8))
@@ -329,11 +329,11 @@ class LauncherActivity : Activity() {
         }
     }
 
-    private fun commandTile(title: String, subtitle: String, action: () -> Unit): View {
+    private fun commandTile(title: String, subtitle: String, skinId: String = "all", action: () -> Unit): View {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            background = themeStore.buttonBackground(this@LauncherActivity, theme)
+            background = themeStore.buttonBackground(this@LauncherActivity, theme, skinId)
             setPadding(dp(13), dp(13), dp(10), dp(13))
             contentDescription = "$title. $subtitle"
             isClickable = true
