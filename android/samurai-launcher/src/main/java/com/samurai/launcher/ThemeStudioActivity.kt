@@ -108,6 +108,7 @@ class ThemeStudioActivity : Activity() {
         content.addView(actionButton("СОХРАНИТЬ И ПРИМЕНИТЬ", theme) { saveTheme() })
         content.addView(actionButton("СБРОСИТЬ К БАЗОВОЙ ТЕМЕ", theme) {
             store.save(SamuraiTheme())
+            store.clearButtonImages()
             Toast.makeText(this, "Базовая тема восстановлена", Toast.LENGTH_SHORT).show()
             recreate()
         })
