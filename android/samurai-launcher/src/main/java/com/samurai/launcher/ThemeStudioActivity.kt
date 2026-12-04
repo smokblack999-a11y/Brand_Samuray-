@@ -51,29 +51,29 @@ class ThemeStudioActivity : Activity() {
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
 
         content.addView(text("SAMURAI", 30f, theme.text, true))
-        content.addView(text("THEME STUDIO  /  PERSONAL CONTROL", 10f, theme.accent, true))
-        content.addView(text("Настраивай палитру, форму, язык и изображения. Изменения сохраняются локально.", 13f, theme.muted, false).apply {
+        content.addView(text(tr("subtitle"), 10f, theme.accent, true))
+        content.addView(text(tr("intro"), 13f, theme.muted, false).apply {
             setPadding(0, dp(10), 0, dp(14))
         })
 
-        content.addView(section("ЦВЕТОВАЯ СИСТЕМА", theme))
-        backgroundInput = colorField("Фон · GRAPHITE", theme.background)
-        surfaceInput = colorField("Поверхности · DARK GREY", theme.surface)
-        raisedInput = colorField("Поднятые панели", theme.raised)
-        accentInput = colorField("Акцент · TOXIC ORANGE", theme.accent)
-        deepAccentInput = colorField("Глубокий оранжевый", theme.accentDeep)
-        textInput = colorField("Основной текст", theme.text)
-        mutedInput = colorField("Вторичный текст", theme.muted)
+        content.addView(section(tr("palette"), theme))
+        backgroundInput = colorField(tr("background"), theme.background)
+        surfaceInput = colorField(tr("surface"), theme.surface)
+        raisedInput = colorField(tr("raised"), theme.raised)
+        accentInput = colorField(tr("accent"), theme.accent)
+        deepAccentInput = colorField(tr("deep_accent"), theme.accentDeep)
+        textInput = colorField(tr("text"), theme.text)
+        mutedInput = colorField(tr("muted"), theme.muted)
         listOf(backgroundInput, surfaceInput, raisedInput, accentInput, deepAccentInput, textInput, mutedInput).forEach(content::addView)
 
-        content.addView(section("ФОРМА КНОПОК", theme))
-        content.addView(text("Скругление углов", 12f, theme.text, true))
+        content.addView(section(tr("shape"), theme))
+        content.addView(text(tr("radius"), 12f, theme.text, true))
         radius = android.widget.SeekBar(this).apply {
             max = 26
             progress = theme.radiusDp - 4
         }
         content.addView(radius, match())
-        content.addView(section("ЯЗЫК ИНТЕРФЕЙСА", theme))
+        content.addView(section(tr("language"), theme))
         language = Spinner(this).apply {
             adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Русский", "Қазақша", "English"))
@@ -81,16 +81,16 @@ class ThemeStudioActivity : Activity() {
         }
         content.addView(language, match())
 
-        content.addView(section("ИЗОБРАЖЕНИЯ ИЗ ГАЛЕРЕИ", theme))
-        content.addView(actionButton("ВЫБРАТЬ ОБОИ ИЗ ГАЛЕРЕИ", theme) { pickImage(REQUEST_WALLPAPER) })
-        content.addView(text("КАКУЮ КНОПКУ ИЗМЕНЯЕМ", 11f, theme.text, true))
+        content.addView(section(tr("images"), theme))
+        content.addView(actionButton(tr("wallpaper"), theme) { pickImage(REQUEST_WALLPAPER) })
+        content.addView(text(tr("button_target"), 11f, theme.text, true))
         buttonTarget = Spinner(this).apply {
             adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Все кнопки", "Telegram", "Camera + GPS", "SAMURAI OS", "System"))
+                listOf(tr("all_buttons"), tr("telegram"), tr("camera"), tr("samurai"), tr("system")))
         }
         content.addView(buttonTarget, match())
-        content.addView(actionButton("ВЫБРАТЬ ИЗОБРАЖЕНИЕ ДЛЯ КНОПКИ", theme) { pickImage(REQUEST_BUTTONS) })
-        content.addView(text("Изображения выбираются через системный Photo Picker / SAF. Доступ сохраняется для повторного запуска.", 11f, theme.muted, false).apply {
+        content.addView(actionButton(tr("button_image"), theme) { pickImage(REQUEST_BUTTONS) })
+        content.addView(text(tr("image_hint"), 11f, theme.muted, false).apply {
             setPadding(0, dp(7), 0, dp(12))
         })
 
@@ -100,9 +100,9 @@ class ThemeStudioActivity : Activity() {
             setPadding(dp(16), dp(18), dp(16), dp(18))
             background = panel(theme.surface, theme.accentDeep, theme.radiusDp)
         }
-        val previewLabel = text("LIVE PREVIEW", 10f, theme.accent, true)
+        val previewLabel = text(tr("preview"), 10f, theme.accent, true)
         val previewTitle = text("SAMURAI X10", 24f, theme.text, true)
-        val previewCaption = text("COMMAND  /  CONTROL  /  EXECUTE", 10f, theme.muted, true)
+        val previewCaption = text(tr("preview_caption"), 10f, theme.muted, true)
         preview.addView(previewLabel)
         preview.addView(previewTitle)
         preview.addView(previewCaption)
@@ -134,17 +134,19 @@ class ThemeStudioActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
         })
 
-        content.addView(actionButton("СОХРАНИТЬ И ПРИМЕНИТЬ", theme) { saveTheme() })
-        content.addView(actionButton("СБРОСИТЬ К БАЗОВОЙ ТЕМЕ", theme) {
+        content.addView(actionButton(tr("save"), theme) { saveTheme() })
+        content.addView(actionButton(tr("reset"), theme) {
             store.save(SamuraiTheme())
             store.clearButtonImages()
-            Toast.makeText(this, "Базовая тема восстановлена", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("reset_done"), Toast.LENGTH_SHORT).show()
             recreate()
         })
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
+
+    private fun tr(key: String): String = ThemeStudioStrings.get(store.load().language, key)
 
     private fun colorField(title: String, value: Int): EditText {
         val input = EditText(this).apply {
@@ -163,7 +165,7 @@ class ThemeStudioActivity : Activity() {
     private fun saveTheme() {
         val fields = listOf(backgroundInput, surfaceInput, raisedInput, accentInput, deepAccentInput, textInput, mutedInput)
         if (fields.any { !SamuraiThemeColors.isValidHex(it.text.toString()) }) {
-            Toast.makeText(this, "Проверь HEX-цвет: нужен формат #RRGGBB или #AARRGGBB", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("invalid_hex"), Toast.LENGTH_LONG).show()
             return
         }
         val old = store.load()
@@ -195,7 +197,7 @@ class ThemeStudioActivity : Activity() {
             }
             if (targetId != "all") store.saveButtonImage(targetId, uri)
         }
-        Toast.makeText(this, "Настройки темы сохранены", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr("saved"), Toast.LENGTH_SHORT).show()
         finish()
     }
 
@@ -218,12 +220,12 @@ class ThemeStudioActivity : Activity() {
             true
         }.getOrDefault(false)
         if (!persisted) {
-            Toast.makeText(this, "Не удалось сохранить доступ к изображению", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, tr("permission_error"), Toast.LENGTH_LONG).show()
             return
         }
         if (requestCode == REQUEST_WALLPAPER) wallpaperUri = uri.toString()
         if (requestCode == REQUEST_BUTTONS) pendingButtonImageUri = uri.toString()
-        Toast.makeText(this, "Изображение выбрано", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr("image_selected"), Toast.LENGTH_SHORT).show()
     }
 
     private fun section(title: String, theme: SamuraiTheme) =
