@@ -43,18 +43,24 @@ function saveLead(lead) {
 function claimEvent(eventKey, lead = {}) {
   if (!eventKey) throw new Error("eventKey обязателен");
   const rows = read();
+  const now = Date.now();
   const existing = rows.find(x => x.eventKey === eventKey);
-  if (existing && existing.status !== "failed") return { claimed: false, item: existing };
+  const leaseExpired = existing?.status === "processing" &&
+    now - Date.parse(existing.updatedAt || existing.createdAt || 0) > 5 * 60 * 1000;
+  if (existing && existing.status !== "failed" && !leaseExpired) return { claimed: false, item: existing };
   if (existing) {
     existing.status = "processing";
-    existing.updatedAt = new Date().toISOString();
+    existing.updatedAt = new Date(now).toISOString();
+    existing.leaseUntil = new Date(now + 5 * 60 * 1000).toISOString();
+    delete existing.error;
     write(rows);
     return { claimed: true, item: existing };
   }
   const item = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    leaseUntil: new Date(now + 5 * 60 * 1000).toISOString(),
     status: "processing",
     eventKey,
     ...lead
