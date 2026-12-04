@@ -37,10 +37,21 @@ const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS 
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 
+function hasTenantBindings() {
+  try {
+    const bindings = JSON.parse(String(process.env.TENANT_API_KEYS_JSON || "{}"));
+    return Boolean(bindings && typeof bindings === "object" && !Array.isArray(bindings) &&
+      Object.entries(bindings).some(([tenantId, key]) => String(tenantId).trim() && typeof key === "string" && key.trim()));
+  } catch (_error) {
+    return false;
+  }
+}
+
 if (process.env.NODE_ENV === "production") {
   const missing = [];
   if (!API_KEY) missing.push("CORE_API_KEY");
   if (!WEBHOOK_SECRET) missing.push("TELEGRAM_WEBHOOK_SECRET");
+  if (!hasTenantBindings()) missing.push("TENANT_API_KEYS_JSON");
   if (missing.length) throw new Error(`Production startup blocked: missing ${missing.join(", ")}`);
 }
 
@@ -127,7 +138,7 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core"
 app.get("/ready", (req, res) => {
   try {
     const current = stats();
-    const ready = Boolean(API_KEY && WEBHOOK_SECRET && current && Number.isFinite(current.total));
+    const ready = Boolean(API_KEY && WEBHOOK_SECRET && hasTenantBindings() && current && Number.isFinite(current.total));
     return res.status(ready ? 200 : 503).json({ ok: ready, service: "SamuraiOS Core", ready, requestId: req.requestId });
   } catch (_error) {
     return res.status(503).json(errorBody("NOT_READY", "Service is not ready", req.requestId));
