@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .auth import ensure_bootstrap_project, validate_api_key
+from .config import settings
 from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
@@ -81,6 +82,7 @@ async def create_event(request: EventRequest, project_id: str = Depends(validate
             event_id=event.id,
             project_id=project_id,
             event_payload=_event_payload(event),
+            stream_name=settings.STREAM,
             next_attempt_at=datetime.utcnow(),
         ))
         try:
@@ -118,8 +120,10 @@ async def ack_event(event_id: str, project_id: str = Depends(validate_api_key)):
         event = result.scalar_one_or_none()
         if not event:
             raise HTTPException(status_code=404, detail="Event not found")
+        if event.status not in ("processing", "dispatched", "delivered"):
+            raise HTTPException(status_code=409, detail="Event has not been dispatched")
         event.status = "delivered"
-        event.delivered_at = datetime.utcnow()
+        event.delivered_at = event.delivered_at or datetime.utcnow()
         await session.commit()
     return {"event_id": event_id, "status": "delivered"}
 
@@ -149,10 +153,12 @@ async def replay_event(event_id: str, project_id: str = Depends(validate_api_key
                     event_id=event.id,
                     project_id=event.project_id,
                     event_payload=_event_payload(event),
+                    stream_name=settings.STREAM,
                 )
                 session.add(outbox)
             else:
                 outbox.event_payload = _event_payload(event)
+                outbox.stream_name = settings.STREAM
                 outbox.published_at = None
                 outbox.next_attempt_at = datetime.utcnow()
                 outbox.locked_until = None
