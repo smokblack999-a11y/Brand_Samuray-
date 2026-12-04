@@ -74,4 +74,4 @@ The permanent API key in the WebSocket URL is no longer accepted. Existing clien
 
 ## Release gate
 
-Do not merge or deploy to production until full Compose startup, crash/recovery, reverse-proxy logging, backup/restore, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+Compose startup and deterministic crash-recovery integration checks have passed in CI. Do not merge or deploy to production until reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
