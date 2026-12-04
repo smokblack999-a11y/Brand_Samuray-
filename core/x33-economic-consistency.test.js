@@ -79,9 +79,11 @@ test("overflow is bounded: authorized spend never exceeds remaining budget",()=>
     actual:"999999999999",
     wasExpired:false
   });
-  assert.equal(r.authorizedSpend,0n);
-  assert.equal(r.unbudgetedDelta,999999999999n);
-  assert.equal(r.newSpent,999999n);
+  // The reservation is released before settlement, leaving exactly one micro-KZT available.
+  // Partial authorization is capped at that remaining amount; the excess stays unbudgeted.
+  assert.equal(r.authorizedSpend,1n);
+  assert.equal(r.unbudgetedDelta,999999999998n);
+  assert.equal(r.newSpent,1000000n);
   assert.equal(r.newCommitted,0n);
 });
 
