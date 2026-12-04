@@ -104,7 +104,7 @@ class LauncherActivity : Activity() {
     private fun buildHome() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = themeStore.wallpaper(this, theme) ?: ColorDrawable(black)
+            background = themeStore.wallpaper(this@LauncherActivity, theme) ?: ColorDrawable(black)
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
