@@ -1,0 +1,47 @@
+# HAMYLION Security Audit v1
+
+## Scope and evidence
+
+Read-only code review plus branch-isolated remediation of the PostgreSQL and Redis deployment configuration.
+
+Repository branch: `fix/hamylion-reliability-v3`
+
+Verified CI run:
+- [GitHub Actions run 47444165533](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47444165533)
+- Tested branch commit: `eaaf826fbc8262f9168f2ee4a3be8fc4dcc07129`
+- PostgreSQL 16 and Redis 7 integration suite: 10 passed, 0 failed
+- Python compile, Compose YAML validation, and whitespace validation: PASS
+- Full Compose build/startup: PASS
+- Migration service exit code: 0
+- API startup and `/health`: PASS
+- Runtime role privilege assertions: PASS
+- Compose cleanup: PASS
+
+## Findings and remediation
+
+| Finding | Severity | Status | Evidence |
+|---|---|---|---|
+| API and Worker used the same database identity as the Compose `POSTGRES_USER`; official Postgres initialization gives that identity superuser privileges | CRITICAL | FIXED / VERIFIED | Migration-only admin URL is separated from runtime URL; CI creates the runtime identity as a legacy superuser before migration and verifies demotion |
+| Runtime database role could inherit schema-creation privileges or modify migration metadata | HIGH | FIXED / VERIFIED | Explicit role flags, `NOINHERIT`, DML-only grants, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, no privileges on `schema_migrations`; CI assertions pass |
+| Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
+| WebSocket ticket is carried in the URL query string | MEDIUM | OPEN | Uvicorn access logging is disabled, but reverse-proxy and infrastructure log redaction is not configured or verified here |
+| No WebSocket Origin allowlist | MEDIUM | NOT IMPLEMENTED | Ticket is one-use and short-lived, but browser-origin validation is absent |
+| No endpoint rate limits or per-project quotas | HIGH | NOT IMPLEMENTED | API key authentication does not prevent a valid key from flooding event or ticket creation |
+| Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | NOT IMPLEMENTED | Potential unbounded table growth |
+| No explicit request-body size limit in the application | MEDIUM | NOT IMPLEMENTED | Must be enforced in the application or a trusted ingress proxy |
+| No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
+| Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
+
+## Operational note: existing PostgreSQL volumes
+
+Changing `POSTGRES_ADMIN_USER` does not rename roles in an existing PostgreSQL volume. For an existing deployment, use the prior database administrator credentials as the new `POSTGRES_ADMIN_USER` and `POSTGRES_ADMIN_PASSWORD`. Set `HAMYLION_APP_DB_USER` to a different, new runtime identity. The migration account must never be reused as the runtime identity.
+
+Back up the PostgreSQL volume before changing the deployment environment. This branch has not been deployed against any user data.
+
+## Release decision
+
+**NOT PRODUCTION READY.**
+
+The PostgreSQL privilege escalation path and unauthenticated Redis configuration are corrected and verified in isolated CI. The remaining open findings, especially WebSocket origin/log controls, rate limiting, payload limits, TLS, backups, and staging, must be closed before remote production exposure.
+
+No merge, production deployment, paid infrastructure, or modification of the original working branch was performed.
