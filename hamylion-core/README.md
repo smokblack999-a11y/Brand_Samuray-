@@ -77,4 +77,4 @@ The permanent API key in the WebSocket URL is no longer accepted. Existing clien
 
 ## Release gate
 
-Compose startup and deterministic crash-recovery integration checks have passed in CI. The latest security changes that split database roles and enable Redis authentication are pending a fresh CI run. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+Compose startup and deterministic crash-recovery integration checks have passed in CI. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
