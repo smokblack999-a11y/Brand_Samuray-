@@ -28,6 +28,10 @@ The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
 | 12 concurrent duplicate event requests produce one Event + one Outbox | PASS |
 | Reusing an idempotency key with a different payload returns 409 | PASS |
 | Stale legacy dispatched event without Outbox gets a replacement Outbox row | PASS |
+| Crash after Redis XADD before PostgreSQL publication commit: lease expiry recovers; duplicate is expected | PASS |
+| Worker crash after WebSocket send: pending message is reclaimed and retried after lease expiry | PASS |
+| Duplicate stream message after recovery is ACKed without a second dispatch | PASS |
+| Delivery ACK cannot be overwritten by a late worker failure | PASS |
 | Redis outage leaves Outbox durable; publication resumes after recovery | PASS |
 | Two concurrent worker claims cannot own the same queued event | PASS |
 | WebSocket ticket can be consumed only once | PASS |
@@ -36,7 +40,7 @@ The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
 
 Static CI also passed Python compilation, Compose YAML structure checks, and `git diff --check`. A separate CI job built and started the full Docker Compose stack, verified the migration container exited successfully, and received a successful `/health` response from the API.
 
-Not yet verified: crash injection between XADD and DB commit, worker process crash recovery under forced termination, reverse-proxy log redaction, backup/restore, load testing, and isolated staging. The branch is not production-ready.
+Not yet verified: production reverse-proxy log redaction, backup/restore, load testing, multi-node failover, and isolated staging. The crash windows covered by the integration tests are deterministic fault-injection tests, not power-loss or host-level kill tests. The branch is not production-ready.
 
 ## Local configuration
 
