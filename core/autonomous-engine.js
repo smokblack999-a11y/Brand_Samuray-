@@ -19,6 +19,9 @@ function engineConfig(env = process.env) {
       "Autonomous Engine connection is not configured"
     );
   }
+  if (token.length > 4096 || /[\\u0000-\\u001f\\u007f]/.test(token)) {
+    throw new AutonomousEngineError("AUTONOMOUS_ENGINE_TOKEN_INVALID", 503, "Autonomous Engine token is invalid");
+  }
 
   let parsed;
   try {
@@ -26,7 +29,7 @@ function engineConfig(env = process.env) {
   } catch {
     throw new AutonomousEngineError("AUTONOMOUS_ENGINE_URL_INVALID", 503, "Autonomous Engine URL is invalid");
   }
-  const localHost = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+  const localHost = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(parsed.hostname);
   if (parsed.username || parsed.password || parsed.search || parsed.hash ||
       (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && localHost))) {
     throw new AutonomousEngineError(
@@ -36,7 +39,10 @@ function engineConfig(env = process.env) {
     );
   }
   const baseUrl = parsed.origin + parsed.pathname.replace(/\/+$/, "");
-  const timeoutMs = Math.max(1000, Math.min(Number(env.SAMURAI_AUTONOMOUS_ENGINE_TIMEOUT_MS || 15000), 60000));
+  const configuredTimeout = Number(env.SAMURAI_AUTONOMOUS_ENGINE_TIMEOUT_MS || 15000);
+  const timeoutMs = Number.isFinite(configuredTimeout)
+    ? Math.max(1000, Math.min(configuredTimeout, 60000))
+    : 15000;
   return { baseUrl, token, timeoutMs };
 }
 
