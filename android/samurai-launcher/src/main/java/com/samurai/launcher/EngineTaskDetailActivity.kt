@@ -17,6 +17,7 @@ class EngineTaskDetailActivity : Activity() {
     private val theme get() = themeStore.load()
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
+    private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +50,7 @@ class EngineTaskDetailActivity : Activity() {
             val eventsResult = runCatching { EngineApiClient.getTaskEvents(connection.endpoint, connection.token, taskId) }
             val auditResult = runCatching { EngineApiClient.getTaskAudit(connection.endpoint, connection.token, taskId) }
             runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 content.removeViews(1, content.childCount - 1)
                 taskResult.onSuccess { task ->
                     status.text = "TASK DATA · API READ"
@@ -135,6 +137,7 @@ class EngineTaskDetailActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        destroyed = true
         executor.shutdownNow()
         super.onDestroy()
     }
