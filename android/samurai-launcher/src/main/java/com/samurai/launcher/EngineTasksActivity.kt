@@ -116,6 +116,9 @@ class EngineTasksActivity : Activity() {
                         card.addView(text("ID: ${task.id}", 9f, theme.muted, false))
                         card.addView(text(String.format(Locale.ROOT, tr("status"), task.status), 10f, theme.accent, true))
                         card.addView(text(String.format(Locale.ROOT, tr("step"), task.currentStep), 9f, theme.muted, false))
+                        card.setOnClickListener {
+                            startActivity(Intent(this, EngineTaskDetailActivity::class.java).putExtra(EngineTaskDetailActivity.EXTRA_TASK_ID, task.id))
+                        }
                         tasksList.addView(card, params())
                     }
                 }.onFailure { error ->
