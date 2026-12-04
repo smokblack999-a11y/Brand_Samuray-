@@ -29,9 +29,11 @@ class ThemeStudioActivity : Activity() {
     private lateinit var textInput: EditText
     private lateinit var mutedInput: EditText
     private lateinit var language: Spinner
+    private lateinit var buttonTarget: Spinner
     private lateinit var radius: android.widget.SeekBar
     private var wallpaperUri = ""
     private var buttonImageUri = ""
+    private var pendingButtonImageUri: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,7 +83,13 @@ class ThemeStudioActivity : Activity() {
 
         content.addView(section("ИЗОБРАЖЕНИЯ ИЗ ГАЛЕРЕИ", theme))
         content.addView(actionButton("ВЫБРАТЬ ОБОИ ИЗ ГАЛЕРЕИ", theme) { pickImage(REQUEST_WALLPAPER) })
-        content.addView(actionButton("ВЫБРАТЬ ФОН ДЛЯ КНОПОК", theme) { pickImage(REQUEST_BUTTONS) })
+        content.addView(text("КАКУЮ КНОПКУ ИЗМЕНЯЕМ", 11f, theme.text, true))
+        buttonTarget = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Все кнопки", "Telegram", "Camera + GPS", "SAMURAI OS", "System"))
+        }
+        content.addView(buttonTarget, match())
+        content.addView(actionButton("ВЫБРАТЬ ИЗОБРАЖЕНИЕ ДЛЯ КНОПКИ", theme) { pickImage(REQUEST_BUTTONS) })
         content.addView(text("Изображения выбираются через системный Photo Picker / SAF. Доступ сохраняется для повторного запуска.", 11f, theme.muted, false).apply {
             setPadding(0, dp(7), 0, dp(12))
         })
@@ -137,8 +145,18 @@ class ThemeStudioActivity : Activity() {
             radiusDp = radius.progress + 4,
             language = lang,
             wallpaperUri = wallpaperUri,
-            buttonImageUri = buttonImageUri
+            buttonImageUri = if (buttonTarget.selectedItemPosition == 0) pendingButtonImageUri ?: buttonImageUri else old.buttonImageUri
         ))
+        pendingButtonImageUri?.let { uri ->
+            val targetId = when (buttonTarget.selectedItemPosition) {
+                1 -> "telegram"
+                2 -> "camera"
+                3 -> "samurai"
+                4 -> "system"
+                else -> "all"
+            }
+            if (targetId != "all") store.saveButtonImage(targetId, uri)
+        }
         Toast.makeText(this, "Настройки темы сохранены", Toast.LENGTH_SHORT).show()
         finish()
     }
@@ -161,7 +179,7 @@ class ThemeStudioActivity : Activity() {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         if (requestCode == REQUEST_WALLPAPER) wallpaperUri = uri.toString()
-        if (requestCode == REQUEST_BUTTONS) buttonImageUri = uri.toString()
+        if (requestCode == REQUEST_BUTTONS) pendingButtonImageUri = uri.toString()
         Toast.makeText(this, "Изображение выбрано", Toast.LENGTH_SHORT).show()
     }
 
