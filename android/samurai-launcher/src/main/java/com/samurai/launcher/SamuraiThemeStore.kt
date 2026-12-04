@@ -2,6 +2,7 @@ package com.samurai.launcher
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -74,11 +75,7 @@ class SamuraiThemeStore(context: Context) {
             setStroke(dp(context, 1), theme.accentDeep)
         }
         if (theme.buttonImageUri.isBlank()) return fallback
-        val image = runCatching {
-            context.contentResolver.openInputStream(Uri.parse(theme.buttonImageUri))?.use {
-                BitmapFactory.decodeStream(it)
-            }
-        }.getOrNull() ?: return fallback
+        val image = decodeSampled(context, theme.buttonImageUri) ?: return fallback
         val bitmap = BitmapDrawable(context.resources, image).apply {
             gravity = android.view.Gravity.FILL
         }
@@ -94,15 +91,26 @@ class SamuraiThemeStore(context: Context) {
 
     fun wallpaper(context: Context, theme: SamuraiTheme): Drawable? {
         if (theme.wallpaperUri.isBlank()) return null
-        val image = runCatching {
-            context.contentResolver.openInputStream(Uri.parse(theme.wallpaperUri))?.use {
-                BitmapFactory.decodeStream(it)
-            }
-        }.getOrNull() ?: return null
+        val image = decodeSampled(context, theme.wallpaperUri) ?: return null
         return BitmapDrawable(context.resources, image).apply {
             gravity = android.view.Gravity.FILL
         }
     }
+
+    private fun decodeSampled(context: Context, rawUri: String): Bitmap? = runCatching {
+        val uri = Uri.parse(rawUri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        val sample = Integer.highestOneBit(maxOf(1, largest / 2048)).coerceAtLeast(1)
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        }
+    }.getOrNull()
 
     private fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
