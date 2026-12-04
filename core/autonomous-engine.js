@@ -19,7 +19,7 @@ function engineConfig(env = process.env) {
       "Autonomous Engine connection is not configured"
     );
   }
-  if (token.length > 4096 || /[\\u0000-\\u001f\\u007f]/.test(token)) {
+  if (token.length > 4096 || /[\u0000-\u001f\u007f]/.test(token)) {
     throw new AutonomousEngineError("AUTONOMOUS_ENGINE_TOKEN_INVALID", 503, "Autonomous Engine token is invalid");
   }
 
