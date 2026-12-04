@@ -10,16 +10,17 @@ The existing working branch is not modified.
 |---|---|---|
 | Event + Outbox same PostgreSQL transaction | CODE EXISTS | PASS — integration CI |
 | Outbox publisher with row locks and lease token | CODE EXISTS | PASS — integration CI |
-| Replay/stale recovery routed through Outbox | CODE EXISTS | CODE EXISTS; runtime path NOT VERIFIED |
+| Stale recovery routed through Outbox, including missing legacy Outbox row | CODE EXISTS | PASS — integration CI; manual replay path NOT VERIFIED |
 | Worker atomic processing lease | CODE EXISTS | PASS — concurrent claim test |
 | Migration runner with advisory lock | CODE EXISTS | PASS — legacy upgrade + concurrent runner test |
 | Backfill of legacy queued/queue_error/processing events | CODE EXISTS | PASS — integration CI |
-| Compose health and migration ordering | CODE EXISTS | PASS — YAML structure check; startup NOT VERIFIED |
-| Hashed, expiring, one-use WebSocket ticket | CODE EXISTS | PASS — atomic single-use test |
+| Compose health and migration ordering | CODE EXISTS | PASS — full Compose startup CI |
+| Hashed, expiring, one-use WebSocket ticket | CODE EXISTS | PASS — atomic single-use test; expiry/project-isolation paths NOT separately tested |
 | PostgreSQL + Redis integration tests | CODE EXISTS | PASS — 6 integration tests |
 | Migration upgrade/concurrency tests | CODE EXISTS | PASS — integration CI |
-| Redis outage, DLQ and concurrent-claim tests | CODE EXISTS | PASS — integration CI |
-| Full Compose startup, crash-injection, reverse-proxy, isolated staging | NOT IMPLEMENTED | BLOCKED |
+| Redis outage, DLQ, stale recovery and concurrent-claim tests | CODE EXISTS | PASS — integration CI |
+| Crash after XADD and worker process restart failure-injection | NOT IMPLEMENTED | NOT VERIFIED |
+| Crash-injection, reverse-proxy, backup/restore, load test, isolated staging | NOT IMPLEMENTED | BLOCKED |
 
 ## Required architecture
 
@@ -88,4 +89,4 @@ The existing working branch is not modified.
 
 ## Release gate
 
-PostgreSQL+Redis integration tests (6 scenarios), legacy schema backfill, concurrent migration runner, static compilation, Compose YAML structure, and whitespace checks passed in GitHub Actions. Production-ready status remains blocked until full Compose startup, crash/recovery injection, reverse-proxy log review, backup/restore, and an isolated staging test matrix pass.
+Seven PostgreSQL+Redis integration tests, legacy schema backfill, concurrent migration runners, static compilation, Compose YAML structure, whitespace checks, and full Compose image build/startup with migration exit-code and API health verification passed in GitHub Actions. Production-ready status remains blocked until crash/recovery injection, reverse-proxy log review, backup/restore, load testing, and an isolated staging test matrix pass.
