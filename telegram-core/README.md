@@ -1,6 +1,6 @@
 # SamuraiOS Telegram Core
 
-An independently deployable Telegram **user-account** service using MTProto via GramJS. It is not a Bot API service. Other apps integrate through a small authenticated HTTP API and do not depend on the Android camera/gallery implementation.
+An independently deployable Telegram **user-account** service using MTProto via teleproto (the maintained GramJS-derived client). It is not a Bot API service. Other apps integrate through a small authenticated HTTP API and do not depend on the Android camera/gallery implementation.
 
 ## Scope
 
