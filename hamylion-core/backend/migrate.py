@@ -50,6 +50,33 @@ async def migrate():
                     CREATE INDEX IF NOT EXISTS ix_outbox_due
                     ON outbox (published_at, next_attempt_at, locked_until)
                 """))
+                # Preserve previously accepted-but-not-published events during upgrade.
+                await conn.execute(text("""
+                    INSERT INTO outbox (
+                        id, event_id, project_id, event_payload, attempts,
+                        created_at, next_attempt_at
+                    )
+                    SELECT
+                        'obx_' || md5(e.id),
+                        e.id,
+                        e.project_id,
+                        jsonb_build_object(
+                            'id', e.id,
+                            'project_id', e.project_id,
+                            'type', e.event_type,
+                            'payload', e.payload
+                        ),
+                        0,
+                        NOW(),
+                        COALESCE(e.next_attempt_at, NOW())
+                    FROM events e
+                    WHERE e.status IN ('queued', 'queue_error')
+                    ON CONFLICT (event_id) DO NOTHING
+                """))
+                await conn.execute(text("""
+                    UPDATE events SET status = 'queued'
+                    WHERE status = 'queue_error'
+                """))
                 await conn.execute(text("""
                     CREATE TABLE IF NOT EXISTS websocket_tickets (
                         token_hash VARCHAR(64) PRIMARY KEY,
