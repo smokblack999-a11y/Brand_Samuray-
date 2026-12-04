@@ -54,7 +54,19 @@ async def requeue_stale():
                     select(Outbox).where(Outbox.event_id == event.id).with_for_update()
                 )
                 outbox = result_outbox.scalar_one_or_none()
-                if outbox:
+                if outbox is None:
+                    outbox = Outbox(
+                        id=f"obx_{uuid.uuid4().hex}",
+                        event_id=event.id,
+                        project_id=event.project_id,
+                        event_payload=event_payload(event),
+                        stream_name=settings.STREAM,
+                        next_attempt_at=now,
+                    )
+                    session.add(outbox)
+                else:
+                    outbox.event_payload = event_payload(event)
+                    outbox.stream_name = settings.STREAM
                     outbox.published_at = None
                     outbox.next_attempt_at = now
                     outbox.locked_until = None
