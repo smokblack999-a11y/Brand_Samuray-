@@ -1,0 +1,136 @@
+package com.samurai.launcher
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.util.concurrent.Executors
+
+class EngineConnectionActivity : Activity() {
+    private val store by lazy { EngineConnectionStore(this) }
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var endpoint: EditText
+    private lateinit var token: EditText
+    private lateinit var status: TextView
+    private lateinit var verifyButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val theme = SamuraiThemeStore(this).load()
+        val saved = store.load()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(20))
+            setBackgroundColor(theme.background)
+        }
+        root.addView(text("SAMURAI", 28f, theme.text, true))
+        root.addView(text("AUTONOMOUS ENGINE / CONNECT", 12f, theme.accent, true))
+        root.addView(text("Подключение к отдельному движку. Только HTTPS. Токен шифруется Android Keystore.", 13f, theme.muted, false).apply {
+            setPadding(0, dp(10), 0, dp(18))
+        })
+
+        endpoint = field("https://your-engine.example", saved?.endpoint.orEmpty(), false, theme)
+        token = field("Bearer token", saved?.token.orEmpty(), true, theme)
+        root.addView(text("ENGINE HTTPS ENDPOINT", 10f, theme.accent, true))
+        root.addView(endpoint, params())
+        root.addView(text("API TOKEN", 10f, theme.accent, true).apply { setPadding(0, dp(14), 0, dp(3)) })
+        root.addView(token, params())
+
+        status = text(
+            if (saved == null) "NOT CONNECTED" else "SAVED CONFIGURATION · NOT VERIFIED IN THIS SESSION",
+            11f, theme.muted, true
+        ).apply { setPadding(0, dp(16), 0, dp(16)) }
+        root.addView(status)
+
+        verifyButton = button("VERIFY HTTPS + TOKEN", theme) { verifyAndSave() }
+        root.addView(verifyButton, params())
+        root.addView(button("DISCONNECT AND CLEAR TOKEN", theme) {
+            store.clear()
+            endpoint.setText("")
+            token.setText("")
+            status.text = "DISCONNECTED · ENCRYPTED CREDENTIALS CLEARED"
+        }, params())
+
+        root.addView(text("Проверка выполняет GET /api/health и авторизованный GET /api/directions. Планирование и запуск задач здесь не вызываются.", 11f, theme.muted, false).apply {
+            setPadding(0, dp(16), 0, 0)
+        })
+        setContentView(root)
+    }
+
+    private fun verifyAndSave() {
+        val endpointValue = endpoint.text.toString()
+        val tokenValue = token.text.toString().trim()
+        if (tokenValue.isBlank()) {
+            status.text = "TOKEN REQUIRED"
+            return
+        }
+        verifyButton.isEnabled = false
+        status.text = "VERIFYING TLS / HEALTH / AUTH..."
+        executor.execute {
+            val result = runCatching { EngineApiClient.verify(endpointValue, tokenValue) }
+            runOnUiThread {
+                verifyButton.isEnabled = true
+                result.onSuccess { health ->
+                    store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
+                    status.text = "CONNECTED · ENGINE ${health.version}\nPlanner configured: ${health.plannerConfigured}\nMax actions: ${health.maxActions}"
+                }.onFailure { error ->
+                    status.text = "CONNECTION FAILED\n${error.message ?: "Unknown error"}"
+                }
+            }
+        }
+    }
+
+    private fun field(hintText: String, value: String, secret: Boolean, theme: SamuraiTheme) =
+        EditText(this).apply {
+            hint = hintText
+            setText(value)
+            setTextColor(theme.text)
+            setHintTextColor(theme.muted)
+            textSize = 14f
+            inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panel(theme.raised, theme.accentDeep, theme.radiusDp)
+        }
+
+    private fun button(label: String, theme: SamuraiTheme, action: () -> Unit) =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            setTextColor(theme.text)
+            background = panel(theme.raised, theme.accent, theme.radiusDp)
+            setOnClickListener { action() }
+        }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+
+    private fun panel(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), stroke)
+    }
+
+    private fun params() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        bottomMargin = dp(8)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}
