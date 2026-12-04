@@ -15,6 +15,9 @@ Portable event infrastructure for X10THINC and other projects.
 - short-lived, one-use WebSocket tickets stored as hashes and bound to a project;
 - migration runner protected by a PostgreSQL advisory lock, including backfill of legacy pending events;
 - Compose health checks and migration-before-service startup ordering;
+- separate privileged PostgreSQL migration credentials from the restricted API/Worker database role;
+- runtime DB role is explicitly stripped of superuser, database/role creation, replication, RLS bypass, and inherited privileges; it receives application DML grants only;
+- Redis requires authentication and is not published on a host port;
 - required environment-provided database and Redis URLs; no embedded default database password.
 
 ## Verification
@@ -44,7 +47,7 @@ Not yet verified: production reverse-proxy log redaction, backup/restore, load t
 
 ## Local configuration
 
-Copy `.env.example` to `.env` and replace every placeholder. URL-encode special characters in database credentials before placing them in `DATABASE_URL`.
+Copy `.env.example` to `.env` and replace every placeholder with independent random secrets. The migration service uses `MIGRATION_DATABASE_URL` (privileged); API and Worker use `DATABASE_URL` (restricted application role). Redis is protected by `REDIS_PASSWORD` and the authenticated `REDIS_URL`. URL-encode special characters in credentials before placing them in connection URLs.
 
 From this directory:
 
@@ -74,4 +77,4 @@ The permanent API key in the WebSocket URL is no longer accepted. Existing clien
 
 ## Release gate
 
-Compose startup and deterministic crash-recovery integration checks have passed in CI. Do not merge or deploy to production until reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+Compose startup and deterministic crash-recovery integration checks have passed in CI. The latest security changes that split database roles and enable Redis authentication are pending a fresh CI run. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
