@@ -11,7 +11,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.concurrent.Executors
+import java.util.concurrent.Executors\nimport java.util.Locale
 
 class EngineConnectionActivity : Activity() {
     private val store by lazy { EngineConnectionStore(this) }
@@ -31,34 +31,34 @@ class EngineConnectionActivity : Activity() {
             setBackgroundColor(theme.background)
         }
         root.addView(text("SAMURAI", 28f, theme.text, true))
-        root.addView(text("AUTONOMOUS ENGINE / CONNECT", 12f, theme.accent, true))
-        root.addView(text("Подключение к отдельному движку. Только HTTPS. Токен шифруется Android Keystore.", 13f, theme.muted, false).apply {
+        root.addView(text(tr("title"), 12f, theme.accent, true))
+        root.addView(text(tr("intro"), 13f, theme.muted, false).apply {
             setPadding(0, dp(10), 0, dp(18))
         })
 
         endpoint = field("https://your-engine.example", saved?.endpoint.orEmpty(), false, theme)
         token = field("Bearer token", saved?.token.orEmpty(), true, theme)
-        root.addView(text("ENGINE HTTPS ENDPOINT", 10f, theme.accent, true))
+        root.addView(text(tr("endpoint"), 10f, theme.accent, true))
         root.addView(endpoint, params())
-        root.addView(text("API TOKEN", 10f, theme.accent, true).apply { setPadding(0, dp(14), 0, dp(3)) })
+        root.addView(text(tr("token"), 10f, theme.accent, true).apply { setPadding(0, dp(14), 0, dp(3)) })
         root.addView(token, params())
 
         status = text(
-            if (saved == null) "NOT CONNECTED" else "SAVED CONFIGURATION · NOT VERIFIED IN THIS SESSION",
+            if (saved == null) tr("not_connected") else tr("saved_unverified"),
             11f, theme.muted, true
         ).apply { setPadding(0, dp(16), 0, dp(16)) }
         root.addView(status)
 
-        verifyButton = button("VERIFY HTTPS + TOKEN", theme) { verifyAndSave() }
+        verifyButton = button(tr("verify"), theme) { verifyAndSave() }
         root.addView(verifyButton, params())
-        root.addView(button("DISCONNECT AND CLEAR TOKEN", theme) {
+        root.addView(button(tr("disconnect"), theme) {
             store.clear()
             endpoint.setText("")
             token.setText("")
-            status.text = "DISCONNECTED · ENCRYPTED CREDENTIALS CLEARED"
+            status.text = tr("cleared")
         }, params())
 
-        root.addView(text("Проверка выполняет GET /api/health и авторизованный GET /api/directions. Планирование и запуск задач здесь не вызываются.", 11f, theme.muted, false).apply {
+        root.addView(text(tr("details"), 11f, theme.muted, false).apply {
             setPadding(0, dp(16), 0, 0)
         })
         setContentView(root)
@@ -68,11 +68,11 @@ class EngineConnectionActivity : Activity() {
         val endpointValue = endpoint.text.toString()
         val tokenValue = token.text.toString().trim()
         if (tokenValue.isBlank()) {
-            status.text = "TOKEN REQUIRED"
+            status.text = tr("token_required")
             return
         }
         verifyButton.isEnabled = false
-        status.text = "VERIFYING TLS / HEALTH / AUTH..."
+        status.text = tr("verifying")
         executor.execute {
             val result = runCatching { EngineApiClient.verify(endpointValue, tokenValue) }
             runOnUiThread {
@@ -87,7 +87,7 @@ class EngineConnectionActivity : Activity() {
         }
     }
 
-    private fun field(hintText: String, value: String, secret: Boolean, theme: SamuraiTheme) =
+    private fun tr(key: String): String = EngineConnectionStrings.get(SamuraiThemeStore(this).load().language, key)\n\n    private fun field(hintText: String, value: String, secret: Boolean, theme: SamuraiTheme) =
         EditText(this).apply {
             hint = hintText
             setText(value)
