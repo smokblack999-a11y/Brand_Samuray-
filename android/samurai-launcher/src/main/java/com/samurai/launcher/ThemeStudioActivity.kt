@@ -51,7 +51,8 @@ class ThemeStudioActivity : Activity() {
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
 
         content.addView(text("SAMURAI", 30f, theme.text, true))
-        content.addView(text(tr("subtitle"), 10f, theme.accent, true))
+        content.addView(text(tr("title"), 15f, theme.accent, true))
+        content.addView(text(tr("subtitle"), 10f, theme.muted, true))
         content.addView(text(tr("intro"), 13f, theme.muted, false).apply {
             setPadding(0, dp(10), 0, dp(14))
         })
