@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <package android:name="org.telegram.messenger" />
         <package android:name="com.samuraios.app" />
@@ -13,7 +13,7 @@
     </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="SAMURAI X10" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
-        <activity android:name=".ThemeStudioActivity" android:exported="false" />
+        <activity android:name=".EngineConnectionActivity" android:exported="false" />\n        <activity android:name=".ThemeStudioActivity" android:exported="false" />
         <activity android:name=".LauncherActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
