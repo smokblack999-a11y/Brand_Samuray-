@@ -154,11 +154,12 @@ class ThemeStudioActivity : Activity() {
             hint = title
             setSingleLine(true)
             setText(SamuraiThemeColors.toHex(value))
-            setTextColor(Color.WHITE)
-            setHintTextColor(0xFFAAA39A.toInt())
+            val currentTheme = store.load()
+            setTextColor(currentTheme.text)
+            setHintTextColor(currentTheme.muted)
             textSize = 14f
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = panel(0xFF3A3E40.toInt(), 0xFF6A625A.toInt(), 9)
+            background = panel(store.load().raised, store.load().accentDeep, 9)
         }
         return input.apply { layoutParams = match().apply { bottomMargin = dp(7) } }
     }
