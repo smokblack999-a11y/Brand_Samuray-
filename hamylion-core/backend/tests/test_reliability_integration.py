@@ -14,7 +14,7 @@ import app.db as db_module
 import app.main as main_module
 import app.outbox as outbox_module
 import app.queue as queue_module
-import app.worker as worker_module
+import worker as worker_module
 from app.auth import validate_api_key
 from app.config import settings
 from app.main import app
