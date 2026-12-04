@@ -92,7 +92,7 @@ class EngineTaskDetailActivity : Activity() {
     private fun renderEvents(events: JSONArray) {
         val body = if (events.length() == 0) "Событий нет" else (0 until events.length()).joinToString("\n\n") { index ->
             val event = events.optJSONObject(index) ?: JSONObject()
-            "${event.optString("created_at", event.optString("timestamp", ""))} · ${event.optString("level", "info").uppercase()}\n${event.optString("event_type", event.optString("kind", "event"))}\n${event.optString("message", "")}"
+            "${event.optString("created_at", event.optString("timestamp", ""))} · ${event.optString("level", "info").uppercase()}\n${event.optString("event_type", event.optString("kind", "event"))}"
         }
         section("EXECUTION EVENTS · ${events.length()}", body)
     }
