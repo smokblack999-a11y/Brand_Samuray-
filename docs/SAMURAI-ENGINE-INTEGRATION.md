@@ -1,0 +1,77 @@
+# SAMURAI X10 ↔ Autonomous Engine integration contract
+
+Status: **CONTRACT DEFINED / CLIENT NOT IMPLEMENTED**
+
+This launcher is the Android control surface. The separate repository
+`smokblack999-a11y/SAMURAI-Autonomous-Engine` remains the execution service.
+Do not copy its planner, policy gate, browser worker, or decision ledger into
+the Android application.
+
+## Verified engine API (repository main, version 0.4.1)
+
+Base URL is deployment-specific. The current engine defaults to
+`127.0.0.1:8088`; this loopback address is not reachable from a different
+device. A reachable deployment must use a trusted TLS endpoint and a
+configured `SAMURAI_API_TOKEN`.
+
+- `GET /api/health` — unauthenticated health projection.
+- `GET /api/directions` — supported task directions.
+- `GET /api/tasks` — authenticated task list.
+- `POST /api/tasks` — create a task.
+- `GET /api/tasks/{id}` — task and current state.
+- `GET /api/tasks/{id}/events` — event list (JSON response; not an SSE stream).
+- `POST /api/tasks/{id}/plan` — ask the engine to compile a plan.
+- `POST /api/tasks/{id}/run` — start an approved/planned task.
+- `POST /api/tasks/{id}/approve?approved=true|false` — explicit human decision.
+- `POST /api/tasks/{id}/stop` — request stop.
+
+All `/api/*` routes except `/api/health` require `Authorization: Bearer <token>`
+when a token is configured or the service is bound beyond loopback. The engine
+fails closed for remote bind without a token.
+
+## Task creation payload
+
+The Android adapter must send only the engine's strict `TaskCreate` schema:
+
+- `name`, `goal`, `start_url` are required.
+- `direction`: `website_automation | registration | data_collection | crm_operations | form_processing | custom_workflow`.
+- `decision_rules`, `must_not`, `reference_urls[]`, `allowed_domains[]`.
+- `outcome_a` and `outcome_b`: each has `kind` (`url_contains` or `text_contains`), `value`, optional `description`.
+- `run_mode`: `safe_autonomous | confirm_critical | dry_run`.
+- `preauthorize_account_creation`, `max_actions` (1–40), `store_screenshots`,
+  `allow_page_context_to_llm`.
+
+The engine uses strict validation and rejects unknown fields. Never send passwords,
+API keys, or tokens in task text. The engine's secret references are worker-side.
+
+## Lifecycle and UI truth rules
+
+Known states: `draft`, `planning`, `planned`, `queued`, `running`,
+`awaiting_approval`, `previewed`, `succeeded`, `failed`, `stopped`,
+`interrupted`.
+
+The launcher must render the state returned by the engine, not invent progress.
+A task is successful only when the engine returns `succeeded` and its result
+projection is read back. `previewed` / `DRY_RUN_ONLY` is not execution success.
+Approval must be a direct user action. Network loss must show disconnected or
+unknown; it must not silently retry paid or critical actions.
+
+## Security and integration gates
+
+1. Store the API token only with Android Keystore-backed encryption; never in
+   plain SharedPreferences, logs, task text, or exported theme backups.
+2. Require HTTPS for non-loopback endpoints. Do not add permissive cleartext traffic.
+3. Provide explicit Connect / Disconnect and a visible endpoint identity.
+4. Health is a reachability signal, not proof that the planner or browser runtime works.
+5. Do not enable Run until task creation, plan read-back, policy state, and approval
+   requirements are visible.
+6. Do not claim browser execution is verified: engine STATUS_RU.md currently lists
+   Chromium E2E as unverified.
+7. Keep local launcher features working when the engine is offline.
+
+## One-touch future integration
+
+The intended user flow is a single **CONNECT ENGINE** setup in the launcher:
+endpoint + secure token entry, health validation, then the task console becomes
+available. It must not require copying engine code into the APK. This is a
+future integration milestone; this document alone does not implement the client.
