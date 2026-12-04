@@ -9,7 +9,7 @@ test("standalone Telegram Core uses the teleproto MTProto contract", () => {
 
   assert.equal(typeof TelegramClient, "function");
   assert.equal(typeof StringSession, "function");
-  assert.equal(typeof Api?.auth?.LogOut, "function");
+  assert.equal(typeof Api?.auth?.SignIn, "function");
 
   for (const method of [
     "connect",
