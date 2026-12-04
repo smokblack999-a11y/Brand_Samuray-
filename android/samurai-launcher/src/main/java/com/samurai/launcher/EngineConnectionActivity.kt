@@ -106,11 +106,7 @@ class EngineConnectionActivity : Activity() {
                         )
                     }.onFailure { error ->
                         tasksButton.isEnabled = false
-                        status.text = String.format(
-                            Locale.ROOT,
-                            tr("save_failed"),
-                            error.message ?: tr("unknown_error")
-                        )
+                        status.text = tr("save_failed")
                     }
                 }.onFailure { error ->
                     tasksButton.isEnabled = false
