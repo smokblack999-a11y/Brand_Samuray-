@@ -2,19 +2,40 @@
 
 Portable event infrastructure for X10THINC and other projects.
 
-## Implemented in this branch (code present; runtime validation pending)
+## Implemented
 
 - PostgreSQL event journal with per-project idempotency constraint;
-- transactional event + Outbox persistence;
+- event + Outbox persisted in one PostgreSQL transaction;
+- same idempotency key with a different event type or payload is rejected with HTTP 409;
 - leased Outbox publisher using PostgreSQL row locks and Redis Streams;
+- configurable stream destination persisted per Outbox row;
 - at-least-once publication semantics (a crash after Redis XADD can create a duplicate);
 - atomic worker processing lease and owner-checked finalization;
-- retry and stale-dispatch recovery routed through Outbox;
-- dead-letter stream for exhausted worker retries;
+- retry, stale-dispatch recovery, manual replay, and dead-letter publication routed through Outbox;
 - short-lived, one-use WebSocket tickets stored as hashes and bound to a project;
-- versioned migration runner protected by a PostgreSQL advisory lock;
+- migration runner protected by a PostgreSQL advisory lock, including backfill of legacy pending events;
 - Compose health checks and migration-before-service startup ordering;
 - required environment-provided database and Redis URLs; no embedded default database password.
+
+## Verification
+
+<badge>CI verified on GitHub Actions</badge>
+
+The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
+
+| Integration scenario | Result |
+|---|---|
+| 12 concurrent duplicate event requests produce one Event + one Outbox | PASS |
+| Reusing an idempotency key with a different payload returns 409 | PASS |
+| Redis outage leaves Outbox durable; publication resumes after recovery | PASS |
+| Two concurrent worker claims cannot own the same queued event | PASS |
+| WebSocket ticket can be consumed only once | PASS |
+| Legacy schema upgrade backfills pending events; concurrent migration runners serialize | PASS |
+| Dead-letter state and Redis stream publication use the Outbox | PASS |
+
+Static CI also passed Python compilation, Compose YAML structure checks, and `git diff --check`.
+
+Not yet verified: full Docker Compose startup against built images, crash injection between XADD and DB commit, worker process crash recovery, reverse-proxy log redaction, backup/restore, load testing, and isolated staging. The branch is not production-ready.
 
 ## Local configuration
 
@@ -43,8 +64,9 @@ The permanent API key in the WebSocket URL is no longer accepted. Existing clien
 - A process crash after Redis accepts XADD but before PostgreSQL records publication can cause duplicate stream messages.
 - A worker crash after WebSocket send but before the database transition can cause duplicate client delivery. Clients should deduplicate by `event_id`.
 - WebSocket send success is not proof that the business operation completed. The authenticated destination ACK endpoint remains a separate application-level signal.
+- The migration runner is a minimal in-repository, idempotent SQL migration mechanism, not Alembic.
 - The default Compose port binding is local-only. Remote deployment, TLS proxy configuration, backup/restore, monitoring, and secret rotation are deployment responsibilities.
 
-## Verification status
+## Release gate
 
-The branch contains implementation code, but PostgreSQL/Redis integration tests, migration-upgrade tests, concurrent-worker tests, Compose startup tests, and failure-injection tests have not yet been executed. Do not treat this branch as production-ready until those gates pass.
+Do not merge or deploy to production until full Compose startup, crash/recovery, reverse-proxy logging, backup/restore, and isolated staging checks have passed. The existing working branch is intentionally untouched.
