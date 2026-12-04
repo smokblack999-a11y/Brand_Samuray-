@@ -3,6 +3,8 @@ package com.samurai.launcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
 
 class EngineApiClientTest {
     @Test
@@ -38,6 +40,32 @@ class EngineApiClientTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             EngineApiClient.validateEndpoint("https://engine.example#fragment")
+        }
+    }
+
+    @Test
+    fun readsResponseAtExactByteLimit() {
+        val body = "12345678"
+        assertEquals(body, EngineApiClient.readBoundedResponse(ByteArrayInputStream(body.toByteArray()), 8))
+    }
+
+    @Test
+    fun rejectsResponseAboveByteLimit() {
+        val body = "123456789"
+        assertThrows(IOException::class.java) {
+            EngineApiClient.readBoundedResponse(ByteArrayInputStream(body.toByteArray()), 8)
+        }
+    }
+
+    @Test
+    fun nullResponseStreamIsEmpty() {
+        assertEquals("", EngineApiClient.readBoundedResponse(null, 8))
+    }
+
+    @Test
+    fun rejectsNonPositiveResponseLimit() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.readBoundedResponse(ByteArrayInputStream(byteArrayOf(1)), 0)
         }
     }
 }
