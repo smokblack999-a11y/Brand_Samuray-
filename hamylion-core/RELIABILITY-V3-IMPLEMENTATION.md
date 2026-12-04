@@ -19,7 +19,7 @@ The existing working branch is not modified.
 | PostgreSQL + Redis integration tests | CODE EXISTS | PASS — 6 integration tests |
 | Migration upgrade/concurrency tests | CODE EXISTS | PASS — integration CI |
 | Redis outage, DLQ, stale recovery and concurrent-claim tests | CODE EXISTS | PASS — integration CI |
-| Crash after XADD and worker process restart failure-injection | NOT IMPLEMENTED | NOT VERIFIED |
+| Crash after XADD, worker crash after WebSocket send, pending reclaim and duplicate suppression | CODE EXISTS | PASS — deterministic PostgreSQL + Redis fault-injection CI |
 | Crash-injection, reverse-proxy, backup/restore, load test, isolated staging | NOT IMPLEMENTED | BLOCKED |
 
 ## Required architecture
@@ -89,4 +89,4 @@ The existing working branch is not modified.
 
 ## Release gate
 
-Seven PostgreSQL+Redis integration tests, legacy schema backfill, concurrent migration runners, static compilation, Compose YAML structure, whitespace checks, and full Compose image build/startup with migration exit-code and API health verification passed in GitHub Actions. Production-ready status remains blocked until crash/recovery injection, reverse-proxy log review, backup/restore, load testing, and an isolated staging test matrix pass.
+Ten PostgreSQL+Redis integration tests, legacy schema backfill, concurrent migration runners, static compilation, Compose YAML structure, whitespace checks, and full Compose image build/startup with migration exit-code and API health verification passed in GitHub Actions. Production-ready status remains blocked until production reverse-proxy log review, backup/restore, load testing, multi-node failover, and an isolated staging test matrix pass. The crash tests are deterministic fault injection; they do not substitute for host-level termination or power-loss testing.
