@@ -1,0 +1,37 @@
+name: HAMYLION reliability branch checks
+
+on:
+  push:
+    branches:
+      - fix/hamylion-reliability-v3
+  pull_request:
+    branches:
+      - fix/hamylion-reliability-v3
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python modules
+        run: python -m compileall -q hamylion-core/backend
+      - name: Validate Compose YAML
+        run: |
+          python -m pip install --disable-pip-version-check pyyaml
+          python - <<'PY'
+          import yaml
+          with open("hamylion-core/docker-compose.yml", encoding="utf-8") as f:
+              compose = yaml.safe_load(f)
+          assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker"}
+          assert compose["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+          assert compose["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+          print("Compose structure: PASS")
+          PY
+      - name: Whitespace validation
+        run: git diff --check
