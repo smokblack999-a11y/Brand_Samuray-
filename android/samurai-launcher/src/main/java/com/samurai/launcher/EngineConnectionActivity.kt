@@ -23,6 +23,8 @@ class EngineConnectionActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var verifyButton: Button
     private lateinit var tasksButton: Button
+    private lateinit var disconnectButton: Button
+    private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,13 +61,14 @@ class EngineConnectionActivity : Activity() {
         }
         tasksButton.isEnabled = false
         root.addView(tasksButton, params())
-        root.addView(button(tr("disconnect"), theme) {
+        disconnectButton = button(tr("disconnect"), theme) {
             store.clear()
             endpoint.setText("")
             token.setText("")
             tasksButton.isEnabled = false
             status.text = tr("cleared")
-        }, params())
+        }
+        root.addView(disconnectButton, params())
 
         root.addView(text(tr("details"), 11f, theme.muted, false).apply {
             setPadding(0, dp(16), 0, 0)
@@ -81,11 +84,14 @@ class EngineConnectionActivity : Activity() {
             return
         }
         verifyButton.isEnabled = false
+        disconnectButton.isEnabled = false
         status.text = tr("verifying")
         executor.execute {
             val result = runCatching { EngineApiClient.verify(endpointValue, tokenValue) }
             runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 verifyButton.isEnabled = true
+                disconnectButton.isEnabled = true
                 result.onSuccess { health ->
                     store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
                     tasksButton.isEnabled = true
@@ -148,6 +154,7 @@ class EngineConnectionActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        destroyed = true
         executor.shutdownNow()
         super.onDestroy()
     }
