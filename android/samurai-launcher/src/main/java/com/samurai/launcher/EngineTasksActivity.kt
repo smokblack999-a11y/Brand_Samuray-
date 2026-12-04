@@ -28,6 +28,7 @@ class EngineTasksActivity : Activity() {
     private lateinit var alternateInput: EditText
     private lateinit var refreshButton: Button
     private lateinit var createButton: Button
+    private var destroyed = false
 
     private val theme get() = themeStore.load()
     private fun tr(key: String) = EngineTasksStrings.get(theme.language, key)
@@ -101,6 +102,7 @@ class EngineTasksActivity : Activity() {
         executor.execute {
             val result = runCatching { EngineApiClient.listTasks(connection.endpoint, connection.token) }
             runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 refreshButton.isEnabled = true
                 result.onSuccess { tasks ->
                     if (showLoadingStatus) status.text = "${tasks.size} TASKS · ENGINE API VERIFIED"
@@ -145,6 +147,7 @@ class EngineTasksActivity : Activity() {
                 EngineApiClient.createDraftTask(connection.endpoint, connection.token, name, goal, url, success, alternate)
             }
             runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 createButton.isEnabled = true
                 result.onSuccess { task ->
                     status.text = String.format(Locale.ROOT, tr("created"), task.id)
@@ -198,6 +201,7 @@ class EngineTasksActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        destroyed = true
         executor.shutdownNow()
         super.onDestroy()
     }
