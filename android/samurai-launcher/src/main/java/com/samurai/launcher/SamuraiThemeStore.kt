@@ -3,7 +3,6 @@ package com.samurai.launcher
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -12,13 +11,13 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 
 data class SamuraiTheme(
-    val background: Int = Color.rgb(35, 38, 40),
-    val surface: Int = Color.rgb(45, 49, 51),
-    val raised: Int = Color.rgb(56, 60, 62),
-    val accent: Int = Color.rgb(255, 106, 0),
-    val accentDeep: Int = Color.rgb(177, 57, 0),
-    val text: Int = Color.rgb(246, 243, 237),
-    val muted: Int = Color.rgb(177, 171, 162),
+    val background: Int = 0xFF232628.toInt(),
+    val surface: Int = 0xFF2D3133.toInt(),
+    val raised: Int = 0xFF383C3E.toInt(),
+    val accent: Int = 0xFFFF6A00.toInt(),
+    val accentDeep: Int = 0xFFB13900.toInt(),
+    val text: Int = 0xFFF6F3ED.toInt(),
+    val muted: Int = 0xFFB1ABA2.toInt(),
     val radiusDp: Int = 14,
     val language: String = "ru",
     val wallpaperUri: String = "",
@@ -28,14 +27,14 @@ data class SamuraiTheme(
 object SamuraiThemeColors {
     fun isValidHex(raw: String): Boolean {
         val normalized = raw.trim().removePrefix("#")
-        return (normalized.length == 6 || normalized.length == 8) &&
-            runCatching { Color.parseColor("#$normalized") }.isSuccess
+        return normalized.matches(Regex("^(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"))
     }
 
     fun parseHex(raw: String, fallback: Int): Int {
         val normalized = raw.trim().removePrefix("#")
-        if (normalized.length != 6 && normalized.length != 8) return fallback
-        return runCatching { Color.parseColor("#$normalized") }.getOrDefault(fallback)
+        if (!normalized.matches(Regex("^(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"))) return fallback
+        val argb = if (normalized.length == 6) "FF$normalized" else normalized
+        return argb.toLongOrNull(16)?.toInt() ?: fallback
     }
 
     fun toHex(color: Int): String = String.format("#%06X", 0xFFFFFF and color)
@@ -46,13 +45,13 @@ class SamuraiThemeStore(context: Context) {
     private val prefs = appContext.getSharedPreferences("samurai_x10_theme_v1", Context.MODE_PRIVATE)
 
     fun load(): SamuraiTheme = SamuraiTheme(
-        background = prefs.getInt("background", Color.rgb(35, 38, 40)),
-        surface = prefs.getInt("surface", Color.rgb(45, 49, 51)),
-        raised = prefs.getInt("raised", Color.rgb(56, 60, 62)),
-        accent = prefs.getInt("accent", Color.rgb(255, 106, 0)),
-        accentDeep = prefs.getInt("accent_deep", Color.rgb(177, 57, 0)),
-        text = prefs.getInt("text", Color.rgb(246, 243, 237)),
-        muted = prefs.getInt("muted", Color.rgb(177, 171, 162)),
+        background = prefs.getInt("background", 0xFF232628.toInt()),
+        surface = prefs.getInt("surface", 0xFF2D3133.toInt()),
+        raised = prefs.getInt("raised", 0xFF383C3E.toInt()),
+        accent = prefs.getInt("accent", 0xFFFF6A00.toInt()),
+        accentDeep = prefs.getInt("accent_deep", 0xFFB13900.toInt()),
+        text = prefs.getInt("text", 0xFFF6F3ED.toInt()),
+        muted = prefs.getInt("muted", 0xFFB1ABA2.toInt()),
         radiusDp = prefs.getInt("radius", 14).coerceIn(4, 30),
         language = prefs.getString("language", "ru") ?: "ru",
         wallpaperUri = prefs.getString("wallpaper_uri", "") ?: "",
