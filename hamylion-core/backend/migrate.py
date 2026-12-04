@@ -106,8 +106,11 @@ async def migrate():
                     VALUES (:version) ON CONFLICT (version) DO NOTHING
                 """), {"version": MIGRATION_VERSION})
 
-                # Runtime API/Worker role receives DML only, never schema ownership.
+                # Runtime API/Worker role must never be the privileged migration account.
                 if settings.APP_DB_USER and settings.APP_DB_PASSWORD:
+                    migration_user = await conn.scalar(text("SELECT current_user"))
+                    if settings.APP_DB_USER == migration_user:
+                        raise RuntimeError("HAMYLION_APP_DB_USER must differ from the migration database user")
                     role_exists = await conn.scalar(
                         text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :user)"),
                         {"user": settings.APP_DB_USER},
