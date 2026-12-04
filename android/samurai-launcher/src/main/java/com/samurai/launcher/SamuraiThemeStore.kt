@@ -26,6 +26,12 @@ data class SamuraiTheme(
 )
 
 object SamuraiThemeColors {
+    fun isValidHex(raw: String): Boolean {
+        val normalized = raw.trim().removePrefix("#")
+        return (normalized.length == 6 || normalized.length == 8) &&
+            runCatching { Color.parseColor("#$normalized") }.isSuccess
+    }
+
     fun parseHex(raw: String, fallback: Int): Int {
         val normalized = raw.trim().removePrefix("#")
         if (normalized.length != 6 && normalized.length != 8) return fallback
