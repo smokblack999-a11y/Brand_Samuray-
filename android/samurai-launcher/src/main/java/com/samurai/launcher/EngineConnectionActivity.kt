@@ -21,6 +21,7 @@ class EngineConnectionActivity : Activity() {
     private lateinit var token: EditText
     private lateinit var status: TextView
     private lateinit var verifyButton: Button
+    private lateinit var tasksButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,10 +53,16 @@ class EngineConnectionActivity : Activity() {
 
         verifyButton = button(tr("verify"), theme) { verifyAndSave() }
         root.addView(verifyButton, params())
+        tasksButton = button(tr("tasks"), theme) {
+            startActivity(Intent(this, EngineTasksActivity::class.java))
+        }
+        tasksButton.isEnabled = saved != null
+        root.addView(tasksButton, params())
         root.addView(button(tr("disconnect"), theme) {
             store.clear()
             endpoint.setText("")
             token.setText("")
+            tasksButton.isEnabled = false
             status.text = tr("cleared")
         }, params())
 
@@ -80,6 +87,7 @@ class EngineConnectionActivity : Activity() {
                 verifyButton.isEnabled = true
                 result.onSuccess { health ->
                     store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
+                    tasksButton.isEnabled = true
                     status.text = String.format(
                         Locale.ROOT,
                         tr("connected"),
