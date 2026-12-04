@@ -10,6 +10,9 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'samurai-core-'));
 const port = 18000 + Math.floor(Math.random() * 1000);
 const API_KEY = 'test-core-api-key-123456';
 const WEBHOOK_SECRET = 'test-webhook-secret-123456';
+const TENANT_X33_KEY = 'test-tenant-x33-key-1234567890123456';
+const TENANT_PILOT_1_KEY = 'test-tenant-pilot-1-key-123456789012';
+const TENANT_RCA_KEY = 'test-tenant-rca-key-1234567890123456';
 
 let child;
 let startupOutput = "";
@@ -31,6 +34,11 @@ test.before(async () => {
       AUTO_REPLY: 'false',
       OPENAI_API_KEY: '',
       CORE_API_KEY: API_KEY,
+      TENANT_API_KEYS_JSON: JSON.stringify({
+        'pilot-x33': TENANT_X33_KEY,
+        'pilot-1': TENANT_PILOT_1_KEY,
+        'pilot-rca': TENANT_RCA_KEY
+      }),
       TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
       MAX_MESSAGE_CHARS: '4000'
     },
@@ -96,12 +104,21 @@ test('protected API rejects missing key', async () => {
   assert.equal(r.status, 401);
 });
 
+test('revenue endpoints reject global API key even when caller spoofs X-Tenant-Id', async () => {
+  const r = await api('/api/revenue/summary', {
+    headers: { 'X-Tenant-Id': 'pilot-1' }
+  });
+  assert.equal(r.status, 403);
+  const body = await r.json();
+  assert.equal(body.error.code, 'TENANT_BINDING_REQUIRED');
+});
+
 test('X33 reservation endpoint fails closed when economic consistency is disabled', async () => {
   const old = process.env.X33_ENABLED;
   delete process.env.X33_ENABLED;
   const r = await api('/api/x33/reserve', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-x33' },
+    headers: { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-x33', 'X-API-Key': TENANT_X33_KEY },
     body: JSON.stringify({
       tenant_id: 'pilot-x33',
       event_id: 'event-1',
@@ -202,7 +219,7 @@ test('Telegram webhook requires secret and deduplicates business messages', asyn
 
 
 test('X27 revenue loop persists decision, attributes outcome and deduplicates outcome event', async () => {
-  const headers = { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-1' };
+  const headers = { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY };
   const decisionResponse = await api('/api/revenue/decision', {
     method: 'POST', headers,
     body: JSON.stringify({ leadScore: 80, intent: 'hot', dealValue: 800000, grossMargin: 0.25, triggerRelevance: 0.8, contactAllowed: true })
@@ -233,13 +250,13 @@ test('X27 revenue loop persists decision, attributes outcome and deduplicates ou
   const duplicateBody = await duplicate.json();
   assert.equal(duplicateBody.inserted, false);
 
-  const summary = await (await api('/api/revenue/summary', { headers: { 'X-Tenant-Id': 'pilot-1' } })).json();
+  const summary = await (await api('/api/revenue/summary', { headers: { 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY } })).json();
   assert.equal(summary.ok, true);
   assert.equal(summary.summary.outcomes, 1);
   assert.equal(summary.summary.attributableGrossProfitKZT, 150000);
   assert.equal(summary.summary.actualCostKZT, 5000);
 
-  const integrity = await (await api('/api/revenue/integrity', { headers: { 'X-Tenant-Id': 'pilot-1' } })).json();
+  const integrity = await (await api('/api/revenue/integrity', { headers: { 'X-Tenant-Id': 'pilot-1', 'X-API-Key': TENANT_PILOT_1_KEY } })).json();
   assert.equal(integrity.ok, true);
   assert.equal(integrity.integrity.ok, true);
   assert.equal(integrity.integrity.records, 4);
@@ -247,7 +264,7 @@ test('X27 revenue loop persists decision, attributes outcome and deduplicates ou
 test('X28 revenue RCA exposes hypothesis, evidence and monetary risk', async () => {
   const r = await api('/api/revenue/rca', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-rca' },
+    headers: { 'content-type': 'application/json', 'X-Tenant-Id': 'pilot-rca', 'X-API-Key': TENANT_RCA_KEY },
     body: JSON.stringify({
       responseSlaMinutes: 15,
       dealValue: 800000,

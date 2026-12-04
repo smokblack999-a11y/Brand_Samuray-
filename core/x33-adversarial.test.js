@@ -125,10 +125,9 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
     );
     assert.deepEqual(after.rows[0], before.rows[0]);
   } finally {
-    await pool.query("DELETE FROM economic_ledger WHERE tenant_id=$1", [tenant]);
-    await pool.query("DELETE FROM tenant_reservations WHERE tenant_id=$1", [tenant]);
-    await pool.query("DELETE FROM tenant_budgets WHERE tenant_id=$1", [tenant]);
-    await pool.query("DELETE FROM tenant_control_state WHERE tenant_id=$1", [tenant]);
+    // The economic ledger is intentionally append-only and references tenant state.
+    // This test uses a unique tenant ID in an ephemeral CI database; retain its rows
+    // rather than bypassing the production immutability trigger during cleanup.
     await pool.end();
   }
 });

@@ -28,7 +28,8 @@ const app = express();
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
 const WEBHOOK_SECRET = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
-const STRICT_TENANT_AUTH = String(process.env.STRICT_TENANT_AUTH || "false").toLowerCase() === "true";
+// Revenue endpoints always require tenant-bound API keys; this is not runtime-disableable.
+const STRICT_TENANT_AUTH = true;
 const REVENUE_SHADOW_MODE = String(process.env.REVENUE_SHADOW_MODE || "false").toLowerCase() === "true";
 const MAX_MESSAGE_CHARS = Math.max(100, Math.min(Number(process.env.MAX_MESSAGE_CHARS || 4000), 10000));
 const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
@@ -36,10 +37,35 @@ const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS 
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 
+function tenantBindings() {
+  try {
+    const bindings = JSON.parse(String(process.env.TENANT_API_KEYS_JSON || "{}"));
+    if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)) return null;
+    const entries = Object.entries(bindings);
+    if (!entries.length) return null;
+    const keys = entries.map(([, key]) => typeof key === "string" ? key.trim() : "");
+    const valid = entries.every(([tenantId, key]) =>
+      String(tenantId).trim().length > 0 &&
+      String(tenantId).trim().length <= 128 &&
+      typeof key === "string" &&
+      key.trim().length >= 32 &&
+      !safeEqual(key.trim(), API_KEY)
+    );
+    if (!valid || new Set(keys).size !== keys.length) return null;
+    return bindings;
+  } catch (_error) {
+    return null;
+  }
+}
+function hasTenantBindings() {
+  return Boolean(tenantBindings());
+}
+
 if (process.env.NODE_ENV === "production") {
   const missing = [];
   if (!API_KEY) missing.push("CORE_API_KEY");
   if (!WEBHOOK_SECRET) missing.push("TELEGRAM_WEBHOOK_SECRET");
+  if (!hasTenantBindings()) missing.push("TENANT_API_KEYS_JSON");
   if (missing.length) throw new Error(`Production startup blocked: missing ${missing.join(", ")}`);
 }
 
@@ -63,17 +89,13 @@ function safeEqual(expected, actual) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 function tenantBinding(req) {
-  const raw = String(process.env.TENANT_API_KEYS_JSON || "").trim();
-  if (!raw) return null;
-  try {
-    const bindings = JSON.parse(raw);
-    if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)) return null;
-    const supplied = String(req.get("X-API-Key") || "");
-    for (const [tenantId, key] of Object.entries(bindings)) {
-      if (safeEqual(key, supplied)) return String(tenantId).slice(0, 128);
-    }
-    return null;
-  } catch (_error) { return null; }
+  const bindings = tenantBindings();
+  if (!bindings) return null;
+  const supplied = String(req.get("X-API-Key") || "");
+  for (const [tenantId, key] of Object.entries(bindings)) {
+    if (safeEqual(key.trim(), supplied)) return String(tenantId).slice(0, 128);
+  }
+  return null;
 }
 function requireApiKey(req, res, next) {
   if (!API_KEY && !process.env.TENANT_API_KEYS_JSON) return res.status(503).json(errorBody("AUTH_NOT_CONFIGURED", "API authentication is not configured", req.requestId));
@@ -81,7 +103,8 @@ function requireApiKey(req, res, next) {
   const validGlobal = API_KEY && safeEqual(API_KEY, supplied);
   const boundTenant = tenantBinding(req);
   if (!validGlobal && !boundTenant) return res.status(401).json(errorBody("UNAUTHORIZED", "Unauthorized", req.requestId));
-  if (STRICT_TENANT_AUTH && !boundTenant) return res.status(403).json(errorBody("TENANT_BINDING_REQUIRED", "Tenant-bound API key required", req.requestId));
+  const tenantScoped = /^\/api\/(?:revenue|integrations|x33)(?:\/|$)/.test(req.path);
+  if (STRICT_TENANT_AUTH && tenantScoped && !boundTenant) return res.status(403).json(errorBody("TENANT_BINDING_REQUIRED", "Tenant-bound API key required for revenue APIs", req.requestId));
   req.tenantId = boundTenant || null;
   return next();
 }
@@ -99,7 +122,9 @@ function requestId(req, res, next) {
 }
 function revenueTenantId(req) {
   if (req.tenantId) return req.tenantId;
-  return String(req.get("X-Tenant-Id") || process.env.TENANT_ID || "default").trim().slice(0, 128) || "default";
+  const error = new Error("A tenant-bound API key is required for revenue operations");
+  error.code = "TENANT_BINDING_REQUIRED";
+  throw error;
 }
 
 app.use(requestId);
@@ -123,7 +148,7 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core"
 app.get("/ready", (req, res) => {
   try {
     const current = stats();
-    const ready = Boolean(API_KEY && WEBHOOK_SECRET && current && Number.isFinite(current.total));
+    const ready = Boolean(API_KEY && WEBHOOK_SECRET && hasTenantBindings() && current && Number.isFinite(current.total));
     return res.status(ready ? 200 : 503).json({ ok: ready, service: "SamuraiOS Core", ready, requestId: req.requestId });
   } catch (_error) {
     return res.status(503).json(errorBody("NOT_READY", "Service is not ready", req.requestId));
@@ -387,8 +412,8 @@ app.post("/api/x33/reserve", requireApiKey, leadRateLimit, async (req, res) => {
     if (!headerTenant || !bodyTenant) {
       return res.status(400).json(errorBody("X33_TENANT_REQUIRED", "X-Tenant-Id and tenant_id are required", req.requestId));
     }
-    if (headerTenant !== bodyTenant) {
-      return res.status(403).json(errorBody("X33_TENANT_MISMATCH", "Tenant header and body do not match", req.requestId));
+    if (headerTenant !== bodyTenant || !req.tenantId || headerTenant !== req.tenantId) {
+      return res.status(403).json(errorBody("X33_TENANT_MISMATCH", "Tenant header, body and API-key binding must match", req.requestId));
     }
     if (!x33Service.enabled()) {
       return res.status(503).json(errorBody("X33_DISABLED", "X33 economic reservation is disabled", req.requestId));
@@ -677,20 +702,19 @@ app.post("/api/telegram/send-photo", requireApiKey, async (req, res) => {
 });
 
 app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
-  res.sendStatus(200);
   try {
     const update = req.body || {};
     if (update.business_connection) {
       console.log(JSON.stringify({ event: "business_connection", id: update.business_connection.id, requestId: req.requestId }));
-      return;
+      return res.sendStatus(200);
     }
     const message = update.business_message;
-    if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) return;
+    if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) return res.sendStatus(200);
     const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
     const claim = claimEvent(eventKey, { source: "telegram_business", businessConnectionId: message.business_connection_id, chatId: message.chat.id, messageId: message.message_id, customer: message.from?.id || null, message: message.text });
     if (!claim.claimed) {
-      console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId }));
-      return;
+      console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId, status: claim.item?.status }));
+      return res.status(claim.item?.status === "completed" ? 200 : 503).end();
     }
     try {
              const result = await analyze(message.text, process.env.BUSINESS_NAME);
@@ -702,7 +726,9 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
          occurredAt: message.date ? new Date(Number(message.date) * 1000).toISOString() : new Date().toISOString(),
          responseSlaBreached: false,
          triggerRelevance: result.lead.intent === "hot" ? 0.8 : result.lead.intent === "warm" ? 0.5 : 0.2,
-         contactAllowed: true,
+         // No authoritative consent/opt-out registry is wired into this webhook yet.
+         // Fail closed: never authorize automated outbound contact from hard-coded defaults.
+         contactAllowed: false,
          customerOptedOut: false
        });
        const saved = updateLead(claim.item.id, { ...result.lead, reply: result.reply, revenueDecision: revenueDecision.record, status: "completed" });
@@ -733,16 +759,18 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
          channel: "telegram_business", chatId: message.chat.id, criticVerdict: killCritic.verdict,
          revenueGate, shadowMode: REVENUE_SHADOW_MODE
        });
-       updateLead(claim.item.id, { killCritic, execution: { executionId, status: sendAllowed ? "SENT" : (REVENUE_SHADOW_MODE ? "SHADOWED" : "BLOCKED"), shadowMode: REVENUE_SHADOW_MODE } });
+       updateLead(claim.item.id, { killCritic, execution: { executionId, status: sendAllowed ? "SENT" : (REVENUE_SHADOW_MODE ? "SHADOWED" : "BLOCKED"), shadowMode: REVENUE_SHADOW_MODE }, leaseUntil: null });
        if (sendAllowed) {
          await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
        }
+       return res.sendStatus(200);
        } catch (error) {
       updateLead(claim.item.id, { status: "failed", error: error.message });
       throw error;
     }
   } catch (error) {
     console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, error: error.message }));
+    if (!res.headersSent) return res.status(503).json(errorBody("TELEGRAM_EVENT_PROCESSING_FAILED", "Telegram event processing failed; retry delivery", req.requestId));
   }
 });
 
