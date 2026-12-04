@@ -166,3 +166,60 @@ async def test_websocket_ticket_is_single_use_under_concurrency():
     results = await asyncio.gather(consume(), consume())
     assert results.count("integration-project") == 1
     assert results.count(None) == 1
+
+
+@pytest.mark.asyncio
+async def test_migration_upgrades_legacy_schema_and_backfills_pending_events():
+    from sqlalchemy import text
+    from migrate import migrate
+
+    async with engine.begin() as conn:
+        await conn.execute(text(
+            "DROP TABLE IF EXISTS websocket_tickets, outbox, events, projects, schema_migrations CASCADE"
+        ))
+        await conn.execute(text("""
+            CREATE TABLE projects (
+                id VARCHAR(128) PRIMARY KEY,
+                api_key_hash VARCHAR(64) NOT NULL UNIQUE,
+                created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+            )
+        """))
+        await conn.execute(text("""
+            CREATE TABLE events (
+                id VARCHAR(64) PRIMARY KEY,
+                project_id VARCHAR(128) NOT NULL,
+                event_type VARCHAR(128) NOT NULL,
+                payload JSONB NOT NULL,
+                status VARCHAR(32) NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                idempotency_key VARCHAR(256) NOT NULL,
+                last_error TEXT NULL,
+                next_attempt_at TIMESTAMP WITHOUT TIME ZONE NULL,
+                created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+                dispatched_at TIMESTAMP WITHOUT TIME ZONE NULL,
+                delivered_at TIMESTAMP WITHOUT TIME ZONE NULL,
+                CONSTRAINT uq_event_project_idempotency UNIQUE(project_id, idempotency_key)
+            )
+        """))
+        for idx, status in enumerate(("queued", "queue_error", "processing", "delivered")):
+            await conn.execute(text("""
+                INSERT INTO events(id, project_id, event_type, payload, status, attempts, idempotency_key)
+                VALUES (:id, 'migration-project', 'lead_created', '{}'::jsonb, :status, 0, :idem)
+            """), {"id": f"legacy-{idx}", "status": status, "idem": f"legacy-idem-{idx}"})
+
+    await migrate()
+
+    async with SessionLocal() as session:
+        pending_outbox = await session.scalar(select(func.count()).select_from(Outbox))
+        queued_events = await session.scalar(
+            select(func.count()).select_from(Event).where(Event.status == "queued")
+        )
+        versions = await session.execute(text("SELECT version FROM schema_migrations"))
+        version_rows = versions.scalars().all()
+        streams = await session.execute(select(Outbox.stream_name))
+        stream_names = streams.scalars().all()
+
+    assert pending_outbox == 3
+    assert queued_events == 3
+    assert version_rows == ["0003_one_time_websocket_tickets"]
+    assert stream_names == [settings.STREAM] * 3
