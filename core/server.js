@@ -13,6 +13,8 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const autonomousEngine = require("./autonomous-engine");
+const autonomousEngineClient = autonomousEngine.createAutonomousEngineClient();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -74,6 +76,7 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const autonomousRateLimit = createRateLimiter({ windowMs: 60000, max: 20 });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -98,6 +101,102 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+function autonomousEngineError(res, error, requestId) {
+  const status = Number.isInteger(error.status) ? error.status : 502;
+  return res.status(status).json(errorBody(
+    error.code || "AUTONOMOUS_ENGINE_FAILED",
+    error.message || "Autonomous Engine request failed",
+    requestId
+  ));
+}
+
+app.get("/api/autonomous/health", requireApiKey, async (req, res) => {
+  try {
+    const engine = await autonomousEngineClient.health();
+    return res.json({ ok: true, engine, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.get("/api/autonomous/missions", requireApiKey, async (req, res) => {
+  try {
+    const missions = await autonomousEngineClient.listMissions();
+    return res.json({ ok: true, missions, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.post("/api/autonomous/missions", requireApiKey, autonomousRateLimit, async (req, res) => {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json(errorBody("INVALID_MISSION", "Mission body must be a JSON object", req.requestId));
+  }
+  try {
+    const mission = await autonomousEngineClient.createMission(req.body);
+    return res.status(201).json({ ok: true, mission, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.get("/api/autonomous/missions/:id", requireApiKey, async (req, res) => {
+  try {
+    const mission = await autonomousEngineClient.getMission(req.params.id);
+    return res.json({ ok: true, mission, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.get("/api/autonomous/missions/:id/events", requireApiKey, async (req, res) => {
+  try {
+    const events = await autonomousEngineClient.getEvents(req.params.id);
+    return res.json({ ok: true, events, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.post("/api/autonomous/missions/:id/plan", requireApiKey, autonomousRateLimit, async (req, res) => {
+  try {
+    const mission = await autonomousEngineClient.planMission(req.params.id);
+    return res.json({ ok: true, mission, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.post("/api/autonomous/missions/:id/run", requireApiKey, autonomousRateLimit, async (req, res) => {
+  try {
+    const result = await autonomousEngineClient.runMission(req.params.id);
+    return res.json({ ok: true, result, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.post("/api/autonomous/missions/:id/approve", requireApiKey, async (req, res) => {
+  if (typeof req.body?.approved !== "boolean") {
+    return res.status(400).json(errorBody("APPROVAL_REQUIRED", "approved must be a boolean", req.requestId));
+  }
+  try {
+    const result = await autonomousEngineClient.approveMission(req.params.id, req.body.approved);
+    return res.json({ ok: true, result, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
+app.post("/api/autonomous/missions/:id/stop", requireApiKey, async (req, res) => {
+  try {
+    const result = await autonomousEngineClient.stopMission(req.params.id);
+    return res.json({ ok: true, result, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
 
