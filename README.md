@@ -142,4 +142,4 @@ All bridge routes require the existing Core `X-API-Key`:
 | `POST /api/autonomous/missions/:id/approve` | Approve/reject one pending action |
 | `POST /api/autonomous/missions/:id/stop` | Stop execution |
 
-The bridge is optional and disabled by default. It does not deploy the engine, create credentials, start a mission automatically, or bypass the engine's own allowlist/approval policies. First verify the adapter tests and Core CI, then configure a private staging endpoint manually.
+The bridge is optional and disabled by default. It does not deploy the engine, create credentials, start a mission automatically, or bypass the engine's own allowlist/approval policies. First verify the adapter tests and Core CI, then configure a private staging endpoint manually. The Engine's default Docker Compose binds its port to `127.0.0.1`; a Core service on another host/container cannot use that loopback address. For remote Core, expose the Engine only through an authenticated HTTPS reverse proxy or a deliberately configured private TLS network. Do not point this bridge at a public plain-HTTP endpoint.
