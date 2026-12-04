@@ -2,6 +2,9 @@ package com.samurai.launcher
 
 import org.json.JSONObject
 import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -16,6 +19,8 @@ data class EngineHealth(
 )
 
 object EngineApiClient {
+    internal const val MAX_RESPONSE_BYTES = 1_048_576
+
     fun validateEndpoint(raw: String): String {
         val endpoint = raw.trim().trimEnd('/')
         val uri = URI(endpoint)
@@ -104,6 +109,25 @@ object EngineApiClient {
         )
     }
 
+    internal fun readBoundedResponse(input: InputStream?, maxBytes: Int = MAX_RESPONSE_BYTES): String {
+        if (input == null) return ""
+        require(maxBytes > 0) { "Response limit must be positive" }
+        val output = ByteArrayOutputStream(minOf(maxBytes, 8_192))
+        val buffer = ByteArray(8_192)
+        input.use { stream ->
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                if (output.size() + count > maxBytes) {
+                    throw IOException("Engine API response exceeds the $maxBytes-byte limit")
+                }
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
+    }
+
     private fun request(url: String, token: String?, method: String = "GET", body: String? = null): String {
         val connection = URL(url).openConnection() as HttpsURLConnection
         try {
@@ -121,12 +145,12 @@ object EngineApiClient {
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val responseBody = readBoundedResponse(stream)
             if (code !in 200..299) {
-                val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull().orEmpty()
+                val detail = runCatching { JSONObject(responseBody).optString("detail") }.getOrNull().orEmpty()
                 throw IllegalStateException(if (detail.isNotBlank()) "HTTP $code: $detail" else "HTTP $code")
             }
-            return body
+            return responseBody
         } finally {
             connection.disconnect()
         }
