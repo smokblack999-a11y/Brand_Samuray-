@@ -398,8 +398,12 @@ class MainActivity : ComponentActivity() {
         thread {
             try {
                 val bytes = photo.readBytes(); val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP); val meta = Vault.metadata(photo)
-                val caption = if (meta != null) "SamuraiOS | ${meta.optDouble("latitude", Double.NaN)}, ${meta.optDouble("longitude", Double.NaN)} | ±${meta.optDouble("accuracyMeters", 0.0)}m" else "SamuraiOS | ${photo.name}"
-                val json = "{\"chatId\":\"${jsonEscape(chatId)}\",\"fileName\":\"${jsonEscape(photo.name)}\",\"caption\":\"${jsonEscape(caption)}\",\"base64\":\"$base64\"}"
+                val latitude = meta?.optDouble("latitude", Double.NaN) ?: Double.NaN
+                val longitude = meta?.optDouble("longitude", Double.NaN) ?: Double.NaN
+                val hasLocation = latitude.isFinite() && latitude in -90.0..90.0 && longitude.isFinite() && longitude in -180.0..180.0
+                val caption = if (hasLocation) "SamuraiOS | $latitude, $longitude | ±${meta?.optDouble("accuracyMeters", 0.0) ?: 0.0}m" else "SamuraiOS | ${photo.name}"
+                val locationJson = if (hasLocation) ",\"latitude\":$latitude,\"longitude\":$longitude" else ""
+                val json = "{\"chatId\":\"${jsonEscape(chatId)}\",\"fileName\":\"${jsonEscape(photo.name)}\",\"caption\":\"${jsonEscape(caption)}\",\"base64\":\"$base64\"$locationJson}"
                 apiPost("/api/telegram/send-photo", json) { result -> mainHandler.post { outputText.text = result } }
             } catch (e: Exception) { mainHandler.post { outputText.text = "ERROR: ${e.javaClass.simpleName}: ${e.message}" } }
         }
@@ -436,7 +440,7 @@ class MainActivity : ComponentActivity() {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 5000; readTimeout = 30000; useCaches = false; doOutput = true
+                    requestMethod = "POST"; connectTimeout = 5000; readTimeout = if (path == "/api/telegram/send-photo") 75000 else 30000; useCaches = false; doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8"); setRequestProperty("Accept", "application/json")
                     if (coreApiKey.isNotBlank()) setRequestProperty("X-API-Key", coreApiKey)
                     setRequestProperty("X-Request-ID", UUID.randomUUID().toString())
