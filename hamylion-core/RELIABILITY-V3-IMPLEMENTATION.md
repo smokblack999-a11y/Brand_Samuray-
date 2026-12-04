@@ -8,24 +8,24 @@ The existing working branch is not modified.
 
 | Area | Code status | Runtime verification |
 |---|---|---|
-| Event + Outbox same PostgreSQL transaction | CODE EXISTS | NOT VERIFIED |
-| Outbox publisher with row locks and lease token | CODE EXISTS | NOT VERIFIED |
-| Replay/stale recovery routed through Outbox | CODE EXISTS | NOT VERIFIED |
-| Worker atomic processing lease | CODE EXISTS | NOT VERIFIED |
-| Versioned migration runner with advisory lock | CODE EXISTS | NOT VERIFIED |
-| Backfill of legacy queued/queue_error events | CODE EXISTS | NOT VERIFIED |
-| Compose health and migration ordering | CODE EXISTS | NOT VERIFIED |
-| Hashed, expiring, one-use WebSocket ticket | CODE EXISTS | NOT VERIFIED |
-| PostgreSQL + Redis integration tests | NOT IMPLEMENTED | BLOCKED |
-| Migration upgrade/concurrency tests | NOT IMPLEMENTED | BLOCKED |
-| Failure-injection and multi-worker tests | NOT IMPLEMENTED | BLOCKED |
-| Isolated staging deployment | NOT IMPLEMENTED | BLOCKED |
+| Event + Outbox same PostgreSQL transaction | CODE EXISTS | PASS — integration CI |
+| Outbox publisher with row locks and lease token | CODE EXISTS | PASS — integration CI |
+| Replay/stale recovery routed through Outbox | CODE EXISTS | CODE EXISTS; runtime path NOT VERIFIED |
+| Worker atomic processing lease | CODE EXISTS | PASS — concurrent claim test |
+| Migration runner with advisory lock | CODE EXISTS | PASS — legacy upgrade + concurrent runner test |
+| Backfill of legacy queued/queue_error/processing events | CODE EXISTS | PASS — integration CI |
+| Compose health and migration ordering | CODE EXISTS | PASS — YAML structure check; startup NOT VERIFIED |
+| Hashed, expiring, one-use WebSocket ticket | CODE EXISTS | PASS — atomic single-use test |
+| PostgreSQL + Redis integration tests | CODE EXISTS | PASS — 6 integration tests |
+| Migration upgrade/concurrency tests | CODE EXISTS | PASS — integration CI |
+| Redis outage, DLQ and concurrent-claim tests | CODE EXISTS | PASS — integration CI |
+| Full Compose startup, crash-injection, reverse-proxy, isolated staging | NOT IMPLEMENTED | BLOCKED |
 
 ## Required architecture
 
 1. **Transactional event acceptance**
    - Insert `events` and `outbox` rows in one PostgreSQL transaction.
-   - Enforce per-project idempotency with a database unique constraint.
+   - Enforce per-project idempotency with a database unique constraint. Reuse of the same key with a different event type or payload returns HTTP 409.
    - Do not publish to Redis from the HTTP request handler.
    - Return accepted/queued only after the database transaction commits.
 
@@ -74,7 +74,7 @@ The existing working branch is not modified.
 - Worker crash while processing: lease expiry permits recovery.
 - Replay and stale recovery use Outbox only.
 - Migration runs on an empty database and upgrades the previous schema, including legacy queue_error backfill.
-- Two migration runners do not execute the same migration concurrently.
+- Two migration runners serialize through the PostgreSQL advisory lock; verified by an integration test.
 - Compose waits for healthy dependencies and successful migrations.
 - WebSocket ticket expires, cannot be reused, and cannot cross project boundaries.
 - Reverse-proxy access logs redact the WebSocket ticket.
@@ -88,4 +88,4 @@ The existing working branch is not modified.
 
 ## Release gate
 
-No production-ready status until unit tests, PostgreSQL+Redis integration tests, migration tests, Compose startup tests, reverse-proxy log review, and a failure/recovery test matrix pass in an isolated staging environment.
+PostgreSQL+Redis integration tests (6 scenarios), legacy schema backfill, concurrent migration runner, static compilation, Compose YAML structure, and whitespace checks passed in GitHub Actions. Production-ready status remains blocked until full Compose startup, crash/recovery injection, reverse-proxy log review, backup/restore, and an isolated staging test matrix pass.
