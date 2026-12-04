@@ -113,7 +113,7 @@ async def migrate():
                         {"user": settings.APP_DB_USER},
                     )
                     role_template = (
-                        "SELECT format('ALTER ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT LOGIN PASSWORD %L', :user, :password)"
+                        "SELECT format('ALTER ROLE %I WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT LOGIN PASSWORD %L', CAST(:user AS text), CAST(:password AS text))"
                         if role_exists else
                         "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :user, :password)"
                     )
@@ -123,12 +123,12 @@ async def migrate():
                     )
                     await conn.execute(text(role_sql))
                     grants = [
-                        "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :role)",
-                        "SELECT format('GRANT USAGE ON SCHEMA public TO %I', :role)",
+                        "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), CAST(:role AS text))",
+                        "SELECT format('GRANT USAGE ON SCHEMA public TO %I', CAST(:role AS text))",
                         "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :role)",
                         "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :role)",
-                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', current_user, :role)",
-                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', current_user, :role)",
+                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', current_user, CAST(:role AS text))",
+                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', current_user, CAST(:role AS text))",
                     ]
                     for statement in grants:
                         sql = await conn.scalar(text(statement), {"role": settings.APP_DB_USER})
