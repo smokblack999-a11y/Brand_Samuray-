@@ -1,14 +1,15 @@
 import hashlib
+import secrets
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from .auth import authenticate_api_key, ensure_bootstrap_project, validate_api_key
+from .auth import ensure_bootstrap_project, validate_api_key
 from .db import SessionLocal
-from .models import Event, Outbox
+from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
 
@@ -176,20 +177,40 @@ async def list_events(
     return {"events": [_event_dict(row) for row in rows]}
 
 
+@app.post("/v1/ws-ticket")
+async def create_websocket_ticket(project_id: str = Depends(validate_api_key)):
+    raw_ticket = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
+    now = datetime.utcnow()
+    async with SessionLocal() as session:
+        session.add(WebSocketTicket(
+            token_hash=token_hash,
+            project_id=project_id,
+            expires_at=now + timedelta(seconds=45),
+        ))
+        await session.commit()
+    # Only the hash is persisted. The raw ticket is returned once to the authenticated client.
+    return {"ticket": raw_ticket, "expires_in_seconds": 45}
+
+
 @app.websocket("/v1/ws")
-async def websocket_endpoint(
-    websocket: WebSocket,
-    project_id: str = Query("default-project"),
-    api_key: str | None = Query(default=None),
-):
-    # Legacy query-key authentication remains temporarily for client compatibility.
-    # It is a known security debt and will be replaced with one-use tickets.
-    try:
-        authenticated_project = await authenticate_api_key(api_key)
-        if authenticated_project != project_id:
-            await websocket.close(code=1008)
-            return
-    except HTTPException:
+async def websocket_endpoint(websocket: WebSocket, ticket: str = Query(...)):
+    token_hash = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+    now = datetime.utcnow()
+    async with SessionLocal() as session:
+        result = await session.execute(
+            update(WebSocketTicket)
+            .where(
+                WebSocketTicket.token_hash == token_hash,
+                WebSocketTicket.expires_at > now,
+                WebSocketTicket.used_at.is_(None),
+            )
+            .values(used_at=now)
+            .returning(WebSocketTicket.project_id)
+        )
+        project_id = result.scalar_one_or_none()
+        await session.commit()
+    if not project_id:
         await websocket.close(code=1008)
         return
 
