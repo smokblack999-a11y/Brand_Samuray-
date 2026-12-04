@@ -74,7 +74,7 @@ object EngineApiClient {
         }
     }
 
-    private fun validateTaskId(taskId: String): String {
+    internal fun validateTaskId(taskId: String): String {
         require(taskId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Некорректный ID задачи" }
         return taskId
     }
