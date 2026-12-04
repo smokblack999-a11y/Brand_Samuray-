@@ -132,3 +132,26 @@ test("engineConfig rejects control characters in token and normalizes invalid ti
   const config = engineConfig({ ...env, SAMURAI_AUTONOMOUS_ENGINE_TIMEOUT_MS: "not-a-number" });
   assert.equal(config.timeoutMs, 15000);
 });
+
+
+
+test("manual mission plans are proxied to the dedicated no-LLM endpoint", async () => {
+  const calls = [];
+  const client = createAutonomousEngineClient({
+    env,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return { ok: true, status: 200, json: async () => ({ id: "mission-123", status: "planned" }) };
+    },
+  });
+  const plan = {
+    title: "Manual plan",
+    summary: "No external planner required",
+    steps: [{ id: "inspect", action: "inspect" }],
+  };
+  await client.planManualMission("mission-123", plan);
+  assert.equal(calls[0].url, "https://engine.example.test/api/tasks/mission-123/plan/manual");
+  assert.equal(calls[0].options.method, "POST");
+  assert.equal(calls[0].options.redirect, "error");
+  assert.deepEqual(JSON.parse(calls[0].options.body), plan);
+});
