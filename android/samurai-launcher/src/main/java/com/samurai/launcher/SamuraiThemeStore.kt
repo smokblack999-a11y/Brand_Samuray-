@@ -73,6 +73,12 @@ class SamuraiThemeStore(context: Context) {
         prefs.edit().putString("button_image_$safeId", uri).apply()
     }
 
+    fun clearButtonImages() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("button_image_") }.forEach(editor::remove)
+        editor.apply()
+    }
+
     fun buttonBackground(context: Context, theme: SamuraiTheme, buttonId: String = "all"): Drawable {
         val fallback = GradientDrawable().apply {
             setColor(theme.raised)
