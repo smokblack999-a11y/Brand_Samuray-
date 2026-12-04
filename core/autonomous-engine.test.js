@@ -54,6 +54,7 @@ test("createMission sends the Core-held bearer token and JSON payload", async ()
   assert.deepEqual(result, { id: "mission-123", status: "draft" });
   assert.equal(calls[0].url, "https://engine.example.test/api/tasks");
   assert.equal(calls[0].options.method, "POST");
+  assert.equal(calls[0].options.redirect, "error");
   assert.equal(calls[0].options.headers.Authorization, "Bearer test-secret");
   assert.equal(calls[0].options.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(calls[0].options.body), payload);
