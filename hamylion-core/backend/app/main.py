@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import authenticate_api_key, ensure_bootstrap_project, validate_api_key
-from .db import SessionLocal, engine
-from .models import Base, Event, Outbox
+from .db import SessionLocal
+from .models import Event, Outbox
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
 
@@ -17,10 +17,7 @@ app = FastAPI(title="HAMYLION Core", version="3.1.0")
 
 @app.on_event("startup")
 async def startup():
-    # Temporary compatibility bootstrap. Replaced by the versioned migration runner
-    # in the next reliability slice; do not treat create_all as a migration system.
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema is provisioned by the one-shot migration service before API startup.
     await ensure_bootstrap_project()
 
 
