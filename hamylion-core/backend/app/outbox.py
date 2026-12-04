@@ -39,13 +39,13 @@ async def publish_batch() -> int:
                 row.lock_token = token
                 row.locked_until = now + timedelta(seconds=LEASE_SECONDS)
                 row.attempts += 1
-                claimed.append((row.id, row.event_payload))
+                claimed.append((row.id, row.event_payload, row.stream_name or settings.STREAM))
 
     published = 0
-    for outbox_id, payload in claimed:
+    for outbox_id, payload, row_stream_name in claimed:
         try:
             await redis_client.xadd(
-                settings.STREAM,
+                row_stream_name,
                 {"event": json.dumps(payload, separators=(",", ":"))},
             )
         except Exception as exc:
