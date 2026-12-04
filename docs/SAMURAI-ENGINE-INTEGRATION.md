@@ -1,6 +1,6 @@
 # SAMURAI X10 ↔ Autonomous Engine integration contract
 
-Status: **PARTIAL CLIENT IMPLEMENTED — CONNECTION CHECK ONLY**
+Status: **PARTIAL CLIENT IMPLEMENTED — TASK READ / DRAFT CREATE ONLY**
 
 This launcher is the Android control surface. The separate repository
 `smokblack999-a11y/SAMURAI-Autonomous-Engine` remains the execution service.
@@ -42,7 +42,7 @@ Implemented in the launcher branch:
 - Explicit Connect / Disconnect screen; credentials are saved only after both checks succeed.
 - Redirect following is disabled; request and read timeouts are bounded.
 
-The task console now supports authenticated task listing and creating draft-only tasks through POST /api/tasks. It sets run_mode=dry_run, disables screenshots and page-context transfer, and does not call the planner. Not implemented yet: plan generation, plan review, approval, execution, event polling, result receipts, and reconnect/backoff UI.
+The task console supports authenticated task listing and draft-only task creation through POST /api/tasks. New tasks use run_mode=dry_run, screenshots off and page-context transfer off; the launcher does not call the planner. A read-only task detail screen reads GET /api/tasks/{id}, GET /api/tasks/{id}/events and GET /api/tasks/{id}/audit, displaying the task projection, plan summary/steps, event metadata and audit-chain status. Task IDs are restricted to a conservative path-safe character set before URL construction. Raw event messages are intentionally not rendered in the mobile UI. Not implemented: plan generation/editing, approval, execution, stop control, live event polling, result receipts, and reconnect/backoff UI.
 
 ## Task creation payload
 
