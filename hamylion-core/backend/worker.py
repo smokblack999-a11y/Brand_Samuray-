@@ -157,6 +157,11 @@ async def mark_failed(event_id: str, owner: str, exc: Exception):
             event = result.scalar_one_or_none()
             if not event:
                 return
+            if event.status == "delivered":
+                # A client ACK is authoritative; a late worker exception must not reopen it.
+                event.processing_started_at = None
+                event.processing_owner = None
+                return
             error = str(exc)[:2000]
             event.last_error = error
             event.processing_started_at = None
