@@ -44,6 +44,31 @@ class EngineApiClientTest {
     }
 
     @Test
+    fun acceptsHttpsTaskStartUrl() {
+        assertEquals(
+            "https://example.com/start",
+            EngineApiClient.validateTaskStartUrl(" https://example.com/start ")
+        )
+    }
+
+    @Test
+    fun rejectsHttpTaskStartUrl() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateTaskStartUrl("http://example.com/start")
+        }
+    }
+
+    @Test
+    fun rejectsTaskStartUrlWithCredentialsOrFragment() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateTaskStartUrl("https://user:pass@example.com/start")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateTaskStartUrl("https://example.com/start#token")
+        }
+    }
+
+    @Test
     fun readsResponseAtExactByteLimit() {
         val body = "12345678"
         assertEquals(body, EngineApiClient.readBoundedResponse(ByteArrayInputStream(body.toByteArray()), 8))
