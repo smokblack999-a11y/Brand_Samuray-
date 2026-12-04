@@ -105,11 +105,37 @@ async def migrate():
                     INSERT INTO schema_migrations(version)
                     VALUES (:version) ON CONFLICT (version) DO NOTHING
                 """), {"version": MIGRATION_VERSION})
+
+                # Runtime API/Worker role receives DML only, never schema ownership.
+                if settings.APP_DB_USER and settings.APP_DB_PASSWORD:
+                    role_sql = await conn.scalar(
+                        text("""
+                            SELECT format(
+                                'DO $do$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %L) THEN CREATE ROLE %I LOGIN PASSWORD %L; ELSE ALTER ROLE %I WITH LOGIN PASSWORD %L; END IF; END $do$;',
+                                :user, :user, :password, :user, :password
+                            )
+                        """),
+                        {"user": settings.APP_DB_USER, "password": settings.APP_DB_PASSWORD},
+                    )
+                    await conn.execute(text(role_sql))
+                    grants = [
+                        "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :role)",
+                        "SELECT format('GRANT USAGE ON SCHEMA public TO %I', :role)",
+                        "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :role)",
+                        "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :role)",
+                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', current_user, :role)",
+                        "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', current_user, :role)",
+                    ]
+                    for statement in grants:
+                        sql = await conn.scalar(text(statement), {"role": settings.APP_DB_USER})
+                        await conn.execute(text(sql))
             await conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
             await conn.commit()
         except Exception:
             # Closing the connection releases the session-scoped advisory lock.
             raise
+        finally:
+            await engine.dispose()
 
 
 if __name__ == "__main__":
