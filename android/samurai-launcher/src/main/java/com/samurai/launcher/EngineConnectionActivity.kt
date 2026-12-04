@@ -56,7 +56,7 @@ class EngineConnectionActivity : Activity() {
         tasksButton = button(tr("tasks"), theme) {
             startActivity(Intent(this, EngineTasksActivity::class.java))
         }
-        tasksButton.isEnabled = saved != null
+        tasksButton.isEnabled = false
         root.addView(tasksButton, params())
         root.addView(button(tr("disconnect"), theme) {
             store.clear()
