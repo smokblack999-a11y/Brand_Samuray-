@@ -138,6 +138,7 @@ All bridge routes require the existing Core `X-API-Key`:
 | `GET /api/autonomous/missions/:id` | Read mission |
 | `GET /api/autonomous/missions/:id/events` | Read execution events |
 | `POST /api/autonomous/missions/:id/plan` | Build a plan |
+| `POST /api/autonomous/missions/:id/plan/manual` | Submit a locally validated manual plan without an LLM call |
 | `POST /api/autonomous/missions/:id/run` | Start execution |
 | `POST /api/autonomous/missions/:id/approve` | Approve/reject one pending action |
 | `POST /api/autonomous/missions/:id/stop` | Stop execution |
