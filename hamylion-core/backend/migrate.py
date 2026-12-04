@@ -108,13 +108,17 @@ async def migrate():
 
                 # Runtime API/Worker role receives DML only, never schema ownership.
                 if settings.APP_DB_USER and settings.APP_DB_PASSWORD:
+                    role_exists = await conn.scalar(
+                        text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :user)"),
+                        {"user": settings.APP_DB_USER},
+                    )
+                    role_template = (
+                        "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :user, :password)"
+                        if role_exists else
+                        "SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :user, :password)"
+                    )
                     role_sql = await conn.scalar(
-                        text("""
-                            SELECT format(
-                                'DO $do$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %L) THEN CREATE ROLE %I LOGIN PASSWORD %L; ELSE ALTER ROLE %I WITH LOGIN PASSWORD %L; END IF; END $do$;',
-                                :user, :user, :password, :user, :password
-                            )
-                        """),
+                        text(role_template),
                         {"user": settings.APP_DB_USER, "password": settings.APP_DB_PASSWORD},
                     )
                     await conn.execute(text(role_sql))
