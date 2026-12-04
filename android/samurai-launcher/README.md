@@ -16,7 +16,7 @@ Native Android HOME launcher module. Current design direction: **deep graphite /
 - Primary launcher shell and Theme Studio controls are localized in Russian, Kazakh and English; some app labels and diagnostics remain system/default language.
 - Gallery images can be assigned globally or independently to Telegram, Camera + GPS, SAMURAI OS and System command buttons.
 - Live color preview while editing is implemented. Theme export/import, widgets, gesture engine and per-icon theming are not implemented.
-- Secure engine connection is implemented for HTTPS health + authenticated directions checks; API token is encrypted with Android Keystore AES-GCM. Task creation, planning, approval, execution and live task console remain unimplemented. See `docs/SAMURAI-ENGINE-INTEGRATION.md`.
+- Secure engine connection is implemented for HTTPS health + authenticated directions checks; API token is encrypted with Android Keystore AES-GCM. The task console lists tasks and creates draft-only tasks (dry_run); plan generation, approval, execution and event streaming remain unimplemented. See `docs/SAMURAI-ENGINE-INTEGRATION.md`.
 - No control of Android security permissions, cellular network, VPN or system kill switch.
 - No production signing or Play Store publishing.
 - Physical Samsung Galaxy A54 acceptance remains separate from emulator/CI testing.
