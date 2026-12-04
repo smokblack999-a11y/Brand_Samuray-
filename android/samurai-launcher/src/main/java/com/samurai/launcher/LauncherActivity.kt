@@ -65,8 +65,8 @@ class LauncherActivity : Activity() {
     private val clockTick = object : Runnable {
         override fun run() {
             if (::clockView.isInitialized) {
-                clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", Locale.getDefault())
+                clockView.text = SimpleDateFormat("HH:mm", themeLocale()).format(Date())
+                dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", themeLocale())
                     .format(Date()).uppercase(Locale.getDefault())
             }
             handler.postDelayed(this, 30_000L)
@@ -102,6 +102,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildHome() {
+        window.statusBarColor = black
+        window.navigationBarColor = black
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = themeStore.wallpaper(this@LauncherActivity, theme) ?: ColorDrawable(black)
@@ -187,7 +189,7 @@ class LauncherActivity : Activity() {
         content.addView(label(tr("favorite_hint"), 10f, muted, false))
         favoritesList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = panel(surface, Color.rgb(45, 45, 51), 12)
+            background = panel(surface, crimsonDark, 12)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         content.addView(favoritesList, marginParams(bottom = 18))
@@ -209,7 +211,7 @@ class LauncherActivity : Activity() {
             setTextColor(white)
             setHintTextColor(muted)
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = panel(surfaceRaised, Color.rgb(65, 42, 48), 10)
+            background = panel(surfaceRaised, crimsonDark, 10)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -301,7 +303,7 @@ class LauncherActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(11), dp(9), dp(11), dp(9))
-            background = panel(surface, Color.rgb(39, 39, 45), 10)
+            background = panel(surface, crimsonDark, 10)
             isClickable = true
             isFocusable = true
             setOnClickListener { launchApp(app) }
@@ -383,6 +385,12 @@ class LauncherActivity : Activity() {
         prefs.edit().putString("favorites_ordered", favorites.joinToString("\n")).apply()
         renderFavorites()
         renderApps(search.text.toString())
+    }
+
+    private fun themeLocale(): Locale = when (theme.language) {
+        "kk" -> Locale("kk", "KZ")
+        "en" -> Locale.ENGLISH
+        else -> Locale("ru", "RU")
     }
 
     private fun tr(key: String): String = LauncherStrings.get(theme.language, key)
