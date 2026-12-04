@@ -77,4 +77,4 @@ jobs:
       - name: Install backend and test dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Run PostgreSQL and Redis integration tests
-        run: pytest -q
+        run: python -m pytest -q
