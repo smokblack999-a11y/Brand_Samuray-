@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, or_, select, update
 
 from app.config import settings
 from app.db import SessionLocal
@@ -116,7 +116,7 @@ async def process(message_id, fields):
                 update(Event)
                 .where(Event.id == event_id, Event.processing_owner == owner)
                 .values(
-                    status="dispatched",
+                    status=case((Event.status == "delivered", "delivered"), else_="dispatched"),
                     dispatched_at=datetime.utcnow(),
                     last_error=None,
                     processing_started_at=None,
