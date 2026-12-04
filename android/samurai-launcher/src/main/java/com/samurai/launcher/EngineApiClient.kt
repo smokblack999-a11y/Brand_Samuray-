@@ -35,6 +35,17 @@ object EngineApiClient {
         return endpoint
     }
 
+    internal fun validateTaskStartUrl(raw: String): String {
+        val value = raw.trim()
+        val uri = URI(value)
+        require(uri.scheme.equals("https", ignoreCase = true)) { "Для стартового сайта требуется HTTPS" }
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null) {
+            "Стартовый URL должен содержать публичный адрес без логина и пароля"
+        }
+        require(uri.fragment == null) { "Убери fragment из стартового URL" }
+        return value
+    }
+
     fun verify(endpointRaw: String, token: String): EngineHealth {
         val endpoint = validateEndpoint(endpointRaw)
         val health = JSONObject(request("$endpoint/api/health", null))
@@ -76,6 +87,7 @@ object EngineApiClient {
         require(name.isNotBlank() && name.length <= 120) { "Название задачи: 1–120 символов" }
         require(goal.trim().length in 10..5000) { "Описание задачи: 10–5000 символов" }
         require(startUrl.trim().length in 8..2048) { "Укажи полный стартовый URL" }
+        val safeStartUrl = validateTaskStartUrl(startUrl)
         require(successUrlMarker.isNotBlank() && successUrlMarker.length <= 300) { "Укажи критерий успешного URL" }
         require(alternateTextMarker.isNotBlank() && alternateTextMarker.length <= 300) { "Укажи альтернативный текстовый критерий" }
 
@@ -83,7 +95,7 @@ object EngineApiClient {
             .put("name", name.trim())
             .put("direction", "website_automation")
             .put("goal", goal.trim())
-            .put("start_url", startUrl.trim())
+            .put("start_url", safeStartUrl)
             .put("reference_urls", JSONArray())
             .put("allowed_domains", JSONArray())
             .put("outcome_a", JSONObject()
