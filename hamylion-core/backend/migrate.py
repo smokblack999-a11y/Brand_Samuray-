@@ -106,6 +106,9 @@ async def migrate():
                     VALUES (:version) ON CONFLICT (version) DO NOTHING
                 """), {"version": MIGRATION_VERSION})
 
+                # This Compose database is dedicated to HAMYLION; prevent inherited PUBLIC CREATE.
+                await conn.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
+
                 # Runtime API/Worker role must never be the privileged migration account.
                 if settings.APP_DB_USER and settings.APP_DB_PASSWORD:
                     migration_user = await conn.scalar(text("SELECT current_user"))
@@ -136,6 +139,11 @@ async def migrate():
                     for statement in grants:
                         sql = await conn.scalar(text(statement), {"role": settings.APP_DB_USER})
                         await conn.execute(text(sql))
+                    revoke_sql = await conn.scalar(
+                        text("SELECT format('REVOKE ALL PRIVILEGES ON TABLE schema_migrations FROM %I', CAST(:role AS text))"),
+                        {"role": settings.APP_DB_USER},
+                    )
+                    await conn.execute(text(revoke_sql))
             await conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": LOCK_KEY})
             await conn.commit()
         except Exception:
