@@ -93,16 +93,27 @@ class EngineConnectionActivity : Activity() {
                 verifyButton.isEnabled = true
                 disconnectButton.isEnabled = true
                 result.onSuccess { health ->
-                    store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
-                    tasksButton.isEnabled = true
-                    status.text = String.format(
-                        Locale.ROOT,
-                        tr("connected"),
-                        health.version,
-                        if (health.plannerConfigured) tr("yes") else tr("no"),
-                        health.maxActions
-                    )
+                    runCatching {
+                        store.save(EngineConnection(EngineApiClient.validateEndpoint(endpointValue), tokenValue))
+                    }.onSuccess {
+                        tasksButton.isEnabled = true
+                        status.text = String.format(
+                            Locale.ROOT,
+                            tr("connected"),
+                            health.version,
+                            if (health.plannerConfigured) tr("yes") else tr("no"),
+                            health.maxActions
+                        )
+                    }.onFailure { error ->
+                        tasksButton.isEnabled = false
+                        status.text = String.format(
+                            Locale.ROOT,
+                            tr("save_failed"),
+                            error.message ?: tr("unknown_error")
+                        )
+                    }
                 }.onFailure { error ->
+                    tasksButton.isEnabled = false
                     status.text = String.format(Locale.ROOT, tr("failed"), error.message ?: tr("unknown_error"))
                 }
             }
