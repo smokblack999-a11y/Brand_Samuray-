@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -339,3 +340,172 @@ async def test_stale_legacy_dispatch_recreates_missing_outbox(isolated_services)
     assert outbox.published_at is None
     assert outbox.stream_name == settings.STREAM
     assert outbox.event_payload["id"] == event_id
+
+
+class _CrashOnEnter:
+    async def __aenter__(self):
+        raise SystemExit("simulated process termination")
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+@pytest.mark.asyncio
+async def test_outbox_crash_after_xadd_recovers_with_documented_duplicate(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    test_redis = isolated_services["redis"]
+    event_id = "evt_" + uuid4().hex
+    async with sessions() as session:
+        session.add(Outbox(
+            id="obx_" + uuid4().hex,
+            event_id=event_id,
+            project_id="integration-project",
+            event_payload={"id": event_id, "project_id": "integration-project", "type": "crash_test", "payload": {}},
+            stream_name=settings.STREAM,
+            next_attempt_at=datetime.utcnow() - timedelta(seconds=1),
+        ))
+        await session.commit()
+
+    calls = 0
+
+    def crash_after_publish():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            return _CrashOnEnter()
+        return sessions()
+
+    monkeypatch.setattr(outbox_module, "SessionLocal", crash_after_publish)
+    with pytest.raises(SystemExit, match="simulated process termination"):
+        await publish_batch()
+
+    # Redis accepted the first XADD, but the process died before marking the row published.
+    assert await test_redis.xlen(settings.STREAM) == 1
+    monkeypatch.setattr(outbox_module, "SessionLocal", sessions)
+
+    async with sessions() as session:
+        row = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
+        assert row.published_at is None
+        assert row.lock_token is not None
+        row.locked_until = datetime.utcnow() - timedelta(seconds=1)
+        await session.commit()
+
+    assert await publish_batch() == 1
+    assert await test_redis.xlen(settings.STREAM) == 2
+
+    async with sessions() as session:
+        row = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
+        assert row.published_at is not None
+
+
+@pytest.mark.asyncio
+async def test_worker_crash_after_websocket_send_rearms_event_after_lease_expiry(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    test_redis = isolated_services["redis"]
+    event_id = "evt_" + uuid4().hex
+    payload = {
+        "id": event_id,
+        "project_id": "integration-project",
+        "type": "lead_created",
+        "payload": {"lead_id": 71},
+    }
+
+    async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="lead_created",
+            payload={"lead_id": 71},
+            status="queued",
+            attempts=0,
+            idempotency_key=uuid4().hex,
+        ))
+        session.add(Outbox(
+            id="obx_" + uuid4().hex,
+            event_id=event_id,
+            project_id="integration-project",
+            event_payload=payload,
+            stream_name=settings.STREAM,
+            published_at=datetime.utcnow(),
+        ))
+        await session.commit()
+
+    await test_redis.xgroup_create(settings.STREAM, settings.GROUP, id="0", mkstream=True)
+    await test_redis.xadd(settings.STREAM, {"event": json.dumps(payload)})
+    received = await test_redis.xreadgroup(
+        settings.GROUP, "worker-before-crash", {settings.STREAM: ">"}, count=1, block=1
+    )
+    message_id, fields = received[0][1][0]
+
+    async def delivered_to_socket(project_id, message):
+        return 1
+
+    monkeypatch.setattr(worker_module.manager, "broadcast", delivered_to_socket)
+    calls = 0
+
+    def crash_before_db_finalize():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            return _CrashOnEnter()
+        return sessions()
+
+    monkeypatch.setattr(worker_module, "SessionLocal", crash_before_db_finalize)
+    with pytest.raises(SystemExit, match="simulated process termination"):
+        await worker_module.process(message_id, fields)
+
+    pending = await test_redis.xpending(settings.STREAM, settings.GROUP)
+    assert pending["pending"] == 1
+    monkeypatch.setattr(worker_module, "SessionLocal", sessions)
+
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        assert event.status == "processing"
+        event.processing_started_at = datetime.utcnow() - timedelta(
+            seconds=max(30, settings.ACK_TIMEOUT_SECONDS) + 5
+        )
+        await session.commit()
+
+    await worker_module.requeue_stale()
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        outbox = (await session.execute(select(Outbox).where(Outbox.event_id == event_id))).scalar_one()
+        assert event.status == "queued"
+        assert event.processing_owner is None
+        assert outbox.published_at is None
+
+    assert await publish_batch() == 1
+    assert await test_redis.xlen(settings.STREAM) == 2
+
+
+@pytest.mark.asyncio
+async def test_delivery_ack_cannot_be_reopened_by_late_worker_failure(isolated_services):
+    sessions = isolated_services["sessions"]
+    event_id = "evt_" + uuid4().hex
+    owner = "worker-" + uuid4().hex
+    async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="lead_created",
+            payload={},
+            status="processing",
+            attempts=1,
+            idempotency_key=uuid4().hex,
+            processing_started_at=datetime.utcnow(),
+            processing_owner=owner,
+        ))
+        await session.commit()
+
+    app.dependency_overrides[validate_api_key] = lambda: "integration-project"
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(f"/v1/events/{event_id}/ack")
+    assert response.status_code == 200
+
+    await worker_module.mark_failed(event_id, owner, RuntimeError("late worker exception"))
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        assert event.status == "delivered"
+        assert event.processing_owner is None
+        assert event.last_error is None
