@@ -46,6 +46,7 @@ class Outbox(Base):
     event_id: Mapped[str] = mapped_column(String(64), index=True)
     project_id: Mapped[str] = mapped_column(String(128), index=True)
     event_payload: Mapped[dict] = mapped_column(JSONB)
+    stream_name: Mapped[str] = mapped_column(String(256), default="hamylion.events")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
