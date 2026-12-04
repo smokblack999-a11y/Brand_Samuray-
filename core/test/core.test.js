@@ -10,9 +10,9 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'samurai-core-'));
 const port = 18000 + Math.floor(Math.random() * 1000);
 const API_KEY = 'test-core-api-key-123456';
 const WEBHOOK_SECRET = 'test-webhook-secret-123456';
-const TENANT_X33_KEY = 'test-tenant-x33-key-123456';
-const TENANT_PILOT_1_KEY = 'test-tenant-pilot-1-key-123456';
-const TENANT_RCA_KEY = 'test-tenant-rca-key-123456';
+const TENANT_X33_KEY = 'test-tenant-x33-key-1234567890123456';
+const TENANT_PILOT_1_KEY = 'test-tenant-pilot-1-key-123456789012';
+const TENANT_RCA_KEY = 'test-tenant-rca-key-1234567890123456';
 
 let child;
 let startupOutput = "";
