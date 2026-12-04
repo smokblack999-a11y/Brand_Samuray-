@@ -14,7 +14,7 @@ Native Android HOME launcher module. Current design direction: **deep graphite /
 
 ## Explicit limitations
 - Localization currently covers the primary launcher shell; full translation of every diagnostic string and Theme Studio label is not complete.
-- One selected image is used as the wallpaper and one shared image skin for command tiles; per-button independent image assignment is not implemented yet.
+- Gallery images can be assigned globally or independently to Telegram, Camera + GPS, SAMURAI OS and System command buttons.
 - Theme export/import, live color preview while editing, widgets, gesture engine and per-icon theming are not implemented.
 - The engine API contract is documented in `docs/SAMURAI-ENGINE-INTEGRATION.md`; the Android API client, secure token storage and live task console are not implemented in this branch.
 - No control of Android security permissions, cellular network, VPN or system kill switch.
