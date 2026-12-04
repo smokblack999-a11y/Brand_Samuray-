@@ -77,10 +77,9 @@ async def process(message_id, fields):
             .where(
                 Event.id == event_id,
                 Event.project_id == project_id,
-                Event.status != "delivered",
                 or_(
-                    Event.processing_started_at.is_(None),
-                    Event.processing_started_at < lease_cutoff,
+                    Event.status == "queued",
+                    (Event.status == "processing") & (Event.processing_started_at < lease_cutoff),
                 ),
             )
             .values(
