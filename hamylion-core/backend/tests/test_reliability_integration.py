@@ -437,7 +437,10 @@ async def test_worker_crash_after_websocket_send_rearms_event_after_lease_expiry
     )
     message_id, fields = received[0][1][0]
 
+    broadcast_calls = []
+
     async def delivered_to_socket(project_id, message):
+        broadcast_calls.append((project_id, message["event_id"]))
         return 1
 
     monkeypatch.setattr(worker_module.manager, "broadcast", delivered_to_socket)
@@ -474,8 +477,26 @@ async def test_worker_crash_after_websocket_send_rearms_event_after_lease_expiry
         assert event.processing_owner is None
         assert outbox.published_at is None
 
+    # Simulate the replacement worker reclaiming the original pending Redis entry.
+    reclaimed = await worker_module.reclaim_pending("worker-after-restart", min_idle_ms=0)
+    assert len(reclaimed) == 1
+    await worker_module.process(*reclaimed[0])
+
+    async with sessions() as session:
+        event = (await session.execute(select(Event).where(Event.id == event_id))).scalar_one()
+        assert event.status == "dispatched"
+        assert event.processing_owner is None
+
+    # Outbox recovery may also publish a duplicate; DB state prevents a second dispatch.
     assert await publish_batch() == 1
-    assert await test_redis.xlen(settings.STREAM) == 2
+    duplicate = await test_redis.xreadgroup(
+        settings.GROUP, "worker-after-restart", {settings.STREAM: ">"}, count=1, block=1
+    )
+    assert len(duplicate[0][1]) == 1
+    await worker_module.process(*duplicate[0][1][0])
+    assert len(broadcast_calls) == 2  # original pre-crash send + one retry after restart
+    pending_after_recovery = await test_redis.xpending(settings.STREAM, settings.GROUP)
+    assert pending_after_recovery["pending"] == 0
 
 
 @pytest.mark.asyncio
