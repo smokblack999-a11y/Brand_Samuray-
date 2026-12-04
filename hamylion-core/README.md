@@ -19,7 +19,7 @@ Portable event infrastructure for X10THINC and other projects.
 
 ## Verification
 
-<badge>CI verified on GitHub Actions</badge>
+**CI verified on GitHub Actions**
 
 The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
 
