@@ -65,7 +65,7 @@ test("mission identifiers are restricted before a request is made", async () => 
     env,
     fetchImpl: async () => { called = true; return { ok: true, status: 200, json: async () => ({}) }; },
   });
-  await assert.rejects(
+  assert.throws(
     () => client.getMission("../secrets"),
     error => error.code === "MISSION_ID_INVALID" && error.status === 400
   );
