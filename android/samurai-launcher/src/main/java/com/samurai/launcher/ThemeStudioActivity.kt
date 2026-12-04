@@ -100,10 +100,39 @@ class ThemeStudioActivity : Activity() {
             setPadding(dp(16), dp(18), dp(16), dp(18))
             background = panel(theme.surface, theme.accentDeep, theme.radiusDp)
         }
-        preview.addView(text("LIVE PREVIEW", 10f, theme.accent, true))
-        preview.addView(text("SAMURAI X10", 24f, theme.text, true))
-        preview.addView(text("COMMAND  /  CONTROL  /  EXECUTE", 10f, theme.muted, true))
+        val previewLabel = text("LIVE PREVIEW", 10f, theme.accent, true)
+        val previewTitle = text("SAMURAI X10", 24f, theme.text, true)
+        val previewCaption = text("COMMAND  /  CONTROL  /  EXECUTE", 10f, theme.muted, true)
+        preview.addView(previewLabel)
+        preview.addView(previewTitle)
+        preview.addView(previewCaption)
         content.addView(preview, match().apply { topMargin = dp(14); bottomMargin = dp(14) })
+
+        fun refreshPreview() {
+            val current = store.load()
+            fun color(field: EditText, fallback: Int) =
+                SamuraiThemeColors.parseHex(field.text.toString(), fallback)
+            val bg = color(surfaceInput, current.surface)
+            val border = color(deepAccentInput, current.accentDeep)
+            val accent = color(accentInput, current.accent)
+            preview.background = panel(bg, border, radius.progress + 4)
+            previewLabel.setTextColor(accent)
+            previewTitle.setTextColor(color(textInput, current.text))
+            previewCaption.setTextColor(color(mutedInput, current.muted))
+        }
+        val previewWatcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refreshPreview()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        }
+        listOf(surfaceInput, deepAccentInput, accentInput, textInput, mutedInput).forEach {
+            it.addTextChangedListener(previewWatcher)
+        }
+        radius.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) = refreshPreview()
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
 
         content.addView(actionButton("СОХРАНИТЬ И ПРИМЕНИТЬ", theme) { saveTheme() })
         content.addView(actionButton("СБРОСИТЬ К БАЗОВОЙ ТЕМЕ", theme) {
@@ -132,9 +161,17 @@ class ThemeStudioActivity : Activity() {
     }
 
     private fun saveTheme() {
+        val fields = listOf(backgroundInput, surfaceInput, raisedInput, accentInput, deepAccentInput, textInput, mutedInput)
+        if (fields.any { !SamuraiThemeColors.isValidHex(it.text.toString()) }) {
+            Toast.makeText(this, "Проверь HEX-цвет: нужен формат #RRGGBB или #AARRGGBB", Toast.LENGTH_LONG).show()
+            return
+        }
         val old = store.load()
         fun parsed(field: EditText, fallback: Int) = SamuraiThemeColors.parseHex(field.text.toString(), fallback)
         val lang = when (language.selectedItemPosition) { 1 -> "kk"; 2 -> "en"; else -> "ru" }
+        if (buttonTarget.selectedItemPosition == 0 && pendingButtonImageUri != null) {
+            store.clearButtonImages()
+        }
         store.save(old.copy(
             background = parsed(backgroundInput, old.background),
             surface = parsed(surfaceInput, old.surface),
