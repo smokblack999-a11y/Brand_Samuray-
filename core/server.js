@@ -37,14 +37,28 @@ const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS 
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 
-function hasTenantBindings() {
+function tenantBindings() {
   try {
     const bindings = JSON.parse(String(process.env.TENANT_API_KEYS_JSON || "{}"));
-    return Boolean(bindings && typeof bindings === "object" && !Array.isArray(bindings) &&
-      Object.entries(bindings).some(([tenantId, key]) => String(tenantId).trim() && typeof key === "string" && key.trim()));
+    if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)) return null;
+    const entries = Object.entries(bindings);
+    if (!entries.length) return null;
+    const keys = entries.map(([, key]) => typeof key === "string" ? key.trim() : "");
+    const valid = entries.every(([tenantId, key]) =>
+      String(tenantId).trim().length > 0 &&
+      String(tenantId).trim().length <= 128 &&
+      typeof key === "string" &&
+      key.trim().length >= 32 &&
+      !safeEqual(key.trim(), API_KEY)
+    );
+    if (!valid || new Set(keys).size !== keys.length) return null;
+    return bindings;
   } catch (_error) {
-    return false;
+    return null;
   }
+}
+function hasTenantBindings() {
+  return Boolean(tenantBindings());
 }
 
 if (process.env.NODE_ENV === "production") {
@@ -75,17 +89,13 @@ function safeEqual(expected, actual) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 function tenantBinding(req) {
-  const raw = String(process.env.TENANT_API_KEYS_JSON || "").trim();
-  if (!raw) return null;
-  try {
-    const bindings = JSON.parse(raw);
-    if (!bindings || typeof bindings !== "object" || Array.isArray(bindings)) return null;
-    const supplied = String(req.get("X-API-Key") || "");
-    for (const [tenantId, key] of Object.entries(bindings)) {
-      if (safeEqual(key, supplied)) return String(tenantId).slice(0, 128);
-    }
-    return null;
-  } catch (_error) { return null; }
+  const bindings = tenantBindings();
+  if (!bindings) return null;
+  const supplied = String(req.get("X-API-Key") || "");
+  for (const [tenantId, key] of Object.entries(bindings)) {
+    if (safeEqual(key.trim(), supplied)) return String(tenantId).slice(0, 128);
+  }
+  return null;
 }
 function requireApiKey(req, res, next) {
   if (!API_KEY && !process.env.TENANT_API_KEYS_JSON) return res.status(503).json(errorBody("AUTH_NOT_CONFIGURED", "API authentication is not configured", req.requestId));
