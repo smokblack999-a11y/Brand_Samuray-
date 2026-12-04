@@ -1,11 +1,14 @@
 package com.samurai.launcher
 
-import org.json.JSONObject\nimport org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-data class EngineTaskSummary(val id: String, val name: String, val status: String, val currentStep: Int)\n\ndata class EngineHealth(
+data class EngineTaskSummary(val id: String, val name: String, val status: String, val currentStep: Int)
+
+data class EngineHealth(
     val version: String,
     val plannerConfigured: Boolean,
     val browser: String,
