@@ -1,7 +1,7 @@
 "use strict";
 
-const { TelegramClient } = require("telegram");
-const { StringSession } = require("telegram/sessions");
+const { TelegramClient, Api } = require("teleproto");
+const { StringSession } = require("teleproto/sessions");
 
 function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries = 5 }) {
   const parsedApiId = Number(apiId);
@@ -146,7 +146,7 @@ function createTelegramService({ apiId, apiHash, sessionStore, connectionRetries
 
   async function logout() {
     if (client) {
-      await client.invoke(new (require("telegram").Api.auth.LogOut)()).catch(() => {});
+      await client.invoke(new Api.auth.LogOut()).catch(() => {});
       await client.disconnect().catch(() => {});
       client = null;
     }
