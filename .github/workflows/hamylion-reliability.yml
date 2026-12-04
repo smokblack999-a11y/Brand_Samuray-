@@ -103,6 +103,22 @@ jobs:
           EOF
       - name: Build and start full Compose stack
         run: |
+          set -a
+          . ./.env
+          set +a
+          docker compose up -d postgres redis
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T postgres pg_isready -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB"; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker compose logs --no-color postgres redis
+              exit 1
+            fi
+            sleep 2
+          done
+          # Simulate the legacy deployment where the API role was accidentally a superuser.
+          docker compose exec -T postgres psql -U "$POSTGRES_ADMIN_USER" -d "$POSTGRES_DB" -c "CREATE ROLE $HAMYLION_APP_DB_USER WITH SUPERUSER LOGIN PASSWORD '$HAMYLION_APP_DB_PASSWORD'"
           docker compose up --build -d || {
             docker compose logs --no-color migrate postgres redis
             exit 1
