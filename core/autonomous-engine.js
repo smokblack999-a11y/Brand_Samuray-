@@ -57,7 +57,7 @@ function createAutonomousEngineClient({ env = process.env, fetchImpl = globalThi
       Authorization: `Bearer ${config.token}`,
       Accept: "application/json",
     };
-    const options = { method, headers, signal: AbortSignal.timeout(config.timeoutMs) };
+    const options = { method, headers, redirect: "error", signal: AbortSignal.timeout(config.timeoutMs) };
     if (body !== undefined) {
       const serialized = JSON.stringify(body);
       if (Buffer.byteLength(serialized, "utf8") > 900_000) {
