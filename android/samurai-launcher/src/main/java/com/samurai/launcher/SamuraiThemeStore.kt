@@ -8,6 +8,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 
 data class SamuraiTheme(
@@ -106,9 +107,11 @@ class SamuraiThemeStore(context: Context) {
     fun wallpaper(context: Context, theme: SamuraiTheme): Drawable? {
         if (theme.wallpaperUri.isBlank()) return null
         val image = decodeSampled(context, theme.wallpaperUri) ?: return null
-        return BitmapDrawable(context.resources, image).apply {
+        val bitmap = BitmapDrawable(context.resources, image).apply {
             gravity = android.view.Gravity.FILL
         }
+        val overlay = ColorDrawable(0x99000000.toInt())
+        return LayerDrawable(arrayOf(bitmap, overlay))
     }
 
     private fun decodeSampled(context: Context, rawUri: String): Bitmap? = runCatching {
