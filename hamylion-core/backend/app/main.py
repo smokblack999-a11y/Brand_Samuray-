@@ -120,6 +120,7 @@ async def ack_event(event_id: str, project_id: str = Depends(validate_api_key)):
     async with SessionLocal() as session:
         result = await session.execute(
             select(Event).where(Event.id == event_id, Event.project_id == project_id)
+            .with_for_update()
         )
         event = result.scalar_one_or_none()
         if not event:
@@ -128,6 +129,9 @@ async def ack_event(event_id: str, project_id: str = Depends(validate_api_key)):
             raise HTTPException(status_code=409, detail="Event has not been dispatched")
         event.status = "delivered"
         event.delivered_at = event.delivered_at or datetime.utcnow()
+        # Delivery ACK wins over a late worker failure/finalizer.
+        event.processing_started_at = None
+        event.processing_owner = None
         await session.commit()
     return {"event_id": event_id, "status": "delivered"}
 
