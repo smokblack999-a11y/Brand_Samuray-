@@ -235,7 +235,7 @@ class LauncherActivity : Activity() {
                 topMargin = dp(18)
                 bottomMargin = dp(10)
             })
-        content.addView(label("LAUNCHER OFFLINE  •  NO NETWORK  •  NO TELEMETRY", 9f, muted, true).apply {
+        content.addView(label("LOCAL HOME  •  ENGINE OPTIONAL  •  NO TELEMETRY", 9f, muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
         })
