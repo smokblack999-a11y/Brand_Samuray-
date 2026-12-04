@@ -74,6 +74,29 @@ object EngineApiClient {
         }
     }
 
+    private fun validateTaskId(taskId: String): String {
+        require(taskId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Некорректный ID задачи" }
+        return taskId
+    }
+
+    fun getTaskDetail(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id", token))
+    }
+
+    fun getTaskEvents(endpointRaw: String, token: String, taskId: String): JSONArray {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONArray(request("$endpoint/api/tasks/$id/events", token))
+    }
+
+    fun getTaskAudit(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id/audit", token))
+    }
+
     fun createDraftTask(
         endpointRaw: String,
         token: String,
