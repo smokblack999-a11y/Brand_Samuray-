@@ -68,14 +68,22 @@ class SamuraiThemeStore(context: Context) {
             .apply()
     }
 
-    fun buttonBackground(context: Context, theme: SamuraiTheme): Drawable {
+    fun saveButtonImage(buttonId: String, uri: String) {
+        val safeId = buttonId.lowercase().filter { it.isLetterOrDigit() || it == '_' }
+        prefs.edit().putString("button_image_$safeId", uri).apply()
+    }
+
+    fun buttonBackground(context: Context, theme: SamuraiTheme, buttonId: String = "all"): Drawable {
         val fallback = GradientDrawable().apply {
             setColor(theme.raised)
             cornerRadius = dp(context, theme.radiusDp).toFloat()
             setStroke(dp(context, 1), theme.accentDeep)
         }
-        if (theme.buttonImageUri.isBlank()) return fallback
-        val image = decodeSampled(context, theme.buttonImageUri) ?: return fallback
+        val safeId = buttonId.lowercase().filter { it.isLetterOrDigit() || it == '_' }
+        val imageUri = prefs.getString("button_image_$safeId", null)?.takeIf { it.isNotBlank() }
+            ?: theme.buttonImageUri
+        if (imageUri.isBlank()) return fallback
+        val image = decodeSampled(context, imageUri) ?: return fallback
         val bitmap = BitmapDrawable(context.resources, image).apply {
             gravity = android.view.Gravity.FILL
         }
