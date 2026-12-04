@@ -183,6 +183,40 @@ test('Telegram webhook requires secret and deduplicates business messages', asyn
   assert.equal(stats.stats.hot + stats.stats.warm + stats.stats.cold, 2);
 });
 
+
+test('Android Telegram API routes require API key and fail closed without credentials', async () => {
+  const unauthorized = await fetch(`http://127.0.0.1:${port}/api/telegram/me`);
+  assert.equal(unauthorized.status, 401);
+
+  for (const pathname of [
+    '/api/telegram/me',
+    '/api/telegram/dialogs',
+    '/api/telegram/messages?chatId=123'
+  ]) {
+    const response = await api(pathname);
+    assert.equal(response.status, 503, pathname);
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'TELEGRAM_NOT_CONFIGURED');
+  }
+
+  const send = await api('/api/telegram/send', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chatId: '123', message: 'test' })
+  });
+  assert.equal(send.status, 503);
+  assert.equal((await send.json()).error.code, 'TELEGRAM_NOT_CONFIGURED');
+
+  const photo = await api('/api/telegram/send-photo', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chatId: '123', fileName: 'test.jpg', caption: 'test', base64: 'dGVzdA==' })
+  });
+  assert.equal(photo.status, 503);
+  assert.equal((await photo.json()).error.code, 'TELEGRAM_NOT_CONFIGURED');
+});
+
 test('unknown route returns JSON 404', async () => {
   const r = await fetch(`http://127.0.0.1:${port}/does-not-exist`);
   assert.equal(r.status, 404);
