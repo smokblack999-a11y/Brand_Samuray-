@@ -142,11 +142,11 @@ class LauncherActivity : Activity() {
         })
         content.addView(brandRow)
 
-        content.addView(label("YOUR DEVICE. YOUR RULES.", 11f, crimson, true).apply {
+        content.addView(label(tr("tagline"), 11f, crimson, true).apply {
             letterSpacing = 0.15f
             setPadding(0, dp(5), 0, dp(10))
         })
-        content.addView(commandTile("THEME STUDIO", "COLORS · WALLPAPER · BUTTON SKIN") {
+        content.addView(commandTile(tr("theme"), tr("theme_sub")) {
             startActivity(Intent(this, ThemeStudioActivity::class.java))
         }, marginParams(bottom = 14))
 
@@ -164,7 +164,7 @@ class LauncherActivity : Activity() {
         clockPanel.addView(dateView)
         content.addView(clockPanel, marginParams(bottom = 15))
 
-        content.addView(sectionTitle("COMMAND DECK"))
+        content.addView(sectionTitle(tr("deck")))
         val deckTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER") {
             launchPackage("org.telegram.messenger")
@@ -183,8 +183,8 @@ class LauncherActivity : Activity() {
         }, weightedTile(left = 8))
         content.addView(deckBottom)
 
-        content.addView(sectionTitle("FAVORITES").apply { setPadding(0, dp(20), 0, dp(8)) })
-        content.addView(label("Tap to launch  /  Hold to pin or unpin", 10f, muted, false))
+        content.addView(sectionTitle(tr("favorites")).apply { setPadding(0, dp(20), 0, dp(8)) })
+        content.addView(label(tr("favorite_hint"), 10f, muted, false))
         favoritesList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = panel(surface, Color.rgb(45, 45, 51), 12)
@@ -196,13 +196,13 @@ class LauncherActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        drawerHeader.addView(sectionTitle("APP ARSENAL"), LinearLayout.LayoutParams(0, -2, 1f))
+        drawerHeader.addView(sectionTitle(tr("apps")), LinearLayout.LayoutParams(0, -2, 1f))
         countView = label("0 APPS", 10f, crimson, true)
         drawerHeader.addView(countView)
         content.addView(drawerHeader)
 
         search = EditText(this).apply {
-            hint = "SEARCH INSTALLED APPS"
+            hint = tr("search")
             setSingleLine(true)
             textSize = 13f
             letterSpacing = 0.05f
@@ -266,7 +266,7 @@ class LauncherActivity : Activity() {
         val installed = launchables.associateBy { it.packageName }
         val favorites = saved.mapNotNull { installed[it] }
         if (favorites.isEmpty()) {
-            favoritesList.addView(label("NO FAVORITES PINNED", 11f, muted, false).apply {
+            favoritesList.addView(label(tr("empty_favorites"), 11f, muted, false).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(12))
             })
@@ -283,10 +283,10 @@ class LauncherActivity : Activity() {
             it.label.lowercase(Locale.getDefault()).contains(normalized) ||
                 it.packageName.lowercase(Locale.getDefault()).contains(normalized)
         }
-        countView.text = "${filtered.size} / ${launchables.size} APPS"
+        countView.text = "${filtered.size} / ${launchables.size} ${tr("apps_count")}"
         if (filtered.isEmpty()) {
             appList.addView(label(
-                if (launchables.isEmpty()) "NO LAUNCHABLE APPS FOUND" else "NO MATCHING APPS",
+                if (launchables.isEmpty()) tr("empty_apps") else tr("empty_match"),
                 12f, muted, false
             ).apply { setPadding(dp(8), dp(18), dp(8), dp(18)) })
             return
@@ -323,7 +323,7 @@ class LauncherActivity : Activity() {
         labels.addView(label(app.packageName, 9f, muted, false).apply { maxLines = 1 })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         row.contentDescription = "${app.label}, ${if (favorite) "pinned" else "not pinned"}"
-        row.addView(label(if (favorite) "PINNED" else "OPEN  ›", 9f, crimson, true))
+        row.addView(label(if (favorite) tr("pinned") else tr("open"), 9f, crimson, true))
         return row.apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
         }
@@ -384,6 +384,8 @@ class LauncherActivity : Activity() {
         renderFavorites()
         renderApps(search.text.toString())
     }
+
+    private fun tr(key: String): String = LauncherStrings.get(theme.language, key)
 
     private fun sectionTitle(text: String): TextView =
         label(text, 13f, crimson, true).apply {
