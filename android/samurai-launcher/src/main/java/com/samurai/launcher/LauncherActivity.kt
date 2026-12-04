@@ -184,7 +184,7 @@ class LauncherActivity : Activity() {
                 .onFailure { toast("System Settings unavailable") }
         }, weightedTile(left = 8))
         content.addView(deckBottom)
-        content.addView(commandTile("AUTONOMOUS ENGINE", "SECURE CONNECTION / API STATUS", skinId = "engine") {
+        content.addView(commandTile(tr("engine"), tr("engine_sub"), skinId = "engine") {
             startActivity(Intent(this, EngineConnectionActivity::class.java))
         }, marginParams(bottom = 8))
 
