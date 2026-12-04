@@ -38,7 +38,7 @@ if (process.env.NODE_ENV === "production") {
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({ limit: "256kb", type: req => req.path !== "/api/telegram/send-photo" }));
 
 function errorBody(code, message, requestId) {
   return { ok: false, error: { code, message, requestId } };
@@ -68,15 +68,17 @@ function requestId(req, res, next) {
 
 app.use(requestId);
 app.use((req, res, next) => {
+  const routeTimeoutMs = req.path === "/api/telegram/send-photo" ? 70000 : REQUEST_TIMEOUT_MS;
   const timer = setTimeout(() => {
     if (!res.headersSent) res.status(503).json(errorBody("REQUEST_TIMEOUT", "Request timed out", req.requestId));
-  }, REQUEST_TIMEOUT_MS);
+  }, routeTimeoutMs);
   res.on("finish", () => clearTimeout(timer));
   next();
 });
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const telegramRateLimit = createRateLimiter({ windowMs: 60000, max: 20 });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 app.use("/mini-app", express.static(path.join(__dirname, "mini-app"), { index: "index.html" }));
 
@@ -100,6 +102,80 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
     return res.status(503).json(errorBody("OPENAI_UNAVAILABLE", "OpenAI service is unavailable", req.requestId));
   }
 });
+
+function telegramError(res, req, error) {
+  const message = String(error?.message || "Telegram operation failed");
+  const notConfigured = /не настроен|not configured|TELEGRAM_(BOT_TOKEN|API_ID|API_HASH|SESSION)/i.test(message);
+  const status = notConfigured ? 503 : 502;
+  return res.status(status).json(errorBody(notConfigured ? "TELEGRAM_NOT_CONFIGURED" : "TELEGRAM_UPSTREAM_ERROR", notConfigured ? "Telegram credentials are not configured on Core" : "Telegram operation failed", req.requestId));
+}
+
+function telegramUserClient() {
+  // Lazy load: Core can start without optional MTProto user-session credentials.
+  return require("./telegram");
+}
+
+app.get("/api/telegram/me", requireApiKey, telegramRateLimit, async (req, res) => {
+  try {
+    const result = await telegramUserClient().getMe();
+    return res.json({ ok: true, me: result, requestId: req.requestId });
+  } catch (error) { return telegramError(res, req, error); }
+});
+
+app.get("/api/telegram/dialogs", requireApiKey, telegramRateLimit, async (req, res) => {
+  try {
+    const dialogs = await telegramUserClient().getDialogs(req.query.limit);
+    return res.json({ ok: true, dialogs, requestId: req.requestId });
+  } catch (error) { return telegramError(res, req, error); }
+});
+
+app.get("/api/telegram/messages", requireApiKey, telegramRateLimit, async (req, res) => {
+  try {
+    const messages = await telegramUserClient().getMessages(req.query.chatId, req.query.limit);
+    return res.json({ ok: true, messages, requestId: req.requestId });
+  } catch (error) { return telegramError(res, req, error); }
+});
+
+app.post("/api/telegram/send", requireApiKey, telegramRateLimit, async (req, res) => {
+  try {
+    const chatId = String(req.body?.chatId || "").trim();
+    const message = String(req.body?.message || "").trim();
+    if (!chatId || !message) return res.status(400).json(errorBody("TELEGRAM_INPUT_REQUIRED", "chatId and message are required", req.requestId));
+    if (message.length > 4096) return res.status(400).json(errorBody("TELEGRAM_MESSAGE_TOO_LONG", "message exceeds 4096 characters", req.requestId));
+    const result = await telegramUserClient().sendMessage(chatId, message);
+    return res.json({ ok: true, result, requestId: req.requestId });
+  } catch (error) { return telegramError(res, req, error); }
+});
+
+app.post("/api/telegram/send-photo", requireApiKey, express.json({ limit: "16mb" }), telegramRateLimit, async (req, res) => {
+  try {
+    const chatId = String(req.body?.chatId || "").trim();
+    const base64 = String(req.body?.base64 || "");
+    if (!chatId || !base64) return res.status(400).json(errorBody("TELEGRAM_INPUT_REQUIRED", "chatId and base64 photo are required", req.requestId));
+    const hasLatitude = req.body?.latitude != null;
+    const hasLongitude = req.body?.longitude != null;
+    if (hasLatitude !== hasLongitude) return res.status(400).json(errorBody("INVALID_LOCATION", "latitude and longitude must be provided together", req.requestId));
+    let latitude;
+    let longitude;
+    if (hasLatitude) {
+      latitude = Number(req.body.latitude);
+      longitude = Number(req.body.longitude);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return res.status(400).json(errorBody("INVALID_LOCATION", "Invalid coordinates", req.requestId));
+      }
+    }
+    const result = await require("./telegram-camera").sendPhoto({
+      chatId,
+      fileName: req.body?.fileName,
+      caption: req.body?.caption,
+      base64,
+      latitude,
+      longitude
+    });
+    return res.json({ ok: true, result, requestId: req.requestId });
+  } catch (error) { return telegramError(res, req, error); }
+});
+
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
 
