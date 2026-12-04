@@ -168,6 +168,18 @@ app.post("/api/autonomous/missions/:id/plan", requireApiKey, autonomousRateLimit
   }
 });
 
+app.post("/api/autonomous/missions/:id/plan/manual", requireApiKey, autonomousRateLimit, async (req, res) => {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json(errorBody("INVALID_MANUAL_PLAN", "Manual plan must be a JSON object", req.requestId));
+  }
+  try {
+    const mission = await autonomousEngineClient.planManualMission(req.params.id, req.body);
+    return res.json({ ok: true, mission, requestId: req.requestId });
+  } catch (error) {
+    return autonomousEngineError(res, error, req.requestId);
+  }
+});
+
 app.post("/api/autonomous/missions/:id/run", requireApiKey, autonomousRateLimit, async (req, res) => {
   try {
     const result = await autonomousEngineClient.runMission(req.params.id);
