@@ -8,6 +8,7 @@ const {createLocalStore}=require("./store");
 const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
+const {spawn}=require("node:child_process");
 
 function candidate(overrides={}) {
  return {
@@ -298,4 +299,70 @@ test("pipeline cancellation leaves evidence store unchanged",async()=>{
  const pipeline=createEvidencePipeline({registry,store});
  await assert.rejects(pipeline.search("cancelled_search","x",{signal:caller.signal}),{code:"REQUEST_ABORTED"});
  assert.equal(store.count(),0);
+});
+
+
+test("local store serializes concurrent writers across separate Node processes",async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-lock-"));
+ try {
+  const filePath=path.join(directory,"evidence.json");
+  const storeModule=require.resolve("./store");
+  const childSource=[
+   'const {createLocalStore}=require('+JSON.stringify(require.resolve("./store"))+');',
+   'const store=createLocalStore({filePath:process.argv[1],lockTimeoutMs:10000});',
+   'const n=Number(process.argv[2]);',
+   'store.add({title:"Concurrent "+n,sourceUrl:"https://supplier.example/item/"+n,selectedText:"offer "+n});'
+  ].join("");
+  const children=Array.from({length:8},(_,index)=>new Promise((resolve,reject)=>{
+   const child=spawn(process.execPath,["-e",childSource,filePath,String(index)],{stdio:["ignore","pipe","pipe"]});
+   let stderr="";
+   child.stderr.setEncoding("utf8");
+   child.stderr.on("data",chunk=>{stderr+=chunk;});
+   child.on("error",reject);
+   child.on("close",code=>{
+    if(code===0) resolve();
+    else reject(new Error("writer process failed ("+code+"): "+stderr));
+   });
+  }));
+  await Promise.all(children);
+  assert.equal(store.count(),8);
+  assert.equal(store.list(20).length,8);
+  assert.equal(fs.existsSync(filePath+".lock"),false);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
+
+test("local store exposes a deterministic integrity snapshot and detects state changes",()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-digest-"));
+ try {
+  const store=createLocalStore({filePath:path.join(directory,"evidence.json")});
+  const empty=store.integritySnapshot();
+  assert.equal(empty.valid,true);
+  assert.equal(empty.algorithm,"sha256");
+  assert.equal(empty.records,0);
+  assert.match(empty.digest,/^[a-f0-9]{64}$/);
+  assert.equal(store.integritySnapshot().digest,empty.digest);
+  store.add(candidate());
+  const populated=store.integritySnapshot();
+  assert.equal(populated.records,1);
+  assert.notEqual(populated.digest,empty.digest);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
+
+test("local store fails closed when writer lock is already held",()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-busy-"));
+ try {
+  const filePath=path.join(directory,"evidence.json");
+  const store=createLocalStore({filePath,lockTimeoutMs:0});
+  fs.writeFileSync(filePath+".lock",JSON.stringify({
+   version:1,pid:process.pid,hostname:os.hostname(),token:"held-by-test"
+  }),{mode:0o600});
+  assert.throws(()=>store.add(candidate()),{code:"STORE_LOCK_TIMEOUT"});
+  assert.equal(fs.existsSync(filePath),false);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
 });
