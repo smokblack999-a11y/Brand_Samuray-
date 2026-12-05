@@ -33,7 +33,12 @@ async function processBusinessUpdate({
   });
 
   if (!claim.claimed) {
-    return { duplicate: true, leadId: claim.item?.id || null };
+    if (claim.item?.status === "completed") {
+      return { duplicate: true, leadId: claim.item.id || null };
+    }
+    const error = new Error("Telegram event is already processing; retry delivery");
+    error.code = "EVENT_IN_PROGRESS";
+    throw error;
   }
 
   try {
