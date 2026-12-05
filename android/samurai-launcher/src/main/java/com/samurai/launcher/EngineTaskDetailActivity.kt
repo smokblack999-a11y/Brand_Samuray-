@@ -96,15 +96,6 @@ class EngineTaskDetailActivity : Activity() {
         section("EXECUTION EVENTS · ${events.length()}", body)
     }
 
-    private fun renderAudit(audit: JSONObject) {
-        val events = audit.optJSONArray("events") ?: JSONArray()
-        val body = if (events.length() == 0) "Аудит-событий нет" else (0 until events.length()).joinToString("\n") { index ->
-            val event = events.optJSONObject(index) ?: JSONObject()
-            "${event.optString("created_at", "")} · ${event.optString("action", "event")} · ${event.optString("decision", "—")}"
-        }
-        section("AUDIT · ${if (audit.optBoolean("chain_valid", false)) "CHAIN VALID" else "CHAIN NOT VERIFIED"} · ${events.length()}", body)
-    }
-
     private fun arrayText(array: JSONArray?): String =
         if (array == null || array.length() == 0) "—" else (0 until array.length()).joinToString("; ") { array.optString(it) }
 
