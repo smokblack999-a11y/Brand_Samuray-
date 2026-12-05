@@ -21,6 +21,7 @@ function statusFor(error) {
     "INVALID_PROVIDER_METADATA", "INVALID_PROVIDER_ID"
   ].includes(error.code)) return 400;
   if (["PROVIDER_NOT_FOUND", "PROVIDER_DISABLED", "CAPABILITY_UNSUPPORTED"].includes(error.code)) return 409;
+  if (error.code === "FORBIDDEN") return 403;
   if (error.code === "REQUEST_ABORTED") return 499;
   if (error.code === "TENANT_CONTEXT_UNAVAILABLE") return 503;
   if (String(error.code || "").startsWith("STORE_") || String(error.code || "").startsWith("TENANT_STORE_")) return 503;
@@ -31,6 +32,7 @@ function createWebIntelligenceRouter({
   rootDir,
   registry,
   resolveTenant,
+  authorize,
   maxRecords = 200,
   maxRequestBytes = 32768
 } = {}) {
@@ -45,6 +47,12 @@ function createWebIntelligenceRouter({
   const safeMaxRecords = Number.isSafeInteger(maxRecords) && maxRecords > 0 ? Math.min(maxRecords, 5000) : 200;
   const safeMaxRequestBytes = Number.isSafeInteger(maxRequestBytes) && maxRequestBytes > 0 ? Math.min(maxRequestBytes, 1024 * 1024) : 32768;
   const router = express.Router();
+
+  function enforcePermission(req, permission) {
+    if (typeof authorize === "function" && !authorize(req.auth, permission)) {
+      throw apiError("FORBIDDEN", "The API client lacks the required permission");
+    }
+  }
 
   async function context(req) {
     let tenantId;
@@ -76,11 +84,13 @@ function createWebIntelligenceRouter({
   }
 
   router.get("/health", asyncRoute(async (req, res) => {
+    enforcePermission(req, "read");
     const { tenantId } = await context(req);
     return res.json({ ok: true, tenantId, providers: registry.list().map(item => ({ id: item.id, capabilities: item.capabilities, enabled: item.enabled })) });
   }));
 
   router.get("/evidence", asyncRoute(async (req, res) => {
+    enforcePermission(req, "read");
     const { tenantId, store } = await context(req);
     const requested = Number(req.query.limit);
     const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, safeMaxRecords) : Math.min(50, safeMaxRecords);
@@ -88,6 +98,7 @@ function createWebIntelligenceRouter({
   }));
 
   router.post("/evidence", asyncRoute(async (req, res) => {
+    enforcePermission(req, "write");
     checkBodySize(req);
     const { tenantId, store } = await context(req);
     const body = req.body || {};
@@ -109,6 +120,7 @@ function createWebIntelligenceRouter({
   }));
 
   router.get("/evidence/:id", asyncRoute(async (req, res) => {
+    enforcePermission(req, "read");
     const { tenantId, store } = await context(req);
     const record = store.getById(req.params.id);
     if (!record) return res.status(404).json({ ok: false, error: { code: "EVIDENCE_NOT_FOUND", message: "Evidence not found" }, requestId: req.requestId || null });
@@ -116,16 +128,19 @@ function createWebIntelligenceRouter({
   }));
 
   router.get("/offers", asyncRoute(async (req, res) => {
+    enforcePermission(req, "read");
     const { tenantId, store } = await context(req);
     return res.json({ ok: true, tenantId, offers: compareSupplierOffers(store.list(safeMaxRecords)), requestId: req.requestId || null });
   }));
 
   router.get("/integrity", asyncRoute(async (req, res) => {
+    enforcePermission(req, "read");
     const { tenantId, store } = await context(req);
     return res.json({ ok: true, tenantId, integrity: store.integritySnapshot(), requestId: req.requestId || null });
   }));
 
   async function runProvider(req, res, operation) {
+    enforcePermission(req, "provider:" + operation);
     checkBodySize(req);
     const { tenantId, pipeline } = await context(req);
     const controller = new AbortController();
