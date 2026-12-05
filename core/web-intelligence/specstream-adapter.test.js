@@ -33,7 +33,7 @@ test("search uses documented endpoint, bearer auth, fast tier and idempotency af
   }));
   const result=await provider.search("industrial bearings",{requestId:"request-123"});
   assert.equal(result.length,1);
-  assert.match(captured.url,/api\\.specstream\\.ai\\/v1\\/web-search\\?/);
+  assert.match(captured.url,/api\.specstream\.ai\/v1\/web-search\?/);
   assert.match(captured.url,/speed=fast/);
   assert.equal(captured.init.headers.Authorization,"Bearer test-secret");
   assert.equal(captured.init.headers["Idempotency-Key"],"request-123");
