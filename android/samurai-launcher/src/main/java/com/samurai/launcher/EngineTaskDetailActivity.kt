@@ -48,7 +48,6 @@ class EngineTaskDetailActivity : Activity() {
         executor.execute {
             val taskResult = runCatching { EngineApiClient.getTaskDetail(connection.endpoint, connection.token, taskId) }
             val eventsResult = runCatching { EngineApiClient.getTaskEvents(connection.endpoint, connection.token, taskId) }
-            val auditResult = runCatching { EngineApiClient.getTaskAudit(connection.endpoint, connection.token, taskId) }
             runOnUiThread {
                 if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
                 content.removeViews(1, content.childCount - 1)
@@ -60,8 +59,6 @@ class EngineTaskDetailActivity : Activity() {
                 }
                 eventsResult.onSuccess { renderEvents(it) }
                     .onFailure { section("EVENTS", "Недоступно: ${it.message ?: "unknown"}") }
-                auditResult.onSuccess { renderAudit(it) }
-                    .onFailure { section("AUDIT", "Недоступно: ${it.message ?: "unknown"}") }
             }
         }
     }
@@ -94,7 +91,7 @@ class EngineTaskDetailActivity : Activity() {
     private fun renderEvents(events: JSONArray) {
         val body = if (events.length() == 0) "Событий нет" else (0 until events.length()).joinToString("\n\n") { index ->
             val event = events.optJSONObject(index) ?: JSONObject()
-            "${event.optString("created_at", event.optString("timestamp", ""))} · ${event.optString("level", "info").uppercase()}\n${event.optString("event_type", event.optString("kind", "event"))}"
+            "${event.optString("created_at", event.optString("timestamp", ""))} · ${event.optString("level", "info").uppercase()}\n${event.optString("event", event.optString("event_type", event.optString("kind", "event")))}\n${event.optString("message", "")}"
         }
         section("EXECUTION EVENTS · ${events.length()}", body)
     }
