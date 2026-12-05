@@ -27,6 +27,12 @@ const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LI
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 const WEB_INTELLIGENCE_TENANT_ID = String(process.env.SAMURAI_WEB_INTELLIGENCE_TENANT_ID || "").trim();
 const WEB_INTELLIGENCE_DATA_DIR = path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_DATA_DIR || path.join(__dirname, "data", "web-intelligence"));
+function boundedIntegerEnv(name, fallback, minimum, maximum) {
+  const raw = process.env[name];
+  if (raw == null || raw === "") return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) ? Math.max(minimum, Math.min(value, maximum)) : fallback;
+}
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -38,7 +44,14 @@ if (process.env.NODE_ENV === "production") {
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
-app.use(express.json({ limit: "16mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
+app.use((req, res, next) => {
+  const isWebIntelligence = req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/");
+  const parser = express.json({
+    limit: isWebIntelligence ? "32kb" : "16mb",
+    verify: (request, _response, buffer) => { request.rawBody = buffer; }
+  });
+  return parser(req, res, next);
+});
 
 function errorBody(code, message, requestId) {
   return { ok: false, error: { code, message, requestId } };
@@ -79,17 +92,18 @@ app.use((req, res, next) => {
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
 const webIntelligenceRateLimit = createRateLimiter({
-  windowMs: Math.max(1000, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS || 60000)),
-  max: Math.max(1, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_MAX || 20))
+  windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000)
 });
 const webIntelligenceRouter = createWebIntelligenceRouter({
   rootDir: WEB_INTELLIGENCE_DATA_DIR,
   registry: webIntelligenceRegistry,
   resolveTenant: () => WEB_INTELLIGENCE_TENANT_ID || null,
-  maxRecords: Math.max(1, Math.min(Number(process.env.WEB_INTELLIGENCE_MAX_RECORDS || 200), 5000)),
+  maxRecords: boundedIntegerEnv("WEB_INTELLIGENCE_MAX_RECORDS", 200, 1, 5000),
   maxRequestBytes: 32768
 });
-app.use("/api/web-intelligence", requireApiKey, webIntelligenceRateLimit, webIntelligenceRouter);
+// /api/v1 is the versioned contract; the unversioned path remains a compatibility alias.
+app.use(["/api/v1/web-intelligence", "/api/web-intelligence"], requireApiKey, webIntelligenceRateLimit, webIntelligenceRouter);
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -380,6 +394,21 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
   } catch (error) {
     console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, error: error.message }));
   }
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/") ||
+      req.path === "/api/v1/web-intelligence" || req.path.startsWith("/api/v1/web-intelligence/")) {
+    const tooLarge = error && (error.type === "entity.too.large" || error.status === 413);
+    return res.status(tooLarge ? 413 : 400).json(errorBody(
+      tooLarge ? "REQUEST_TOO_LARGE" : "INVALID_JSON",
+      tooLarge ? "Web Intelligence request body exceeds 32 KiB" : "Request body is not valid JSON",
+      req.requestId
+    ));
+  }
+  return res.status(error.status && error.status >= 400 && error.status < 500 ? error.status : 400)
+    .json(errorBody("INVALID_REQUEST_BODY", "Request body is invalid", req.requestId));
 });
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
