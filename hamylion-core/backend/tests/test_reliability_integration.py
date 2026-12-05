@@ -530,3 +530,56 @@ async def test_delivery_ack_cannot_be_reopened_by_late_worker_failure(isolated_s
         assert event.status == "delivered"
         assert event.processing_owner is None
         assert event.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_http_request_body_limit_rejects_oversized_payload(isolated_services):
+    transport = ASGITransport(app=app)
+    oversized = b"x" * (settings.MAX_REQUEST_BODY_BYTES + 1)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/events",
+            content=oversized,
+            headers={"content-type": "application/json"},
+        )
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Request body too large"
+
+
+@pytest.mark.asyncio
+async def test_event_endpoint_enforces_project_rate_limit(isolated_services, monkeypatch):
+    app.dependency_overrides[validate_api_key] = lambda: "rate-limited-project"
+    monkeypatch.setattr(settings, "EVENTS_PER_WINDOW", 1, raising=False)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.post(
+            "/v1/events",
+            json={"type": "lead_created", "payload": {"id": 1}},
+        )
+        second = await client.post(
+            "/v1/events",
+            json={"type": "lead_created", "payload": {"id": 2}},
+        )
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert second.headers["retry-after"]
+
+
+@pytest.mark.asyncio
+async def test_websocket_rejects_unlisted_browser_origin(isolated_services, monkeypatch):
+    from app.main import websocket_endpoint
+
+    monkeypatch.setattr(settings, "WS_ALLOWED_ORIGINS", frozenset(), raising=False)
+
+    class FakeWebSocket:
+        headers = {"origin": "https://attacker.example"}
+
+        def __init__(self):
+            self.closed_with = None
+
+        async def close(self, code):
+            self.closed_with = code
+
+    websocket = FakeWebSocket()
+    await websocket_endpoint(websocket, ticket="not-consumed")
+    assert websocket.closed_with == 1008
