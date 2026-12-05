@@ -49,38 +49,38 @@ function createLocalStore(options = {}) {
     }
   }
 
-    add(input) {
-      return this.addMany([input])[0];
-    },
-    addMany(inputs) {
-      if (!Array.isArray(inputs)) throw storeError("INVALID_BATCH", "Evidence batch must be an array");
-      if (inputs.length > 100) throw storeError("BATCH_LIMIT_EXCEEDED", "Evidence batch cannot exceed 100 records");
-      // Normalize the complete batch before reading or writing. A malformed item
-      // must never leave a partially persisted batch.
-      const records = inputs.map(input => normalizeEvidence(input));
-      const state = readState();
-      const known = new Map(state.records.map(item => [item.evidenceHash, item]));
-      const results = [];
-      let changed = false;
-      for (const record of records) {
-        const existing = known.get(record.evidenceHash);
-        if (existing) {
-          results.push({ record: existing, duplicate: true });
-          continue;
-        }
-        known.set(record.evidenceHash, record);
-        state.records.unshift(record);
-        results.push({ record, duplicate: false });
-        changed = true;
+  function addMany(inputs) {
+    if (!Array.isArray(inputs)) throw storeError("INVALID_BATCH", "Evidence batch must be an array");
+    if (inputs.length > 100) throw storeError("BATCH_LIMIT_EXCEEDED", "Evidence batch cannot exceed 100 records");
+    // Normalize the complete batch before reading or writing. A malformed item
+    // must never leave a partially persisted batch.
+    const records = inputs.map(input => normalizeEvidence(input));
+    const state = readState();
+    const known = new Map(state.records.map(item => [item.evidenceHash, item]));
+    const results = [];
+    let changed = false;
+    for (const record of records) {
+      const existing = known.get(record.evidenceHash);
+      if (existing) {
+        results.push({ record: existing, duplicate: true });
+        continue;
       }
-      if (changed) {
-        state.records = state.records.slice(0, maxRecords);
-        writeState(state);
-      }
-      return results.map(result => ({ ...result, count: state.records.length }));
-    },
+      known.set(record.evidenceHash, record);
+      state.records.unshift(record);
+      results.push({ record, duplicate: false });
+      changed = true;
+    }
+    if (changed) {
+      state.records = state.records.slice(0, maxRecords);
+      writeState(state);
+    }
+    return results.map(result => ({ ...result, count: state.records.length }));
+  }
+
   return Object.freeze({
-    add(input) { return addMany([input])[0]; },\n    addMany,\n    list(limit = maxRecords) {
+    add(input) { return addMany([input])[0]; },
+    addMany,
+    list(limit = maxRecords) {
       const safeLimit = Number.isSafeInteger(Number(limit)) && Number(limit) > 0
         ? Math.min(Number(limit), maxRecords)
         : maxRecords;
