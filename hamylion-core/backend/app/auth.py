@@ -32,21 +32,41 @@ async def authenticate_api_key(value: str | None) -> str:
     return project.id
 
 async def enforce_project_rate_limit(project_id: str) -> None:
-    bucket = int(time.time() // 60)
-    key = f"hamylion:rate:{project_id}:{bucket}"
+    key = f"hamylion:rate:{project_id}"
+    # Atomic Redis token bucket: smooth refill avoids fixed-window boundary bursts.
+    script = (
+        "local capacity = tonumber(ARGV[1]); "
+        + "local refill_per_ms = capacity / 60000; "
+        + "local tm = redis.call('TIME'); "
+        + "local now = tonumber(tm[1]) * 1000 + math.floor(tonumber(tm[2]) / 1000); "
+        + "local state = redis.call('HMGET', KEYS[1], 'tokens', 'updated_ms'); "
+        + "local tokens = tonumber(state[1]) or capacity; "
+        + "local updated = tonumber(state[2]) or now; "
+        + "tokens = math.min(capacity, tokens + math.max(0, now - updated) * refill_per_ms); "
+        + "if tokens < 1 then "
+        + "local retry = math.ceil((1 - tokens) / refill_per_ms / 1000); "
+        + "redis.call('HSET', KEYS[1], 'tokens', tokens, 'updated_ms', now); "
+        + "redis.call('PEXPIRE', KEYS[1], math.ceil(capacity / refill_per_ms * 2)); "
+        + "return {0, retry}; "
+        + "end; "
+        + "tokens = tokens - 1; "
+        + "redis.call('HSET', KEYS[1], 'tokens', tokens, 'updated_ms', now); "
+        + "redis.call('PEXPIRE', KEYS[1], math.ceil(capacity / refill_per_ms * 2)); "
+        + "return {1, 0}"
+    )
     try:
-        count = await queue.redis_client.eval(
-            "local n = redis.call('INCR', KEYS[1]); "
-            + "if n == 1 then redis.call('EXPIRE', KEYS[1], 70) end; "
-            + "return n",
-            1,
-            key,
+        allowed, retry_after = await queue.redis_client.eval(
+            script, 1, key, settings.PROJECT_RATE_LIMIT_PER_MINUTE
         )
     except Exception as exc:
         # Fail closed: API writes must not bypass abuse controls during Redis outages.
         raise HTTPException(status_code=503, detail="Rate limit service unavailable") from exc
-    if count > settings.PROJECT_RATE_LIMIT_PER_MINUTE:
-        raise HTTPException(status_code=429, detail="Project request rate limit exceeded")
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Project request rate limit exceeded",
+            headers={"Retry-After": str(max(1, retry_after))},
+        )
 
 
 async def validate_api_key(x_api_key: str | None = Header(default=None)) -> str:
