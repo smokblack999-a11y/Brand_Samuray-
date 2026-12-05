@@ -67,6 +67,7 @@ async def test_project_rate_limit_is_enforced_and_fails_closed(isolated_services
     with pytest.raises(HTTPException) as exc:
         await enforce_project_rate_limit("rate-project")
     assert exc.value.status_code == 429
+    assert int(exc.value.headers["Retry-After"]) >= 1
 
 
 @pytest.mark.asyncio
