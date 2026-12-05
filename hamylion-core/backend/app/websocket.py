@@ -7,8 +7,9 @@ class ConnectionManager:
         self.connections = defaultdict(set)
         self.lock = asyncio.Lock()
 
-    async def connect(self, project_id: str, websocket: WebSocket):
-        await websocket.accept()
+    async def connect(self, project_id: str, websocket: WebSocket, accepted: bool = False):
+        if not accepted:
+            await websocket.accept()
         async with self.lock:
             self.connections[project_id].add(websocket)
 
