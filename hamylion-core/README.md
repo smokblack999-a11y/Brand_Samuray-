@@ -55,12 +55,18 @@ From this directory:
 docker compose up --build
 ```
 
-The API is bound to `127.0.0.1:8000` by default. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled so WebSocket ticket query values are not written by its default access logger; reverse-proxy logging must also redact the ticket parameter.
+The API is bound to `127.0.0.1:8000` by default. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
 
 ## WebSocket client flow
 
+Use POST `/v1/ws-ticket` with `X-API-Key`, then connect to `/v1/ws` without query parameters. Within five seconds, send `{"type":"auth","ticket":"<one-time-ticket>"}` as the first frame. The server atomically consumes the one-use ticket. Set `WEBSOCKET_ALLOWED_ORIGINS` to exact comma-separated browser origins; origin-less native clients still require the ticket.
+
+The JavaScript SDK `connect()` method is asynchronous and handles ticket retrieval and the first auth frame.
+
+## Previous WebSocket flow (obsolete)
+
 1. Call `POST /v1/ws-ticket` with the project API key in the `X-API-Key` header.
-2. Connect to `/v1/ws?ticket=<one-time-ticket>` within 45 seconds.
+2. Do not use URL query tickets; send the ticket in the first WebSocket frame. within 45 seconds.
 3. The ticket is consumed atomically and cannot be reused or used for another project.
 4. Do not persist or log the raw ticket. The server stores only its SHA-256 hash.
 
