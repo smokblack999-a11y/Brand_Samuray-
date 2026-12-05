@@ -1,6 +1,6 @@
 services:
   caddy:
-    image: caddy:2.9.1-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     environment:
       HAMYLION_DOMAIN: ${HAMYLION_DOMAIN:?set HAMYLION_DOMAIN in .env}
