@@ -8,7 +8,7 @@ from sqlalchemy import and_, case, or_, select, update
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Event, Outbox
+from app.models import Event, Outbox, WebSocketTicket
 from app.outbox import publish_batch
 from app.queue import DEAD_LETTER_STREAM, ensure_group, reclaim_pending, redis_client
 from app.websocket import manager
@@ -215,6 +215,20 @@ async def handle_message(message_id, fields):
         return
 
 
+async def cleanup_websocket_tickets():
+    """Delete expired tickets and used tickets older than one day."""
+    now = datetime.utcnow()
+    retention_cutoff = now - timedelta(days=1)
+    async with SessionLocal() as session:
+        await session.execute(
+            __import__("sqlalchemy").delete(WebSocketTicket).where(
+                (WebSocketTicket.expires_at < now)
+                | (WebSocketTicket.used_at.is_not(None) & (WebSocketTicket.used_at < retention_cutoff))
+            )
+        )
+        await session.commit()
+
+
 async def main():
     await ensure_group()
     consumer = "worker-" + str(os.getpid())
@@ -235,6 +249,8 @@ async def main():
             ticks += 1
             if ticks % 6 == 0:
                 await requeue_stale()
+            if ticks % 120 == 0:
+                await cleanup_websocket_tickets()
         except Exception:
             await asyncio.sleep(2)
 
