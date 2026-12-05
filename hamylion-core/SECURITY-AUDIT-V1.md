@@ -62,7 +62,7 @@ Operational requirement:
 - Set `WEBSOCKET_ALLOWED_ORIGINS` to exact production browser origins before enabling browser clients. The example value is documentation only and must be replaced.
 - This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
 
-Verification: GitHub Actions run 47575208352 on commit c88696d05b7f1d112a959fa0a5aaf45a84f6b421 completed successfully: static validation PASS; integration suite 24 passed, 0 failed; full Docker Compose build/startup PASS; migration exit code 0; API health (including Redis Pub/Sub readiness) PASS; DB runtime privilege assertions PASS; backup/restore rehearsal PASS; Compose cleanup PASS. Node SDK tests reported 2 passed, 0 failed. The later worker-startup dependency change is being checked in the latest run. Original working branch remains unchanged; no production deployment performed.
+Verification: GitHub Actions run 47575326238 on commit f1a2d59d6fd846b7efe9d1efdb2b7b9fbc9a5862 completed successfully: static validation PASS; integration suite 24 passed, 0 failed; full Docker Compose build/startup PASS; migration exit code 0; API health (including Redis Pub/Sub readiness) PASS; Worker waited for API health; DB runtime privilege assertions PASS; backup/restore rehearsal PASS; Compose cleanup PASS. Node SDK tests reported 2 passed, 0 failed. Latest changes after this tested commit are documentation-only. Original working branch remains unchanged; no production deployment performed.
 
 
 ## Security Hardening v3 — API abuse and payload bounds
