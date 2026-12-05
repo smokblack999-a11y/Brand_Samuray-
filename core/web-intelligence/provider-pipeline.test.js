@@ -366,3 +366,18 @@ test("local store fails closed when writer lock is already held",()=>{
   fs.rmSync(directory,{recursive:true,force:true});
  }
 });
+
+
+test("caller-supplied evidence IDs cannot create duplicate primary keys", () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-id-"));
+ try {
+  const store=createLocalStore({filePath:path.join(directory,"evidence.json")});
+  const first=store.add(candidate({id:"attacker-fixed-id"}));
+  const second=store.add(candidate({id:"attacker-fixed-id",sourceUrl:"https://supplier.example/different"}));
+  assert.notEqual(first.record.id,second.record.id);
+  assert.equal(store.count(),2);
+  assert.equal(store.integritySnapshot().valid,true);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
