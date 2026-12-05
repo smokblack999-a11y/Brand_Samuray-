@@ -1,0 +1,136 @@
+"use strict";
+
+const express = require("express");
+const { createTenantStore } = require("./tenant-store");
+const { createEvidencePipeline } = require("./evidence-pipeline");
+const { compareSupplierOffers } = require("./index");
+
+function apiError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function statusFor(error) {
+  if (["INVALID_QUERY", "INVALID_URLS", "INVALID_TENANT_ID", "INVALID_SOURCE_URL", "UNSAFE_SOURCE_URL", "EMPTY_TITLE", "EMPTY_SELECTEDTEXT", "INVALID_CAPTURE_TIME", "RESULT_LIMIT_EXCEEDED"].includes(error.code)) return 400;
+  if (["PROVIDER_NOT_FOUND", "PROVIDER_DISABLED", "CAPABILITY_UNSUPPORTED"].includes(error.code)) return 409;
+  if (error.code === "REQUEST_ABORTED") return 499;
+  if (error.code === "TENANT_CONTEXT_UNAVAILABLE") return 503;
+  if (String(error.code || "").startsWith("STORE_") || String(error.code || "").startsWith("TENANT_STORE_")) return 503;
+  return 502;
+}
+
+function createWebIntelligenceRouter({
+  rootDir,
+  registry,
+  resolveTenant,
+  maxRecords = 200,
+  maxRequestBytes = 32768
+} = {}) {
+  if (typeof rootDir !== "string" || !rootDir.trim()) throw apiError("ROOT_REQUIRED", "Web Intelligence storage root is required");
+  if (!registry || typeof registry.run !== "function" || typeof registry.list !== "function") {
+    throw apiError("REGISTRY_REQUIRED", "A provider registry is required");
+  }
+  if (typeof resolveTenant !== "function") {
+    throw apiError("TENANT_RESOLVER_REQUIRED", "A trusted tenant resolver is required");
+  }
+
+  const router = express.Router();
+
+  async function context(req) {
+    let tenantId;
+    try { tenantId = await resolveTenant(req); } catch {
+      throw apiError("TENANT_CONTEXT_UNAVAILABLE", "Tenant context is unavailable");
+    }
+    if (typeof tenantId !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(tenantId)) {
+      throw apiError("TENANT_CONTEXT_UNAVAILABLE", "Tenant context is unavailable");
+    }
+    const store = createTenantStore({ rootDir, tenantId, maxRecords });
+    return { tenantId, store, pipeline: createEvidencePipeline({ registry, store }) };
+  }
+
+  function checkBodySize(req) {
+    const bytes = Buffer.isBuffer(req.rawBody) ? req.rawBody.length : Buffer.byteLength(JSON.stringify(req.body || {}), "utf8");
+    if (bytes > maxRequestBytes) throw apiError("REQUEST_TOO_LARGE", "Web Intelligence request body exceeds the configured limit");
+  }
+
+  function asyncRoute(handler) {
+    return (req, res) => Promise.resolve().then(() => handler(req, res)).catch(error => {
+      if (res.headersSent || res.destroyed) return;
+      const status = error.code === "REQUEST_TOO_LARGE" ? 413 : statusFor(error);
+      return res.status(status).json({
+        ok: false,
+        error: { code: error.code || "WEB_INTELLIGENCE_FAILED", message: status >= 500 ? "Web Intelligence request failed" : error.message },
+        requestId: req.requestId || null
+      });
+    });
+  }
+
+  router.get("/health", asyncRoute(async (req, res) => {
+    const { tenantId } = await context(req);
+    return res.json({ ok: true, tenantId, providers: registry.list().map(item => ({ id: item.id, capabilities: item.capabilities, enabled: item.enabled })) });
+  }));
+
+  router.get("/evidence", asyncRoute(async (req, res) => {
+    const { tenantId, store } = await context(req);
+    const requested = Number(req.query.limit);
+    const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, maxRecords) : Math.min(50, maxRecords);
+    return res.json({ ok: true, tenantId, count: store.count(), evidence: store.list(limit), requestId: req.requestId || null });
+  }));
+
+  router.post("/evidence", asyncRoute(async (req, res) => {
+    checkBodySize(req);
+    const { tenantId, store } = await context(req);
+    const result = store.add(req.body || {});
+    return res.status(201).json({
+      ok: true,
+      tenantId,
+      evidence: result.record,
+      duplicate: result.duplicate,
+      count: result.count,
+      requestId: req.requestId || null
+    });
+  }));
+
+  router.get("/evidence/:id", asyncRoute(async (req, res) => {
+    const { tenantId, store } = await context(req);
+    const record = store.getById(req.params.id);
+    if (!record) return res.status(404).json({ ok: false, error: { code: "EVIDENCE_NOT_FOUND", message: "Evidence not found" }, requestId: req.requestId || null });
+    return res.json({ ok: true, tenantId, evidence: record, requestId: req.requestId || null });
+  }));
+
+  router.get("/offers", asyncRoute(async (req, res) => {
+    const { tenantId, store } = await context(req);
+    return res.json({ ok: true, tenantId, offers: compareSupplierOffers(store.list(maxRecords)), requestId: req.requestId || null });
+  }));
+
+  router.get("/integrity", asyncRoute(async (req, res) => {
+    const { tenantId, store } = await context(req);
+    return res.json({ ok: true, tenantId, integrity: store.integritySnapshot(), requestId: req.requestId || null });
+  }));
+
+  async function runProvider(req, res, operation) {
+    checkBodySize(req);
+    const { tenantId, pipeline } = await context(req);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    req.once("aborted", abort);
+    res.once("close", () => { if (!res.writableEnded) abort(); });
+    const runOptions = { signal: controller.signal, requestId: req.requestId || null };
+    let result;
+    if (operation === "search") {
+      result = await pipeline.search(req.body?.providerId, req.body?.query, runOptions);
+    } else {
+      result = await pipeline.extract(req.body?.providerId, req.body?.urls, runOptions);
+    }
+    if (res.destroyed) return;
+    return res.json({ ok: true, tenantId, result, requestId: req.requestId || null });
+  }
+
+  router.post("/search", asyncRoute((req, res) => runProvider(req, res, "search")));
+  router.post("/extract", asyncRoute((req, res) => runProvider(req, res, "extract")));
+
+  return router;
+}
+
+module.exports = { createWebIntelligenceRouter };

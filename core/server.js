@@ -13,6 +13,8 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const webIntelligenceRegistry = require("./web-intelligence/runtime");
+const { createWebIntelligenceRouter } = require("./web-intelligence/core-router");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -23,6 +25,8 @@ const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS || 30000));
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
+const WEB_INTELLIGENCE_TENANT_ID = String(process.env.SAMURAI_WEB_INTELLIGENCE_TENANT_ID || "").trim();
+const WEB_INTELLIGENCE_DATA_DIR = path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_DATA_DIR || path.join(__dirname, "data", "web-intelligence"));
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -74,6 +78,18 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const webIntelligenceRateLimit = createRateLimiter({
+  windowMs: Math.max(1000, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS || 60000)),
+  max: Math.max(1, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_MAX || 20))
+});
+const webIntelligenceRouter = createWebIntelligenceRouter({
+  rootDir: WEB_INTELLIGENCE_DATA_DIR,
+  registry: webIntelligenceRegistry,
+  resolveTenant: () => WEB_INTELLIGENCE_TENANT_ID || null,
+  maxRecords: Math.max(1, Math.min(Number(process.env.WEB_INTELLIGENCE_MAX_RECORDS || 200), 5000)),
+  maxRequestBytes: 32768
+});
+app.use("/api/web-intelligence", requireApiKey, webIntelligenceRateLimit, webIntelligenceRouter);
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -380,4 +396,4 @@ function shutdown(signal) {
 process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));
 
-module.exports = { app, server, analyze };
+module.exports = { app, server, analyze, webIntelligenceRegistry };
