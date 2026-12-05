@@ -51,14 +51,34 @@ function createLocalStore(options = {}) {
 
   return Object.freeze({
     add(input) {
-      const record = normalizeEvidence(input);
+      return this.addMany([input])[0];
+    },
+    addMany(inputs) {
+      if (!Array.isArray(inputs)) throw storeError("INVALID_BATCH", "Evidence batch must be an array");
+      if (inputs.length > 100) throw storeError("BATCH_LIMIT_EXCEEDED", "Evidence batch cannot exceed 100 records");
+      // Normalize the complete batch before reading or writing. A malformed item
+      // must never leave a partially persisted batch.
+      const records = inputs.map(input => normalizeEvidence(input));
       const state = readState();
-      const existing = state.records.find(item => item.evidenceHash === record.evidenceHash);
-      if (existing) return { record: existing, duplicate: true, count: state.records.length };
-      state.records.unshift(record);
-      state.records = state.records.slice(0, maxRecords);
-      writeState(state);
-      return { record, duplicate: false, count: state.records.length };
+      const known = new Map(state.records.map(item => [item.evidenceHash, item]));
+      const results = [];
+      let changed = false;
+      for (const record of records) {
+        const existing = known.get(record.evidenceHash);
+        if (existing) {
+          results.push({ record: existing, duplicate: true });
+          continue;
+        }
+        known.set(record.evidenceHash, record);
+        state.records.unshift(record);
+        results.push({ record, duplicate: false });
+        changed = true;
+      }
+      if (changed) {
+        state.records = state.records.slice(0, maxRecords);
+        writeState(state);
+      }
+      return results.map(result => ({ ...result, count: state.records.length }));
     },
     list(limit = maxRecords) {
       const safeLimit = Number.isSafeInteger(Number(limit)) && Number(limit) > 0
