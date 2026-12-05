@@ -233,7 +233,7 @@ async def test_interrupted_staging_can_be_restarted_without_touching_live_stream
 
     keys = recovery_module._keys()
 
-    async def simulate_partial_stage():
+    async def simulate_partial_stage(stream_names=None):
         await test_redis.xadd(
             keys["stage_events"],
             {"event": json.dumps({
