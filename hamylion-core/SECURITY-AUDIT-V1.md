@@ -29,7 +29,7 @@ Verified CI run:
 | No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI VERIFIED | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
-| No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
+| No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | TEMPLATE EXISTS / NOT DEPLOYED | Optional Caddy overlay with automatic HTTPS, WebSocket proxying, security headers, persistent certificate state, and API health dependency. DNS, firewall, certificate issuance, and external scan remain unverified |
 | Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
 
 ## Operational note: existing PostgreSQL volumes
@@ -93,3 +93,8 @@ Compose now explicitly passes `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_P
 The JavaScript SDK rejects WebSocket URLs containing credentials, query strings, or fragments. A Node test verifies that the one-use ticket is fetched using the API key over HTTPS and sent only in the first WebSocket frame.
 
 All changes remain isolated to `fix/hamylion-reliability-v3`. Status remains CI PENDING until the latest complete run succeeds.
+
+
+## TLS edge preparation
+
+An optional Caddy 2.9.1 overlay and Caddyfile now provide automatic HTTPS, reverse proxying (including WebSocket upgrades), baseline security headers, and persistent certificate/configuration volumes. It is deliberately separate from the default Compose stack. API healthcheck gates Caddy startup. The overlay has not been exposed to a public host; DNS, inbound firewall, ACME issuance, external TLS scan, and browser end-to-end tests remain BLOCKED pending a controlled staging environment and domain configuration.
