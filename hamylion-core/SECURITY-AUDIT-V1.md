@@ -26,7 +26,7 @@ Verified CI run:
 | Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
 | WebSocket ticket is carried in the URL query string | MEDIUM | CODE EXISTS / CI PENDING | Server accepts the ticket only in the first WebSocket frame; JavaScript SDK fetches it over authenticated HTTP and refuses query/fragment/credential-bearing socket URLs |
 | No WebSocket Origin allowlist | MEDIUM | CODE EXISTS / CI PENDING | Exact allowlist is checked before accept; Compose now passes WEBSOCKET_ALLOWED_ORIGINS to API. Origin-less native clients still rely on ticket authentication |
-| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI PENDING | Redis-backed fixed-window limit now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
+| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI PENDING | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | CODE EXISTS / CI PENDING | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | CODE EXISTS / CI PENDING | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
@@ -67,7 +67,7 @@ Verification status: endpoint-level tests added for exact Origin enforcement, on
 ## Security Hardening v3 — API abuse and payload bounds
 
 Implemented on the isolated branch:
-- Redis-backed per-project fixed-window limit, default 120 authenticated HTTP requests/minute. Redis failure returns HTTP 503 (fail closed); excess returns HTTP 429.
+- Atomic Redis token bucket, default 120 authenticated HTTP requests/minute, with Retry-After. Redis failure returns HTTP 503 (fail closed); excess returns HTTP 429. Token refill smooths the fixed-window boundary burst.
 - ASGI request-body middleware rejects oversized Content-Length and chunked bodies; default 1 MiB, configurable with `MAX_REQUEST_BODY_BYTES`.
 - Integration tests cover the rate-limit threshold and chunked-body rejection.
 
