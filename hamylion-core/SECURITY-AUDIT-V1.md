@@ -26,9 +26,9 @@ Verified CI run:
 | Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
 | WebSocket ticket is carried in the URL query string | MEDIUM | OPEN | Uvicorn access logging is disabled, but reverse-proxy and infrastructure log redaction is not configured or verified here |
 | No WebSocket Origin allowlist | MEDIUM | NOT IMPLEMENTED | Ticket is one-use and short-lived, but browser-origin validation is absent |
-| No endpoint rate limits or per-project quotas | HIGH | NOT IMPLEMENTED | API key authentication does not prevent a valid key from flooding event or ticket creation |
+| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI PENDING | Redis-backed fixed-window limit now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | NOT IMPLEMENTED | Potential unbounded table growth |
-| No explicit request-body size limit in the application | MEDIUM | NOT IMPLEMENTED | Must be enforced in the application or a trusted ingress proxy |
+| No explicit request-body size limit in the application | MEDIUM | CODE EXISTS / CI PENDING | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
 | Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
 
@@ -62,3 +62,18 @@ Operational requirement:
 - This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
 
 Verification status: CODE EXISTS only until the updated integration workflow completes. No production deployment performed.
+
+
+## Security Hardening v3 — API abuse and payload bounds
+
+Implemented on the isolated branch:
+- Redis-backed per-project fixed-window limit, default 120 authenticated HTTP requests/minute. Redis failure returns HTTP 503 (fail closed); excess returns HTTP 429.
+- ASGI request-body middleware rejects oversized Content-Length and chunked bodies; default 1 MiB, configurable with `MAX_REQUEST_BODY_BYTES`.
+- Integration tests cover the rate-limit threshold and chunked-body rejection.
+
+Limitations:
+- Fixed-window limiting permits boundary bursts; this is not a token bucket.
+- No per-endpoint differentiated quotas, WebSocket concurrent-connection cap, or monthly plan quota.
+- Reverse-proxy body limits and TLS remain required.
+
+Verification: code and tests committed; CI result must be checked before marking VERIFIED.
