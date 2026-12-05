@@ -73,7 +73,7 @@ class X33EconomicConsistency{
       const owner=await client.query("SELECT tenant_id FROM tenant_reservations WHERE reservation_id=$1",[reservationId]);
       if(!owner.rowCount)throw codeError(Err.RESERVATION_NOT_FOUND,"reservation not found");
       const tenantId=owner.rows[0].tenant_id,budget=await this.lockBudget(client,tenantId);
-      const rr=await client.query("SELECT reservation_id,tenant_id,event_id,reserved_amount_micro,actual_amount_micro,overage_micro,status::text AS status,expires_at,(expires_at<=NOW()) AS expired_by_time FROM tenant_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);
+      const rr=await client.query("SELECT reservation_id,tenant_id,event_id,reserved_amount_micro,actual_amount_micro,overage_micro,status::text AS status,expires_at,(expires_at<=clock_timestamp()) AS expired_by_time FROM tenant_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);
       if(!rr.rowCount)throw codeError(Err.RESERVATION_NOT_FOUND,"reservation not found");
       const row=rr.rows[0];
       if(String(row.tenant_id)!==String(tenantId))return this.tripAndThrow(client,tenantId,"RESERVATION_TENANT_MISMATCH",Err.INVARIANT_VIOLATION);
