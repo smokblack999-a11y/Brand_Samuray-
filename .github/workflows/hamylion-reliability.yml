@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/hamylion-reliability-v3
+      - security/hamylion-hardening-v1
   pull_request:
     branches:
       - fix/hamylion-reliability-v3
