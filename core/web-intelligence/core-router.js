@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const { TENANT_ID } = require("./tenant-store");
 const { createTenantStore } = require("./tenant-store");
 const { createEvidencePipeline } = require("./evidence-pipeline");
 const { compareSupplierOffers } = require("./index");
@@ -12,7 +13,13 @@ function apiError(code, message) {
 }
 
 function statusFor(error) {
-  if (["INVALID_QUERY", "INVALID_URLS", "INVALID_TENANT_ID", "INVALID_SOURCE_URL", "UNSAFE_SOURCE_URL", "EMPTY_TITLE", "EMPTY_SELECTEDTEXT", "INVALID_CAPTURE_TIME", "RESULT_LIMIT_EXCEEDED"].includes(error.code)) return 400;
+  if ([
+    "INVALID_QUERY", "INVALID_URLS", "INVALID_TENANT_ID", "INVALID_SOURCE_URL", "UNSAFE_SOURCE_URL",
+    "EMPTY_TITLE", "EMPTY_SELECTEDTEXT", "INVALID_CAPTURE_TIME", "RESULT_LIMIT_EXCEEDED",
+    "INVALID_EVIDENCE", "INVALID_TITLE", "INVALID_SELECTEDTEXT", "INVALID_OFFER", "INVALID_SUPPLIER",
+    "INVALID_PRODUCT", "INVALID_PRICE", "INVALID_CURRENCY", "INVALID_MOQ", "INVALID_LEAD_TIME",
+    "INVALID_PROVIDER_METADATA", "INVALID_PROVIDER_ID"
+  ].includes(error.code)) return 400;
   if (["PROVIDER_NOT_FOUND", "PROVIDER_DISABLED", "CAPABILITY_UNSUPPORTED"].includes(error.code)) return 409;
   if (error.code === "REQUEST_ABORTED") return 499;
   if (error.code === "TENANT_CONTEXT_UNAVAILABLE") return 503;
@@ -35,6 +42,8 @@ function createWebIntelligenceRouter({
     throw apiError("TENANT_RESOLVER_REQUIRED", "A trusted tenant resolver is required");
   }
 
+  const safeMaxRecords = Number.isSafeInteger(maxRecords) && maxRecords > 0 ? Math.min(maxRecords, 5000) : 200;
+  const safeMaxRequestBytes = Number.isSafeInteger(maxRequestBytes) && maxRequestBytes > 0 ? Math.min(maxRequestBytes, 1024 * 1024) : 32768;
   const router = express.Router();
 
   async function context(req) {
@@ -42,16 +51,16 @@ function createWebIntelligenceRouter({
     try { tenantId = await resolveTenant(req); } catch {
       throw apiError("TENANT_CONTEXT_UNAVAILABLE", "Tenant context is unavailable");
     }
-    if (typeof tenantId !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(tenantId)) {
+    if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId)) {
       throw apiError("TENANT_CONTEXT_UNAVAILABLE", "Tenant context is unavailable");
     }
-    const store = createTenantStore({ rootDir, tenantId, maxRecords });
+    const store = createTenantStore({ rootDir, tenantId, maxRecords: safeMaxRecords });
     return { tenantId, store, pipeline: createEvidencePipeline({ registry, store }) };
   }
 
   function checkBodySize(req) {
     const bytes = Buffer.isBuffer(req.rawBody) ? req.rawBody.length : Buffer.byteLength(JSON.stringify(req.body || {}), "utf8");
-    if (bytes > maxRequestBytes) throw apiError("REQUEST_TOO_LARGE", "Web Intelligence request body exceeds the configured limit");
+    if (bytes > safeMaxRequestBytes) throw apiError("REQUEST_TOO_LARGE", "Web Intelligence request body exceeds the configured limit");
   }
 
   function asyncRoute(handler) {
@@ -74,15 +83,22 @@ function createWebIntelligenceRouter({
   router.get("/evidence", asyncRoute(async (req, res) => {
     const { tenantId, store } = await context(req);
     const requested = Number(req.query.limit);
-    const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, maxRecords) : Math.min(50, maxRecords);
+    const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, safeMaxRecords) : Math.min(50, safeMaxRecords);
     return res.json({ ok: true, tenantId, count: store.count(), evidence: store.list(limit), requestId: req.requestId || null });
   }));
 
   router.post("/evidence", asyncRoute(async (req, res) => {
     checkBodySize(req);
     const { tenantId, store } = await context(req);
-    const result = store.add(req.body || {});
-    return res.status(201).json({
+    const body = req.body || {};
+    const result = await store.addAsync({
+      title: body.title,
+      sourceUrl: body.sourceUrl,
+      selectedText: body.selectedText,
+      capturedAt: body.capturedAt,
+      offer: body.offer
+    });
+    return res.status(result.duplicate ? 200 : 201).json({
       ok: true,
       tenantId,
       evidence: result.record,
@@ -101,7 +117,7 @@ function createWebIntelligenceRouter({
 
   router.get("/offers", asyncRoute(async (req, res) => {
     const { tenantId, store } = await context(req);
-    return res.json({ ok: true, tenantId, offers: compareSupplierOffers(store.list(maxRecords)), requestId: req.requestId || null });
+    return res.json({ ok: true, tenantId, offers: compareSupplierOffers(store.list(safeMaxRecords)), requestId: req.requestId || null });
   }));
 
   router.get("/integrity", asyncRoute(async (req, res) => {
@@ -113,18 +129,25 @@ function createWebIntelligenceRouter({
     checkBodySize(req);
     const { tenantId, pipeline } = await context(req);
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => { if (!controller.signal.aborted) controller.abort(); };
+    const onResponseClose = () => { if (!res.writableEnded) abort(); };
+    if (req.aborted || res.destroyed) abort();
     req.once("aborted", abort);
-    res.once("close", () => { if (!res.writableEnded) abort(); });
+    res.once("close", onResponseClose);
     const runOptions = { signal: controller.signal, requestId: req.requestId || null };
-    let result;
-    if (operation === "search") {
-      result = await pipeline.search(req.body?.providerId, req.body?.query, runOptions);
-    } else {
-      result = await pipeline.extract(req.body?.providerId, req.body?.urls, runOptions);
+    try {
+      let result;
+      if (operation === "search") {
+        result = await pipeline.search(req.body?.providerId, req.body?.query, runOptions);
+      } else {
+        result = await pipeline.extract(req.body?.providerId, req.body?.urls, runOptions);
+      }
+      if (res.destroyed) return;
+      return res.json({ ok: true, tenantId, result, requestId: req.requestId || null });
+    } finally {
+      req.removeListener("aborted", abort);
+      res.removeListener("close", onResponseClose);
     }
-    if (res.destroyed) return;
-    return res.json({ ok: true, tenantId, result, requestId: req.requestId || null });
   }
 
   router.post("/search", asyncRoute((req, res) => runProvider(req, res, "search")));

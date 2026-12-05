@@ -15,6 +15,7 @@ const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 const webIntelligenceRegistry = require("./web-intelligence/runtime");
 const { createWebIntelligenceRouter } = require("./web-intelligence/core-router");
+const { createJsonBodyParser, createJsonBodyErrorHandler } = require("./web-intelligence/request-boundary");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -27,6 +28,12 @@ const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LI
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 const WEB_INTELLIGENCE_TENANT_ID = String(process.env.SAMURAI_WEB_INTELLIGENCE_TENANT_ID || "").trim();
 const WEB_INTELLIGENCE_DATA_DIR = path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_DATA_DIR || path.join(__dirname, "data", "web-intelligence"));
+function boundedIntegerEnv(name, fallback, minimum, maximum) {
+  const raw = process.env[name];
+  if (raw == null || raw === "") return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) ? Math.max(minimum, Math.min(value, maximum)) : fallback;
+}
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -38,7 +45,7 @@ if (process.env.NODE_ENV === "production") {
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
-app.use(express.json({ limit: "16mb", verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); } }));
+app.use(createJsonBodyParser(express));
 
 function errorBody(code, message, requestId) {
   return { ok: false, error: { code, message, requestId } };
@@ -79,17 +86,18 @@ app.use((req, res, next) => {
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
 const webIntelligenceRateLimit = createRateLimiter({
-  windowMs: Math.max(1000, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS || 60000)),
-  max: Math.max(1, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_MAX || 20))
+  windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000)
 });
 const webIntelligenceRouter = createWebIntelligenceRouter({
   rootDir: WEB_INTELLIGENCE_DATA_DIR,
   registry: webIntelligenceRegistry,
   resolveTenant: () => WEB_INTELLIGENCE_TENANT_ID || null,
-  maxRecords: Math.max(1, Math.min(Number(process.env.WEB_INTELLIGENCE_MAX_RECORDS || 200), 5000)),
+  maxRecords: boundedIntegerEnv("WEB_INTELLIGENCE_MAX_RECORDS", 200, 1, 5000),
   maxRequestBytes: 32768
 });
-app.use("/api/web-intelligence", requireApiKey, webIntelligenceRateLimit, webIntelligenceRouter);
+// /api/v1 is the versioned contract; the unversioned path remains a compatibility alias.
+app.use(["/api/v1/web-intelligence", "/api/web-intelligence"], requireApiKey, webIntelligenceRateLimit, webIntelligenceRouter);
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -381,6 +389,8 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
     console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, error: error.message }));
   }
 });
+
+app.use(createJsonBodyErrorHandler(errorBody));
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
 

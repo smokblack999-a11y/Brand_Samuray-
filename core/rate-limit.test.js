@@ -46,3 +46,29 @@ test("rate limiter keeps different keys isolated", () => {
   assert.equal(blocked.statusCode, 429);
   assert.equal(other.statusCode, undefined);
 });
+
+
+test("rate limiter bounds attacker-controlled key cardinality", () => {
+  const limiter = createRateLimiter({ windowMs: 60000, max: 2, maxBuckets: 2 });
+  const call = ip => {
+    const res = {
+      setHeader() {},
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    let next = false;
+    limiter({ ip }, res, () => { next = true; });
+    return { res, next };
+  };
+
+  assert.equal(call("192.0.2.1").next, true);
+  assert.equal(call("192.0.2.2").next, true);
+  const saturated = call("192.0.2.3");
+  assert.equal(saturated.next, false);
+  assert.equal(saturated.res.statusCode, 503);
+  assert.equal(saturated.res.body.error.code, "RATE_LIMIT_CAPACITY");
+  assert.equal(call("192.0.2.1").next, true);
+  const firstKey = call("192.0.2.1");
+  assert.equal(firstKey.next, false);
+  assert.equal(firstKey.res.statusCode, 429);
+});

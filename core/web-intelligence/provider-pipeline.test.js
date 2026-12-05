@@ -366,3 +366,46 @@ test("local store fails closed when writer lock is already held",()=>{
   fs.rmSync(directory,{recursive:true,force:true});
  }
 });
+
+
+test("caller-supplied evidence IDs cannot create duplicate primary keys", () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-id-"));
+ try {
+  const store=createLocalStore({filePath:path.join(directory,"evidence.json")});
+  const first=store.add(candidate({id:"attacker-fixed-id"}));
+  const second=store.add(candidate({id:"attacker-fixed-id",sourceUrl:"https://supplier.example/different"}));
+  assert.notEqual(first.record.id,second.record.id);
+  assert.equal(store.count(),2);
+  assert.equal(store.integritySnapshot().valid,true);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
+
+
+test("async store writes serialize independent callers without blocking lock wait", async () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-async-store-"));
+ try {
+  const filePath=path.join(directory,"evidence.json");
+  const first=createLocalStore({filePath,lockTimeoutMs:500,lockPollMs:5});
+  const second=createLocalStore({filePath,lockTimeoutMs:500,lockPollMs:5});
+  const results=await Promise.all([
+   first.addManyAsync([candidate({sourceUrl:"https://supplier.example/async-1"})]),
+   second.addManyAsync([candidate({sourceUrl:"https://supplier.example/async-2"})])
+  ]);
+  assert.equal(results.flat().length,2);
+  assert.equal(first.count(),2);
+
+  const lockPath=filePath+".lock";
+  fs.writeFileSync(lockPath,JSON.stringify({version:1,pid:process.pid,hostname:os.hostname(),token:"held"}),{mode:0o600});
+  const waiting=createLocalStore({filePath,lockTimeoutMs:80,lockPollMs:5});
+  let eventLoopProgress=false;
+  const pending=waiting.addAsync(candidate({sourceUrl:"https://supplier.example/async-wait"}));
+  await new Promise(resolve=>setImmediate(()=>{eventLoopProgress=true;resolve();}));
+  assert.equal(eventLoopProgress,true);
+  await assert.rejects(pending,{code:"STORE_LOCK_TIMEOUT"});
+  fs.unlinkSync(lockPath);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});

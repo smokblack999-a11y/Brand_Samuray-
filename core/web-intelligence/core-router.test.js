@@ -169,3 +169,61 @@ test("Core API accepts manual evidence without activating any provider", async (
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test("manual capture cannot forge evidence ID or provider provenance", async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-web-forgery-"));
+  try {
+    const app = express();
+    app.use(express.json());
+    app.use("/api/web-intelligence", createWebIntelligenceRouter({
+      rootDir, registry: new ProviderRegistry(), resolveTenant: () => "tenant-forgery"
+    }));
+    await withServer(app, async base => {
+      const payload = {
+        ...sample("Owner supplied evidence", "https://parts.example/item"),
+        id: "attacker-fixed-id",
+        provider: { id: "trusted_provider", operation: "extract" },
+        sourceTrust: "verified",
+        status: "verified"
+      };
+      const first = await fetch(base + "/api/web-intelligence/evidence", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+      });
+      assert.equal(first.status, 201);
+      const firstBody = await first.json();
+      assert.notEqual(firstBody.evidence.id, "attacker-fixed-id");
+      assert.equal(firstBody.evidence.provider, null);
+      assert.equal(firstBody.evidence.sourceTrust, "unverified");
+      assert.equal(firstBody.evidence.status, "captured");
+
+      const duplicate = await fetch(base + "/api/web-intelligence/evidence", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
+      });
+      assert.equal(duplicate.status, 200);
+      assert.equal((await duplicate.json()).duplicate, true);
+
+      const invalid = await fetch(base + "/api/web-intelligence/evidence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...sample("Bad offer", "https://parts.example/bad"), offer: { price: -1, currency: "KZT" } })
+      });
+      assert.equal(invalid.status, 400);
+    });
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test("tenant directories are owner-only on POSIX systems", () => {
+  if (process.platform === "win32") return;
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-tenant-mode-"));
+  try {
+    createTenantStore({ rootDir, tenantId: "permission-check" });
+    assert.equal(fs.statSync(rootDir).mode & 0o077, 0);
+    const tenantDir = path.join(rootDir, fs.readdirSync(rootDir)[0]);
+    assert.equal(fs.statSync(tenantDir).mode & 0o077, 0);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

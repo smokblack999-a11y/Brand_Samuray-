@@ -62,7 +62,9 @@ function createEvidencePipeline({ registry, store, maxResults = 25 } = {}) {
 
     // addMany is synchronous for the local store: after this final cancellation
     // fence, the batch commit runs without an event-loop interleaving window.
-    const results = store.addMany(prepared);
+    const results = typeof store.addManyAsync === "function"
+      ? await store.addManyAsync(prepared)
+      : store.addMany(prepared);
     if (
       !Array.isArray(results) ||
       results.length !== prepared.length ||
@@ -100,8 +102,8 @@ function createEvidencePipeline({ registry, store, maxResults = 25 } = {}) {
 
   return Object.freeze({
     search(providerId, query, runOptions) {
-      if (typeof query !== "string" || !query.trim()) {
-        throw err("INVALID_QUERY", "Query must not be empty");
+      if (typeof query !== "string" || !query.trim() || query.trim().length > 2000) {
+        throw err("INVALID_QUERY", "Query must contain 1-2000 characters");
       }
       return capture(providerId, "search", query.trim(), runOptions);
     },

@@ -40,8 +40,8 @@ function normalizeOffer(offer) {
   }
 
   const result = {};
-  if (offer.supplier != null) result.supplier = cleanText(String(offer.supplier), 200, "supplier");
-  if (offer.product != null) result.product = cleanText(String(offer.product), 200, "product");
+  if (offer.supplier != null) result.supplier = cleanText(offer.supplier, 200, "supplier");
+  if (offer.product != null) result.product = cleanText(offer.product, 200, "product");
 
   if (offer.price != null) {
     const price = Number(offer.price);
@@ -49,7 +49,8 @@ function normalizeOffer(offer) {
     result.price = price;
   }
   if (offer.currency != null) {
-    const currency = String(offer.currency).trim().toUpperCase();
+    if (typeof offer.currency !== "string") fail("INVALID_CURRENCY", "offer.currency must be a 3-letter currency code");
+    const currency = offer.currency.trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) fail("INVALID_CURRENCY", "offer.currency must be a 3-letter currency code");
     result.currency = currency;
   }
@@ -81,7 +82,7 @@ function normalizeEvidence(input, options = {}) {
   const offer = normalizeOffer(input.offer);
   const provider = input.provider == null ? null : (() => {
     if (!input.provider || typeof input.provider !== "object" || Array.isArray(input.provider)) fail("INVALID_PROVIDER_METADATA", "provider must be an object");
-    const id = cleanText(String(input.provider.id || ""), 64, "provider id");
+    const id = cleanText(input.provider.id, 64, "provider id");
     if (!/^[a-z][a-z0-9_-]{1,63}$/.test(id)) fail("INVALID_PROVIDER_METADATA", "provider id is invalid");
     const operation = String(input.provider.operation || "");
     if (!["search", "extract", "manual"].includes(operation)) fail("INVALID_PROVIDER_METADATA", "provider operation is invalid");
@@ -92,7 +93,7 @@ function normalizeEvidence(input, options = {}) {
     .digest("hex");
 
   return {
-    id: input.id && /^[a-zA-Z0-9_-]{8,80}$/.test(String(input.id)) ? String(input.id) : crypto.randomUUID(),
+    id: options.preserveId === true && input.id && /^[a-zA-Z0-9_-]{8,80}$/.test(String(input.id)) ? String(input.id) : crypto.randomUUID(),
     title,
     sourceUrl,
     selectedText,
