@@ -43,3 +43,24 @@ test("evidence fingerprint changes when normalized commercial terms change",()=>
  const changed=normalizeEvidence(candidate({offer:{supplier:"Example",product:"Fasteners",price:13,currency:"USD"}}));
  assert.notEqual(original.evidenceHash,changed.evidenceHash);
 });
+
+test("registry propagates caller cancellation and rejects the pending request",async()=>{
+ const r=new ProviderRegistry();const caller=new AbortController();let providerSignal;
+ r.register({id:"abortable_provider",capabilities:["search"],search:async(_query,{signal})=>{
+  providerSignal=signal;
+  return new Promise(resolve=>signal.addEventListener("abort",()=>resolve("should-not-win"),{once:true}));
+ }});
+ r.enable("abortable_provider");
+ const pending=r.run("abortable_provider","search","x",{signal:caller.signal,timeoutMs:1000});
+ await new Promise(resolve=>setImmediate(resolve));
+ caller.abort();
+ await assert.rejects(pending,{code:"REQUEST_ABORTED"});
+ assert.equal(providerSignal.aborted,true);
+});
+test("registry rejects an already-aborted caller signal before provider dispatch",async()=>{
+ const r=new ProviderRegistry();let calls=0;const caller=new AbortController();caller.abort();
+ r.register({id:"never_started",capabilities:["search"],search:async()=>{calls++;return [];}});
+ r.enable("never_started");
+ await assert.rejects(r.run("never_started","search","x",{signal:caller.signal}),{code:"REQUEST_ABORTED"});
+ assert.equal(calls,0);
+});
