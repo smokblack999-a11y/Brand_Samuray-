@@ -123,7 +123,11 @@ jobs:
           WEBSOCKET_ALLOWED_ORIGINS=https://console.example.test
           PROJECT_RATE_LIMIT_PER_MINUTE=120
           MAX_REQUEST_BODY_BYTES=1048576
+          HAMYLION_DOMAIN=api.example.test
+          ACME_EMAIL=ops@example.test
           EOF
+      - name: Validate merged optional TLS Compose overlay
+        run: docker compose -f docker-compose.yml -f docker-compose.edge.yml config --quiet
       - name: Build and start full Compose stack
         run: |
           set -a
