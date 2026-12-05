@@ -176,7 +176,7 @@ WEB_INTELLIGENCE_RATE_LIMIT_MAX=20
 
 Core mounts the versioned contract under `/api/v1/web-intelligence` (the unversioned `/api/web-intelligence` path remains a compatibility alias) and applies the existing `X-API-Key` middleware plus a dedicated rate limiter. The server resolves the tenant from the owner-controlled `SAMURAI_WEB_INTELLIGENCE_TENANT_ID` environment setting; clients cannot select a tenant with a request header or body. If the tenant setting is absent or invalid, the router fails closed with `TENANT_CONTEXT_UNAVAILABLE`.
 
-Each tenant's evidence is stored below a SHA-256-derived directory name, so raw tenant identifiers are never used as path components. On POSIX systems, the storage root and tenant directories are owner-checked and forced to mode 0700; handling fails closed if ownership or permissions cannot be enforced. Separate tenants receive separate local stores and cannot read each other's evidence through the tenant-store API. This is tenant data partitioning, not a full multi-user identity/authorization system: the current Core deployment maps its single API key to one configured tenant. Per-customer API keys, tenant membership, roles, and OIDC are not implemented.
+Each tenant's evidence is stored below a SHA-256-derived directory name, so raw tenant identifiers are never used as path components. On POSIX systems, the storage root and tenant directories are owner-checked and forced to mode 0700; handling fails closed if ownership or permissions cannot be enforced. Separate tenants receive separate local stores and cannot read each other's evidence through the tenant-store API. This is tenant data partitioning plus API-key client identity and endpoint permissions. The server-side client registry maps each API key to exactly one tenant; request headers and body fields cannot override that mapping. OIDC/SSO, interactive user sessions, and user-level membership management are not implemented.
 
 Endpoints:
 - `GET /api/web-intelligence/health` — tenant and provider availability (no secrets).
@@ -200,6 +200,12 @@ Caller-supplied evidence IDs and provider provenance are ignored on manual captu
 - API write admission waits asynchronously for the cross-process lock. The current file commit still performs synchronous local filesystem I/O; do not use this JSON backend for high-throughput or multi-host deployments.
 - The rate limiter bounds memory use but is process-local. If Core is scaled to multiple instances, move quotas to a shared gateway or transactional shared store.
 - Current deployment config maps one API key to one configured tenant. This is a single-tenant deployment mode with tenant-partitioned storage primitives, not a finished multi-tenant SaaS identity system.
+
+## Tenant quotas and lock diagnostics
+
+The Core API applies a tenant-wide request quota (default 20 requests/minute) shared across all client keys for the same tenant, plus a separate provider-operation quota (default 5 search/extract requests/minute per tenant). Configure with `WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS`, `WEB_INTELLIGENCE_RATE_LIMIT_MAX`, `WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS`, and `WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX`. Limits are bounded at startup. These in-memory counters are process-local; a multi-instance deployment must use a shared gateway or transactional quota backend before claiming a global tenant limit.
+
+The `GET /integrity` response now includes `writerLock` diagnostics. States are `unlocked`, `active`, `stale-candidate`, `unknown-owner`, `invalid`, or `unsafe`. A stale candidate means the recorded PID is not running on the same host; it is not proof that the lock can safely be deleted. The diagnostic intentionally never removes lock files and never returns the lock token. Operators must verify that no writer is active before manual recovery. Automatic stale-lock reclamation remains disabled because PID reuse, host changes, and shared-filesystem semantics make automatic deletion unsafe.
 
 ## Evolution path for 2027–2029
 
