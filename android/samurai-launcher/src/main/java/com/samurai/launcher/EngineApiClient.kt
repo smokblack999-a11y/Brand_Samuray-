@@ -91,6 +91,40 @@ object EngineApiClient {
         return JSONArray(request("$endpoint/api/tasks/$id/events", token))
     }
 
+    fun createPlan(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id/plan", token, "POST"))
+    }
+
+    internal fun validateExecutionConsent(runMode: String, allowPageContextToLlm: Boolean) {
+        require(runMode == "dry_run" || runMode == "confirm_critical") {
+            "Launcher permits only dry_run or confirm_critical execution"
+        }
+        require(runMode != "confirm_critical" || allowPageContextToLlm) {
+            "Для контролируемого запуска требуется отдельное согласие на передачу контекста страницы AI-модели"
+        }
+        require(runMode != "dry_run" || !allowPageContextToLlm) {
+            "Для dry_run передача контекста страницы не требуется"
+        }
+    }
+
+    fun runLive(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        val task = getTaskDetail(endpoint, token, id)
+        require(task.optString("run_mode") == "confirm_critical") {
+            "Реальный запуск разрешён только в режиме confirm_critical"
+        }
+        require(task.optBoolean("allow_page_context_to_llm", false)) {
+            "Нет согласия на передачу контекста страницы AI-модели"
+        }
+        require(task.optJSONObject("plan") != null && task.optString("status") == "planned") {
+            "Сначала сформируй и проверь план"
+        }
+        return JSONObject(request("$endpoint/api/tasks/$id/run", token, "POST"))
+    }
+
     fun approveTask(endpointRaw: String, token: String, taskId: String, approved: Boolean): JSONObject {
         val endpoint = validateEndpoint(endpointRaw)
         val id = validateTaskId(taskId)
@@ -123,7 +157,9 @@ object EngineApiClient {
         goal: String,
         startUrl: String,
         successUrlMarker: String,
-        alternateTextMarker: String
+        alternateTextMarker: String,
+        runMode: String = "dry_run",
+        allowPageContextToLlm: Boolean = false
     ): EngineTaskSummary {
         val endpoint = validateEndpoint(endpointRaw)
         require(name.isNotBlank() && name.length <= 120) { "Название задачи: 1–120 символов" }
@@ -132,6 +168,7 @@ object EngineApiClient {
         val safeStartUrl = validateTaskStartUrl(startUrl)
         require(successUrlMarker.isNotBlank() && successUrlMarker.length <= 300) { "Укажи критерий успешного URL" }
         require(alternateTextMarker.isNotBlank() && alternateTextMarker.length <= 300) { "Укажи альтернативный текстовый критерий" }
+        validateExecutionConsent(runMode, allowPageContextToLlm)
 
         val payload = JSONObject()
             .put("name", name.trim())
@@ -148,11 +185,11 @@ object EngineApiClient {
                 .put("kind", "text_contains")
                 .put("value", alternateTextMarker.trim())
                 .put("description", "Alternate outcome marker"))
-            .put("run_mode", "dry_run")
+            .put("run_mode", runMode)
             .put("preauthorize_account_creation", false)
             .put("max_actions", 10)
             .put("store_screenshots", false)
-            .put("allow_page_context_to_llm", false)
+            .put("allow_page_context_to_llm", allowPageContextToLlm)
 
         val created = JSONObject(request("$endpoint/api/tasks", token, "POST", payload.toString()))
         return EngineTaskSummary(

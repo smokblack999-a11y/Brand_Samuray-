@@ -1,6 +1,7 @@
 package com.samurai.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,6 +28,7 @@ class EngineTasksActivity : Activity() {
     private lateinit var urlInput: EditText
     private lateinit var successInput: EditText
     private lateinit var alternateInput: EditText
+    private lateinit var liveConsent: CheckBox
     private lateinit var refreshButton: Button
     private lateinit var createButton: Button
     private var destroyed = false
@@ -64,6 +67,13 @@ class EngineTasksActivity : Activity() {
         successInput = field(tr("success"), false)
         alternateInput = field(tr("alternate"), false)
         listOf(nameInput, goalInput, urlInput, successInput, alternateInput).forEach { content.addView(it, params()) }
+        liveConsent = CheckBox(this).apply {
+            text = "РАЗРЕШИТЬ КОНТЕКСТ СТРАНИЦ ДЛЯ AI · КОНТРОЛИРУЕМЫЙ ЗАПУСК"
+            setTextColor(theme.text)
+            textSize = 12f
+            isChecked = false
+        }
+        content.addView(liveConsent, params())
 
         createButton = button(tr("create")) { createDraft() }
         content.addView(createButton, params())
@@ -131,6 +141,20 @@ class EngineTasksActivity : Activity() {
     }
 
     private fun createDraft() {
+        val allowContext = liveConsent.isChecked
+        if (allowContext) {
+            AlertDialog.Builder(this)
+                .setTitle("Согласие на передачу контекста страницы")
+                .setMessage("При контролируемом запуске структура и текст открытых страниц могут отправляться настроенному AI-провайдеру для принятия решений. Не включай это для страниц с паролями, платёжными данными, медицинской или иной конфиденциальной информацией. AI-провайдер может тарифицировать запросы. Режим будет confirm_critical: критические действия требуют подтверждения. Согласие относится только к этой задаче.")
+                .setNegativeButton("ОТМЕНА", null)
+                .setPositiveButton("СОГЛАСЕН · СОЗДАТЬ") { _, _ -> submitDraft(allowContext = true) }
+                .show()
+        } else {
+            submitDraft(allowContext = false)
+        }
+    }
+
+    private fun submitDraft(allowContext: Boolean) {
         val connection = connectionStore.load() ?: run {
             status.text = tr("no_connection")
             return
@@ -144,7 +168,11 @@ class EngineTasksActivity : Activity() {
         status.text = tr("loading")
         executor.execute {
             val result = runCatching {
-                EngineApiClient.createDraftTask(connection.endpoint, connection.token, name, goal, url, success, alternate)
+                EngineApiClient.createDraftTask(
+                    connection.endpoint, connection.token, name, goal, url, success, alternate,
+                    runMode = if (allowContext) "confirm_critical" else "dry_run",
+                    allowPageContextToLlm = allowContext
+                )
             }
             runOnUiThread {
                 if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
@@ -153,6 +181,7 @@ class EngineTasksActivity : Activity() {
                     status.text = String.format(Locale.ROOT, tr("created"), task.id)
                     nameInput.setText("")
                     goalInput.setText("")
+                    liveConsent.isChecked = false
                     refreshTasks(showLoadingStatus = false)
                 }.onFailure { error ->
                     status.text = String.format(Locale.ROOT, tr("failed"), error.message ?: "Unknown error")

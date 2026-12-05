@@ -69,6 +69,30 @@ class EngineApiClientTest {
     }
 
     @Test
+    fun dryRunDoesNotRequirePageContextConsent() {
+        EngineApiClient.validateExecutionConsent("dry_run", false)
+    }
+
+    @Test
+    fun controlledExecutionRequiresExplicitPageContextConsent() {
+        EngineApiClient.validateExecutionConsent("confirm_critical", true)
+    }
+
+    @Test
+    fun controlledExecutionWithoutConsentIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateExecutionConsent("confirm_critical", false)
+        }
+    }
+
+    @Test
+    fun launcherRejectsUnattendedSafeAutonomousMode() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateExecutionConsent("safe_autonomous", true)
+        }
+    }
+
+    @Test
     fun acceptsSafeTaskIdForReadOnlyDetailRoutes() {
         assertEquals("task_123-abc", EngineApiClient.validateTaskId("task_123-abc"))
     }
