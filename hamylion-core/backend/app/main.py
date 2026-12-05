@@ -15,6 +15,7 @@ from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
+from .security import RequestBodyLimitMiddleware
 
 
 def websocket_origin_allowed(origin: str | None, allowed_origins: set[str]) -> bool:
@@ -23,6 +24,7 @@ def websocket_origin_allowed(origin: str | None, allowed_origins: set[str]) -> b
     return origin is None or origin in allowed_origins
 
 app = FastAPI(title="HAMYLION Core", version="3.1.0")
+app.add_middleware(RequestBodyLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_BYTES)
 
 
 @app.on_event("startup")
