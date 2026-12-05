@@ -30,7 +30,7 @@ Verified CI run:
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | TEMPLATE EXISTS / NOT DEPLOYED | Optional Caddy overlay with automatic HTTPS, WebSocket proxying, security headers, persistent certificate state, and API health dependency. DNS, firewall, certificate issuance, and external scan remain unverified |
-| Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | LOCAL RESTORE REHEARSAL SCRIPT / CI PENDING | Custom-format backup plus checksum and isolated temporary-database restore script added; off-host restore, encryption, retention, and separate-host recovery remain unverified |
+| Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | CI VERIFIED / OFF-HOST DR NOT VERIFIED | Custom-format backup plus checksum and isolated temporary-database restore script added; off-host restore, encryption, retention, and separate-host recovery remain unverified |
 
 ## Operational note: existing PostgreSQL volumes
 
@@ -61,7 +61,7 @@ Operational requirement:
 - Set `WEBSOCKET_ALLOWED_ORIGINS` to exact production browser origins before enabling browser clients. The example value is documentation only and must be replaced.
 - This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
 
-Verification: GitHub Actions run 47574083779 on commit 1775506eb7aa5aa73a86d3e5b566245bd015f30e completed successfully: static validation PASS; integration suite 19 passed, 0 failed; full Docker Compose build/startup PASS; migration exit code 0; API /health PASS; DB runtime privilege assertions PASS; Compose cleanup PASS. Node SDK tests reported 2 passed, 0 failed. Later branch-head changes are documentation-only; original branch remains unchanged. No production deployment performed.
+Verification: GitHub Actions run 47575208352 on commit c88696d05b7f1d112a959fa0a5aaf45a84f6b421 completed successfully: static validation PASS; integration suite 24 passed, 0 failed; full Docker Compose build/startup PASS; migration exit code 0; API health (including Redis Pub/Sub readiness) PASS; DB runtime privilege assertions PASS; backup/restore rehearsal PASS; Compose cleanup PASS. Node SDK tests reported 2 passed, 0 failed. The later worker-startup dependency change is being checked in the latest run. Original working branch remains unchanged; no production deployment performed.
 
 
 ## Security Hardening v3 — API abuse and payload bounds
@@ -81,7 +81,7 @@ Verification: rate-limit, tenant-isolation, fail-closed, and Retry-After tests a
 
 ## SDK compatibility note
 
-The JavaScript SDK `connect()` method has been updated to fetch a one-time ticket over authenticated HTTP and send it in the first WebSocket frame. It no longer puts the API key or ticket in the WebSocket URL. External clients not using this SDK must adopt the same handshake. This SDK change is CODE EXISTS pending automated verification.
+The JavaScript SDK `connect()` method fetches a one-time ticket over authenticated HTTP and sends it in the first WebSocket frame. It no longer puts the API key or ticket in the WebSocket URL. Two Node tests passed for ticket retrieval and URL credential rejection. External clients not using this SDK must adopt the same handshake.
 
 
 ## WebSocket handshake correction
@@ -97,12 +97,12 @@ All changes remain isolated to `fix/hamylion-reliability-v3`. Status remains CI 
 
 ## TLS edge preparation
 
-An optional Caddy 2.9.1 overlay and Caddyfile now provide automatic HTTPS, reverse proxying (including WebSocket upgrades), baseline security headers, and persistent certificate/configuration volumes. It is deliberately separate from the default Compose stack. API healthcheck gates Caddy startup. The overlay has not been exposed to a public host; DNS, inbound firewall, ACME issuance, external TLS scan, and browser end-to-end tests remain BLOCKED pending a controlled staging environment and domain configuration.
+An optional Caddy 2.11.9 overlay and Caddyfile now provide automatic HTTPS, reverse proxying (including WebSocket upgrades), baseline security headers, and persistent certificate/configuration volumes. It is deliberately separate from the default Compose stack. API healthcheck gates Caddy startup. The overlay has not been exposed to a public host; DNS, inbound firewall, ACME issuance, external TLS scan, and browser end-to-end tests remain BLOCKED pending a controlled staging environment and domain configuration.
 
 
 ## Backup/restore tooling
 
-Added `scripts/backup-postgres.sh` (custom-format pg_dump, restrictive file permissions, SHA-256 sidecar) and `scripts/verify-postgres-restore.sh` (restore into a newly created temporary database and verify required tables/counts; cleanup targets only that temporary database). The CI Compose job runs both against a disposable database. This is not an offsite disaster-recovery proof: encryption, remote storage, retention policy, and restore on a separate host remain unconfigured.
+Added `scripts/backup-postgres.sh` (custom-format pg_dump, restrictive file permissions, SHA-256 sidecar) and `scripts/verify-postgres-restore.sh` (restore into a newly created temporary database and verify required tables/counts; cleanup targets only that temporary database). The CI Compose job successfully ran both against a disposable database in run 47575208352. This is not an offsite disaster-recovery proof: encryption, remote storage, retention policy, and restore on a separate host remain unconfigured.
 
 
 ## WebSocket connection quota
