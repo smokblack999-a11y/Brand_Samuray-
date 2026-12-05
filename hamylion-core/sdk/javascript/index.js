@@ -34,11 +34,28 @@ export class Hamylion {
     return response.json();
   }
 
-  connect({ wsUrl, onEvent, onError, projectId }) {
-    const suffix =
-      "?project_id=" + encodeURIComponent(projectId || "default-project") +
-      "&api_key=" + encodeURIComponent(this.apiKey);
-    const ws = new WebSocket(wsUrl + suffix);
+  async connect({ wsUrl, onEvent, onError }) {
+    const ticketResponse = await fetch(this.baseUrl + "/v1/ws-ticket", {
+      method: "POST",
+      headers: { "X-API-Key": this.apiKey },
+    });
+    if (!ticketResponse.ok) {
+      const error = new Error("HAMYLION ticket HTTP " + ticketResponse.status);
+      onError?.(error);
+      throw error;
+    }
+
+    const { ticket } = await ticketResponse.json();
+    if (typeof ticket !== "string" || ticket.length < 32) {
+      const error = new Error("HAMYLION returned an invalid WebSocket ticket");
+      onError?.(error);
+      throw error;
+    }
+
+    const ws = new WebSocket(wsUrl);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "auth", ticket }));
+    };
     ws.onmessage = (message) => onEvent?.(JSON.parse(message.data));
     ws.onerror = (error) => onError?.(error);
     return ws;
