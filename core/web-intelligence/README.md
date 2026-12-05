@@ -136,6 +136,33 @@ The adapter requires `allowPaid: true`, a finite `maxCostUsd` (0 < value <= 100)
 The estimator is caller-supplied and is not an independent billing meter. Do not treat this per-call ceiling as a substitute for an owner-controlled hard spend cap in the SpecStream account. Do not enable live calls until pricing, account balance, provider limits, and the approval path have been verified by the owner.
 
 
+## Multi-client tenant authentication
+
+Set `SAMURAI_WEB_INTELLIGENCE_CLIENTS` to a JSON array held in the server's secret environment configuration. Each client must have a unique public key ID, a high-entropy secret (32-128 URL-safe characters), a server-assigned tenant ID, and explicit permissions:
+
+```json
+[
+  {
+    "id": "shop-a",
+    "secret": "REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS",
+    "tenantId": "customer-a",
+    "permissions": ["read", "write"]
+  },
+  {
+    "id": "auditor-b",
+    "secret": "REPLACE_WITH_ANOTHER_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS",
+    "tenantId": "customer-b",
+    "permissions": ["read"]
+  }
+]
+```
+
+Clients send `X-API-Key: sk_<id>.<secret>`. The server hashes the secret at startup, compares digests with constant-time comparison, and attaches an immutable identity from the server-side registry. Tenant headers and request-body tenant values are ignored. Supported permissions are `read`, `write`, `provider:search`, and `provider:extract`; provider execution still additionally requires the provider to be registered and enabled. Unknown permissions and malformed/duplicate client IDs fail startup rather than being silently accepted. The registry is capped at 1,000 clients.
+
+For backward compatibility, when no client registry is configured, the existing `CORE_API_KEY` plus `SAMURAI_WEB_INTELLIGENCE_TENANT_ID` pair continues to map to one tenant with all four permissions. Once a non-empty client registry is configured, the legacy key is disabled for Web Intelligence. Store secrets only in deployment secret configuration; never commit actual client credentials to Git. Rotate a client by issuing a new ID/secret, deploying it, updating the client, then removing the old entry.
+
+This is API-key tenant authentication, not OIDC, SSO, user sessions, or fine-grained per-record ownership. Anyone holding a client's key receives that client's configured permissions. Use TLS, protect deployment secrets, and issue separate least-privilege keys per integration.
+
 ## Tenant-scoped storage and Core API
 
 ```bash
