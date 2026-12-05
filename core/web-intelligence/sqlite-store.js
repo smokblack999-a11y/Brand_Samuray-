@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { normalizeEvidence } = require("./index");
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const DEFAULT_MAX_RECORDS = 5000;
 const MAX_BATCH_SIZE = 100;
 const GENESIS_HASH = "0".repeat(64);
@@ -29,15 +29,21 @@ function loadDatabaseSync() {
   }
 }
 
+function hashPayload(payloadJson) {
+  return crypto.createHash("sha256").update(payloadJson, "utf8").digest("hex");
+}
+
 function hashAuditEvent(event) {
-  return crypto.createHash("sha256").update(JSON.stringify({
+  const canonical = {
     seq: event.seq,
     action: event.action,
     evidenceId: event.evidenceId,
     evidenceHash: event.evidenceHash,
     occurredAt: event.occurredAt,
     previousHash: event.previousHash
-  }), "utf8").digest("hex");
+  };
+  if (typeof event.payloadHash === "string") canonical.payloadHash = event.payloadHash;
+  return crypto.createHash("sha256").update(JSON.stringify(canonical), "utf8").digest("hex");
 }
 
 function createSqliteStore(options = {}) {
@@ -75,6 +81,29 @@ function createSqliteStore(options = {}) {
     try { db.exec("ROLLBACK"); } catch {}
   }
 
+  function readLegacyAuditRows() {
+    const rows = db.prepare(`
+      SELECT seq, action, evidence_id AS evidenceId, evidence_hash AS evidenceHash,
+             occurred_at AS occurredAt, previous_hash AS previousHash, event_hash AS eventHash
+      FROM audit_events ORDER BY seq ASC
+    `).all();
+    let previousHash = GENESIS_HASH;
+    let previousSeq = 0;
+    for (const row of rows) {
+      const event = {
+        seq: Number(row.seq), action: row.action, evidenceId: row.evidenceId,
+        evidenceHash: row.evidenceHash, occurredAt: row.occurredAt,
+        previousHash: row.previousHash
+      };
+      if (event.seq !== previousSeq + 1 || event.previousHash !== previousHash || hashAuditEvent(event) !== row.eventHash) {
+        throw storeError("AUDIT_CHAIN_INVALID", "Legacy evidence audit chain failed verification; refusing schema migration");
+      }
+      previousSeq = event.seq;
+      previousHash = row.eventHash;
+    }
+    return rows;
+  }
+
   try {
     db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
     db.exec("PRAGMA foreign_keys = ON");
@@ -96,6 +125,7 @@ function createSqliteStore(options = {}) {
             id TEXT PRIMARY KEY NOT NULL,
             evidence_hash TEXT NOT NULL UNIQUE,
             payload_json TEXT NOT NULL,
+            payload_hash TEXT NOT NULL,
             created_at TEXT NOT NULL
           );
           CREATE INDEX IF NOT EXISTS evidence_records_created_at_idx
@@ -105,6 +135,7 @@ function createSqliteStore(options = {}) {
             action TEXT NOT NULL,
             evidence_id TEXT NOT NULL,
             evidence_hash TEXT NOT NULL,
+            payload_hash TEXT NOT NULL,
             occurred_at TEXT NOT NULL,
             previous_hash TEXT NOT NULL,
             event_hash TEXT NOT NULL UNIQUE
@@ -115,6 +146,86 @@ function createSqliteStore(options = {}) {
           CREATE TRIGGER IF NOT EXISTS evidence_audit_no_delete
             BEFORE DELETE ON audit_events
             BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
+          CREATE TRIGGER IF NOT EXISTS evidence_records_no_update
+            BEFORE UPDATE ON evidence_records
+            BEGIN SELECT RAISE(ABORT, 'EVIDENCE_IMMUTABLE'); END;
+          CREATE TRIGGER IF NOT EXISTS evidence_records_no_delete
+            BEFORE DELETE ON evidence_records
+            BEGIN SELECT RAISE(ABORT, 'EVIDENCE_IMMUTABLE'); END;
+          PRAGMA user_version = ${SCHEMA_VERSION};
+        `);
+        db.exec("COMMIT");
+      } catch (error) {
+        rollbackQuietly();
+        throw error;
+      }
+    }
+
+    if (version === 1) {
+      const legacyAuditRows = readLegacyAuditRows();
+      const legacyEvidenceRows = db.prepare(
+        "SELECT id, evidence_hash AS evidenceHash, payload_json AS payloadJson FROM evidence_records"
+      ).all();
+      if (legacyEvidenceRows.length !== legacyAuditRows.length) {
+        throw storeError("AUDIT_CHAIN_INVALID", "Legacy evidence and audit event counts differ; refusing schema migration");
+      }
+      const evidenceById = new Map();
+      for (const row of legacyEvidenceRows) {
+        let record;
+        try { record = JSON.parse(row.payloadJson); }
+        catch { throw storeError("STORE_INTEGRITY_FAILED", "Legacy evidence payload is corrupt; refusing schema migration"); }
+        if (!record || record.id !== row.id || record.evidenceHash !== row.evidenceHash) {
+          throw storeError("STORE_INTEGRITY_FAILED", "Legacy evidence payload metadata does not match its indexed row");
+        }
+        evidenceById.set(row.id, row);
+      }
+      const auditedIds = new Set();
+      for (const event of legacyAuditRows) {
+        const evidence = evidenceById.get(event.evidenceId);
+        if (!evidence || evidence.evidenceHash !== event.evidenceHash || auditedIds.has(event.evidenceId)) {
+          throw storeError("AUDIT_CHAIN_INVALID", "Legacy audit event does not uniquely match an evidence row; refusing schema migration");
+        }
+        auditedIds.add(event.evidenceId);
+      }
+
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.exec("DROP TRIGGER IF EXISTS evidence_audit_no_update");
+        db.exec("DROP TRIGGER IF EXISTS evidence_audit_no_delete");
+        db.exec("ALTER TABLE evidence_records ADD COLUMN payload_hash TEXT");
+        db.exec("ALTER TABLE audit_events ADD COLUMN payload_hash TEXT");
+        const updateEvidencePayloadHash = db.prepare("UPDATE evidence_records SET payload_hash = ? WHERE id = ?");
+        for (const row of legacyEvidenceRows) updateEvidencePayloadHash.run(hashPayload(row.payloadJson), row.id);
+
+        const updateAudit = db.prepare(
+          "UPDATE audit_events SET payload_hash = ?, previous_hash = ?, event_hash = ? WHERE seq = ?"
+        );
+        let previousHash = GENESIS_HASH;
+        for (const row of legacyAuditRows) {
+          const evidence = evidenceById.get(row.evidenceId);
+          const payloadHash = hashPayload(evidence.payloadJson);
+          const event = {
+            seq: Number(row.seq), action: row.action, evidenceId: row.evidenceId,
+            evidenceHash: row.evidenceHash, occurredAt: row.occurredAt,
+            previousHash, payloadHash
+          };
+          const eventHash = hashAuditEvent(event);
+          updateAudit.run(payloadHash, previousHash, eventHash, event.seq);
+          previousHash = eventHash;
+        }
+        db.exec(`
+          CREATE TRIGGER IF NOT EXISTS evidence_audit_no_update
+            BEFORE UPDATE ON audit_events
+            BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
+          CREATE TRIGGER IF NOT EXISTS evidence_audit_no_delete
+            BEFORE DELETE ON audit_events
+            BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
+          CREATE TRIGGER IF NOT EXISTS evidence_records_no_update
+            BEFORE UPDATE ON evidence_records
+            BEGIN SELECT RAISE(ABORT, 'EVIDENCE_IMMUTABLE'); END;
+          CREATE TRIGGER IF NOT EXISTS evidence_records_no_delete
+            BEFORE DELETE ON evidence_records
+            BEGIN SELECT RAISE(ABORT, 'EVIDENCE_IMMUTABLE'); END;
           PRAGMA user_version = ${SCHEMA_VERSION};
         `);
         db.exec("COMMIT");
@@ -143,15 +254,15 @@ function createSqliteStore(options = {}) {
   const selectByHash = db.prepare("SELECT payload_json FROM evidence_records WHERE evidence_hash = ?");
   const selectById = db.prepare("SELECT payload_json FROM evidence_records WHERE id = ?");
   const insertEvidence = db.prepare(
-    "INSERT INTO evidence_records(id, evidence_hash, payload_json, created_at) VALUES (?, ?, ?, ?)"
+    "INSERT INTO evidence_records(id, evidence_hash, payload_json, payload_hash, created_at) VALUES (?, ?, ?, ?, ?)"
   );
   const selectCount = db.prepare("SELECT COUNT(*) AS count FROM evidence_records");
   const selectLatestAudit = db.prepare(
     "SELECT seq, event_hash FROM audit_events ORDER BY seq DESC LIMIT 1"
   );
   const insertAudit = db.prepare(`
-    INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO audit_events(action, evidence_id, evidence_hash, payload_hash, occurred_at, previous_hash, event_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
 
   function addMany(inputs) {
@@ -195,17 +306,20 @@ function createSqliteStore(options = {}) {
 
       for (const record of newRecords) {
         const occurredAt = new Date().toISOString();
-        insertEvidence.run(record.id, record.evidenceHash, JSON.stringify(record), occurredAt);
+        const payloadJson = JSON.stringify(record);
+        const payloadHash = hashPayload(payloadJson);
+        insertEvidence.run(record.id, record.evidenceHash, payloadJson, payloadHash, occurredAt);
         const event = {
           seq: nextSeq,
           action: "evidence.created",
           evidenceId: record.id,
           evidenceHash: record.evidenceHash,
           occurredAt,
-          previousHash
+          previousHash,
+          payloadHash
         };
         const eventHash = hashAuditEvent(event);
-        insertAudit.run(event.action, event.evidenceId, event.evidenceHash, event.occurredAt, event.previousHash, eventHash);
+        insertAudit.run(event.action, event.evidenceId, event.evidenceHash, event.payloadHash, event.occurredAt, event.previousHash, eventHash);
         previousHash = eventHash;
         nextSeq += 1;
       }
@@ -249,7 +363,8 @@ function createSqliteStore(options = {}) {
     ensureOpen();
     const rows = db.prepare(`
       SELECT seq, action, evidence_id AS evidenceId, evidence_hash AS evidenceHash,
-             occurred_at AS occurredAt, previous_hash AS previousHash, event_hash AS eventHash
+             payload_hash AS payloadHash, occurred_at AS occurredAt,
+             previous_hash AS previousHash, event_hash AS eventHash
       FROM audit_events ORDER BY seq DESC LIMIT ?
     `).all(safeLimit(limit, 100, 5000));
     return rows.map(row => ({ ...row, seq: Number(row.seq) }));
@@ -258,12 +373,22 @@ function createSqliteStore(options = {}) {
   function verifyAuditChain() {
     ensureOpen();
     const rows = db.prepare(`
-      SELECT seq, action, evidence_id AS evidenceId, evidence_hash AS evidenceHash,
-             occurred_at AS occurredAt, previous_hash AS previousHash, event_hash AS eventHash
-      FROM audit_events ORDER BY seq ASC
+      SELECT a.seq, a.action, a.evidence_id AS evidenceId, a.evidence_hash AS evidenceHash,
+             a.payload_hash AS payloadHash, a.occurred_at AS occurredAt,
+             a.previous_hash AS previousHash, a.event_hash AS eventHash,
+             e.id AS storedEvidenceId, e.evidence_hash AS storedEvidenceHash,
+             e.payload_json AS payloadJson, e.payload_hash AS storedPayloadHash
+      FROM audit_events a LEFT JOIN evidence_records e ON e.id = a.evidence_id
+      ORDER BY a.seq ASC
     `).all();
+    const evidenceCount = Number(db.prepare("SELECT COUNT(*) AS count FROM evidence_records").get().count);
+    if (evidenceCount !== rows.length) {
+      return { valid: false, eventCount: rows.length, evidenceCount, verifiedThrough: 0,
+        headHash: GENESIS_HASH, failedSequence: null, reason: "EVIDENCE_AUDIT_COUNT_MISMATCH" };
+    }
     let previousHash = GENESIS_HASH;
     let previousSeq = 0;
+    const auditedEvidenceIds = new Set();
     for (const row of rows) {
       const event = {
         seq: Number(row.seq),
@@ -271,9 +396,20 @@ function createSqliteStore(options = {}) {
         evidenceId: row.evidenceId,
         evidenceHash: row.evidenceHash,
         occurredAt: row.occurredAt,
-        previousHash: row.previousHash
+        previousHash: row.previousHash,
+        payloadHash: row.payloadHash
       };
-      if (event.seq !== previousSeq + 1 || event.previousHash !== previousHash || hashAuditEvent(event) !== row.eventHash) {
+      let payloadMatches = false;
+      if (row.payloadJson && row.storedEvidenceId === event.evidenceId &&
+          row.storedEvidenceHash === event.evidenceHash && row.storedPayloadHash === event.payloadHash &&
+          hashPayload(row.payloadJson) === event.payloadHash) {
+        try {
+          const record = JSON.parse(row.payloadJson);
+          payloadMatches = record && record.id === event.evidenceId && record.evidenceHash === event.evidenceHash;
+        } catch {}
+      }
+      if (event.seq !== previousSeq + 1 || event.previousHash !== previousHash ||
+          auditedEvidenceIds.has(event.evidenceId) || !payloadMatches || hashAuditEvent(event) !== row.eventHash) {
         return {
           valid: false,
           eventCount: rows.length,
@@ -282,6 +418,7 @@ function createSqliteStore(options = {}) {
           failedSequence: event.seq
         };
       }
+      auditedEvidenceIds.add(event.evidenceId);
       previousSeq = event.seq;
       previousHash = row.eventHash;
     }
@@ -313,5 +450,6 @@ module.exports = {
   SCHEMA_VERSION,
   DEFAULT_MAX_RECORDS,
   MAX_BATCH_SIZE,
-  hashAuditEvent
+  hashAuditEvent,
+  hashPayload
 };
