@@ -70,3 +70,23 @@ node --test web-intelligence/*.test.js
 - SAMURAI Core routes or CRM writes.
 - Cryptographic signatures or immutable external ledger.
 - Automatic supplier outreach or form submission.
+
+
+## Provider registry and evidence pipeline
+
+The isolated provider layer lives in `provider-registry.js` and `evidence-pipeline.js`.
+
+- Providers must declare supported capabilities and implement the matching methods.
+- Providers register disabled by default; enabling one is an explicit operator action.
+- Calls receive an AbortSignal and have a bounded timeout.
+- Search/extract results are validated as a complete batch before persistence.
+- Captured records retain provider ID and operation provenance; provider-derived records remain `unverified`.
+- No provider is bundled or activated by default. SpecStream credentials, network calls, and billing are not configured.
+
+Run the focused tests with:
+
+```bash
+node --test web-intelligence/*.test.js
+```
+
+The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use.
