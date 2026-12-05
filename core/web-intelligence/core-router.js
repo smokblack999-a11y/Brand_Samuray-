@@ -51,7 +51,7 @@ function createWebIntelligenceRouter({
   }
 
   function checkBodySize(req) {
-    const bytes = Buffer.byteLength(JSON.stringify(req.body || {}), "utf8");
+    const bytes = Buffer.isBuffer(req.rawBody) ? req.rawBody.length : Buffer.byteLength(JSON.stringify(req.body || {}), "utf8");
     if (bytes > maxRequestBytes) throw apiError("REQUEST_TOO_LARGE", "Web Intelligence request body exceeds the configured limit");
   }
 
@@ -77,6 +77,20 @@ function createWebIntelligenceRouter({
     const requested = Number(req.query.limit);
     const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, maxRecords) : Math.min(50, maxRecords);
     return res.json({ ok: true, tenantId, count: store.count(), evidence: store.list(limit), requestId: req.requestId || null });
+  }));
+
+  router.post("/evidence", asyncRoute(async (req, res) => {
+    checkBodySize(req);
+    const { tenantId, store } = await context(req);
+    const result = store.add(req.body || {});
+    return res.status(201).json({
+      ok: true,
+      tenantId,
+      evidence: result.record,
+      duplicate: result.duplicate,
+      count: result.count,
+      requestId: req.requestId || null
+    });
   }));
 
   router.get("/evidence/:id", asyncRoute(async (req, res) => {
