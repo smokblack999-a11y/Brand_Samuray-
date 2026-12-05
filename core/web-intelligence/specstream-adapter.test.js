@@ -78,11 +78,23 @@ test("rejects unknown endpoints, missing cost approval and non-object extract pa
     apiKey: "test",
     fetchImpl: async () => fakeResponse({}),
     estimateCost: async () => 0.01,
-    estimateCost: async () => 0.01,
     authorize: async () => true
   });
   await assert.rejects(adapter.search({}, {}), { code: "COST_APPROVAL_REQUIRED" });
   await assert.rejects(adapter.extract("not-an-object", { maxCostUsd: 0.01 }), { code: "INVALID_REQUEST" });
+});
+
+
+test("blocks requests when estimate is missing or exceeds the approved ceiling", async () => {
+  let calls = 0;
+  const adapter = createSpecStreamAdapter({
+    apiKey: "test",
+    fetchImpl: async () => { calls++; return fakeResponse({}); },
+    estimateCost: async () => 0.02,
+    authorize: async () => true
+  });
+  await assert.rejects(adapter.search({}, { maxCostUsd: 0.01 }), { code: "COST_LIMIT_EXCEEDED" });
+  assert.equal(calls, 0);
 });
 
 test("does not follow redirects and rejects oversized or invalid responses", async () => {
@@ -92,6 +104,7 @@ test("does not follow redirects and rejects oversized or invalid responses", asy
       assert.equal(init.redirect, "error");
       return { ok: false, status: 302, headers: { get: () => "0" }, text: async () => "" };
     },
+    estimateCost: async () => 0.01,
     authorize: async () => true
   });
   await assert.rejects(redirect.search({}, { maxCostUsd: 0.01 }), { code: "PROVIDER_HTTP_ERROR" });
@@ -99,6 +112,7 @@ test("does not follow redirects and rejects oversized or invalid responses", asy
   const invalid = createSpecStreamAdapter({
     apiKey: "test",
     fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => "2" }, text: async () => "{}{" }),
+    estimateCost: async () => 0.01,
     authorize: async () => true
   });
   await assert.rejects(invalid.search({}, { maxCostUsd: 0.01 }), { code: "INVALID_PROVIDER_RESPONSE" });
