@@ -72,3 +72,28 @@ test("rate limiter bounds attacker-controlled key cardinality", () => {
   assert.equal(firstKey.next, false);
   assert.equal(firstKey.res.statusCode, 429);
 });
+
+
+test("tenant quota is shared across API keys and client IPs for the same tenant", () => {
+  const limiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 1,
+    keyGenerator: req => req.auth.tenantId
+  });
+  const call = req => {
+    const res = {
+      setHeader() {},
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    let next = false;
+    limiter(req, res, () => { next = true; });
+    return { res, next };
+  };
+  const first = call({ auth: { tenantId: "tenant-a", clientId: "key-1" }, ip: "192.0.2.1" });
+  const sameTenant = call({ auth: { tenantId: "tenant-a", clientId: "key-2" }, ip: "192.0.2.2" });
+  const otherTenant = call({ auth: { tenantId: "tenant-b", clientId: "key-3" }, ip: "192.0.2.3" });
+  assert.equal(first.next, true);
+  assert.equal(sameTenant.res.statusCode, 429);
+  assert.equal(otherTenant.next, true);
+});
