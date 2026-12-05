@@ -95,6 +95,7 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+listener_ready = asyncio.Event()
 
 
 async def websocket_pubsub_listener():
@@ -103,6 +104,18 @@ async def websocket_pubsub_listener():
         pubsub = queue.redis_client.pubsub()
         try:
             await pubsub.subscribe(_DELIVERY_CHANNEL)
+            subscribed = False
+            subscribe_deadline = time.monotonic() + 2
+            while time.monotonic() < subscribe_deadline:
+                confirmation = await pubsub.get_message(
+                    ignore_subscribe_messages=False, timeout=0.25
+                )
+                if confirmation and confirmation.get("type") == "subscribe":
+                    subscribed = True
+                    break
+            if not subscribed:
+                raise TimeoutError("Redis delivery channel subscription timed out")
+            listener_ready.set()
             while True:
                 message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if not message:
@@ -132,4 +145,5 @@ async def websocket_pubsub_listener():
         except Exception:
             await asyncio.sleep(1)
         finally:
+            listener_ready.clear()
             await pubsub.aclose()
