@@ -273,6 +273,58 @@ function createLocalStore(options = {}) {
     fs.unlinkSync(lockPath);
   }
 
+  function inspectLock() {
+    let stat;
+    let owner;
+    try {
+      stat = fs.lstatSync(lockPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        return Object.freeze({ locked: true, state: "unsafe", recoveryAllowed: false });
+      }
+      const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
+      const fd = fs.openSync(lockPath, fs.constants.O_RDONLY | noFollow);
+      try {
+        if (!fs.fstatSync(fd).isFile()) {
+          return Object.freeze({ locked: true, state: "unsafe", recoveryAllowed: false });
+        }
+        owner = JSON.parse(fs.readFileSync(fd, "utf8"));
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (error) {
+      if (error && error.code === "ENOENT") return Object.freeze({ locked: false, state: "unlocked", recoveryAllowed: false });
+      if (error instanceof SyntaxError) return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
+      return Object.freeze({ locked: true, state: "unknown", recoveryAllowed: false });
+    }
+    if (!owner || !Number.isSafeInteger(owner.pid) || typeof owner.hostname !== "string" ||
+        typeof owner.acquiredAt !== "string" || typeof owner.token !== "string") {
+      return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
+    }
+    let processState = "unknown";
+    if (owner.hostname === require("node:os").hostname()) {
+      try {
+        process.kill(owner.pid, 0);
+        processState = "alive";
+      } catch (error) {
+        processState = error && error.code === "ESRCH" ? "not-running" :
+          error && error.code === "EPERM" ? "alive" : "unknown";
+      }
+    }
+    const state = processState === "alive" ? "active" :
+      processState === "not-running" ? "stale-candidate" : "unknown-owner";
+    return Object.freeze({
+      locked: true,
+      state,
+      recoveryAllowed: false,
+      owner: Object.freeze({
+        pid: owner.pid,
+        hostname: owner.hostname,
+        acquiredAt: owner.acquiredAt,
+        processState
+      })
+    });
+  }
+
   function prepareBatch(inputs) {
     if (!Array.isArray(inputs)) {
       throw storeError("INVALID_BATCH", "Evidence batch must be an array");
@@ -365,7 +417,8 @@ function createLocalStore(options = {}) {
     count() {
       return readState().records.length;
     },
-    integritySnapshot
+    integritySnapshot,
+    inspectLock
   });
 }
 

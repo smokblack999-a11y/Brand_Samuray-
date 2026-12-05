@@ -70,7 +70,8 @@ function createTenantStore({ rootDir, tenantId, maxRecords = 200, lockTimeoutMs 
     list: store.list,
     getById: store.getById,
     count: store.count,
-    integritySnapshot: store.integritySnapshot
+    integritySnapshot: store.integritySnapshot,
+    inspectLock: store.inspectLock
   });
 }
 
