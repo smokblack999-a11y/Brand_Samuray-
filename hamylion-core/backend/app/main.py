@@ -50,7 +50,7 @@ async def startup():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "hamylion-core", "version": "3.1.0"}
+    return {"status": "ok", "service": "hamylion-core", "version": "3.2.0"}
 
 
 def _event_dict(event: Event) -> dict:
