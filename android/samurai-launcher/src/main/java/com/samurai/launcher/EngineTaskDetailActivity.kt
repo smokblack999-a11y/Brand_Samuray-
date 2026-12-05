@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
@@ -17,6 +18,7 @@ class EngineTaskDetailActivity : Activity() {
     private val theme get() = themeStore.load()
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
+    private lateinit var actions: LinearLayout
     private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,6 +34,8 @@ class EngineTaskDetailActivity : Activity() {
         content.addView(text("SAMURAI X10 · TASK DETAIL", 19f, theme.accent, true))
         status = text("ЗАГРУЗКА ДАННЫХ...", 11f, theme.muted, true)
         content.addView(status)
+        actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        content.addView(actions)
         root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
 
@@ -45,17 +49,22 @@ class EngineTaskDetailActivity : Activity() {
             status.text = "ENGINE НЕ ПОДКЛЮЧЁН"
             return
         }
+        loadTask(connection, taskId)
+    }
+
+    private fun loadTask(connection: EngineConnection, taskId: String) {
         executor.execute {
             val taskResult = runCatching { EngineApiClient.getTaskDetail(connection.endpoint, connection.token, taskId) }
             val eventsResult = runCatching { EngineApiClient.getTaskEvents(connection.endpoint, connection.token, taskId) }
             runOnUiThread {
                 if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
-                content.removeViews(1, content.childCount - 1)
+                content.removeViews(3, content.childCount - 3)
                 taskResult.onSuccess { task ->
                     status.text = "TASK DATA · API READ"
-                    renderTask(task)
+                    renderTask(task, connection, taskId)
                 }.onFailure { error ->
                     status.text = "НЕ УДАЛОСЬ ЗАГРУЗИТЬ ЗАДАЧУ: ${error.message ?: "unknown"}"
+                    renderActions(null, connection, taskId)
                 }
                 eventsResult.onSuccess { renderEvents(it) }
                     .onFailure { section("EVENTS", "Недоступно: ${it.message ?: "unknown"}") }
@@ -63,7 +72,57 @@ class EngineTaskDetailActivity : Activity() {
         }
     }
 
-    private fun renderTask(task: JSONObject) {
+    private fun renderActions(task: JSONObject?, connection: EngineConnection, taskId: String) {
+        actions.removeAllViews()
+        fun addAction(label: String, call: (() -> Unit)?) {
+            val button = Button(this).apply {
+                text = label
+                isEnabled = call != null
+                setOnClickListener { call?.invoke() }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginEnd = dp(5)
+            })
+        }
+        val state = task?.optString("status").orEmpty()
+        val mode = task?.optString("run_mode").orEmpty()
+        addAction("ОБНОВИТЬ") { loadTask(connection, taskId) }
+        if (state == "draft" || state == "failed") {
+            addAction("СОЗДАТЬ ПЛАН") {
+                performAction("ФОРМИРОВАНИЕ ПЛАНА...", connection, taskId) {
+                    EngineApiClient.createTaskPlan(connection.endpoint, connection.token, taskId)
+                }
+            }
+        } else if (state == "planned" && mode == "dry_run") {
+            addAction("DRY RUN") {
+                performAction("БЕЗОПАСНЫЙ ПРОГОН...", connection, taskId) {
+                    EngineApiClient.runDryRun(connection.endpoint, connection.token, taskId)
+                }
+            }
+        }
+    }
+
+    private fun performAction(
+        label: String,
+        connection: EngineConnection,
+        taskId: String,
+        call: () -> JSONObject
+    ) {
+        status.text = label
+        for (i in 0 until actions.childCount) actions.getChildAt(i).isEnabled = false
+        executor.execute {
+            val result = runCatching { call() }
+            runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { status.text = "ОПЕРАЦИЯ ПРИНЯТА · ОБНОВЛЕНИЕ..." }
+                    .onFailure { status.text = "ОШИБКА: ${it.message ?: "unknown"}" }
+                loadTask(connection, taskId)
+            }
+        }
+    }
+
+    private fun renderTask(task: JSONObject, connection: EngineConnection, taskId: String) {
+        renderActions(task, connection, taskId)
         section("TASK", task.optString("name", "Untitled"))
         section("IDENTITY", "ID: ${task.optString("id")}\nSTATUS: ${task.optString("status")}\nCREATED: ${task.optString("created_at")}\nUPDATED: ${task.optString("updated_at")}")
         section("OBJECTIVE", task.optString("goal", "—"))
