@@ -46,16 +46,14 @@ test("SQLite batch commits once, deduplicates and preserves evidence across reop
   const first = store.addMany([candidate("one"), candidate("two")]);
   assert.deepEqual(first.map(item => item.duplicate), [false, false]);
   assert.equal(store.count(), 2);
-
   const repeated = store.addMany([candidate("one"), candidate("three"), candidate("three")]);
   assert.deepEqual(repeated.map(item => item.duplicate), [true, false, true]);
   assert.equal(store.count(), 3);
   assert.equal(store.list(10).length, 3);
   assert.equal(store.getById(first[0].record.id).evidenceHash, first[0].record.evidenceHash);
-  assert.deepEqual(store.verifyAuditChain().valid, true);
+  assert.equal(store.verifyAuditChain().valid, true);
   assert.equal(store.listAudit(20).length, 3);
   store.close();
-
   store = createSqliteStore({ filePath, maxRecords: 20 });
   assert.equal(store.count(), 3);
   assert.equal(store.verifyAuditChain().eventCount, 3);
@@ -71,7 +69,6 @@ test("a failed write rolls back the full evidence batch and its audit events", t
     "BEFORE INSERT ON evidence_records " +
     "WHEN NEW.payload_json LIKE '%Offer fail%' " +
     "BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;");
-
   assert.throws(() => store.addMany([candidate("valid-first"), candidate("fail-second")]), /injected write failure/);
   assert.equal(store.count(), 0);
   assert.equal(store.listAudit(20).length, 0);
@@ -95,7 +92,6 @@ test("concurrent Node processes serialize writes without losing evidence or audi
   await Promise.all(Array.from({ length: 6 }, (_, index) =>
     runChild(childScript, [modulePath, filePath, "worker-" + index])
   ));
-
   const verify = createSqliteStore({ filePath, maxRecords: 50 });
   assert.equal(verify.count(), 6);
   const audit = verify.verifyAuditChain();
@@ -114,7 +110,6 @@ test("audit rows are append-only and tampering is detected on verification and r
   db.exec("DROP TRIGGER evidence_audit_no_update");
   db.exec("UPDATE audit_events SET action = 'tampered' WHERE seq = 1");
   db.close();
-
   assert.equal(store.verifyAuditChain().valid, false);
   store.close();
   assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
@@ -128,4 +123,27 @@ test("store enforces bounded batches and refuses silent retention truncation", t
   assert.throws(() => store.add(candidate("capacity-c")), { code: "STORE_CAPACITY_EXCEEDED" });
   assert.equal(store.count(), 2);
   store.close();
+});
+
+test("store refuses symlink database paths", t => {
+  const filePath = temporaryDatabase(t);
+  const initialized = createSqliteStore({ filePath });
+  initialized.close();
+  const symlinkPath = filePath + ".symlink";
+  fs.symlinkSync(filePath, symlinkPath);
+  assert.throws(() => createSqliteStore({ filePath: symlinkPath }), { code: "INVALID_STORE_PATH" });
+});
+
+test("audit verification detects a removed sequence even after an operator bypasses triggers", t => {
+  const filePath = temporaryDatabase(t);
+  const store = createSqliteStore({ filePath });
+  store.addMany([candidate("sequence-one"), candidate("sequence-two")]);
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(filePath);
+  db.exec("DROP TRIGGER evidence_audit_no_delete");
+  db.exec("DELETE FROM audit_events WHERE seq = 1");
+  db.close();
+  assert.equal(store.verifyAuditChain().valid, false);
+  store.close();
+  assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
 });
