@@ -36,9 +36,13 @@ async def enforce_project_rate_limit(project_id: str) -> None:
     bucket = int(time.time() // 60)
     key = f"hamylion:rate:{project_id}:{bucket}"
     try:
-        count = await queue.redis_client.incr(key)
-        if count == 1:
-            await queue.redis_client.expire(key, 70)
+        count = await queue.redis_client.eval(
+            "local n = redis.call('INCR', KEYS[1]); "
+            + "if n == 1 then redis.call('EXPIRE', KEYS[1], 70) end; "
+            + "return n",
+            1,
+            key,
+        )
     except Exception as exc:
         # Fail closed: API writes must not bypass abuse controls during Redis outages.
         raise HTTPException(status_code=503, detail="Rate limit service unavailable") from exc
