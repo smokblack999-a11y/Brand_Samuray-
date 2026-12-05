@@ -1,6 +1,7 @@
 package com.samurai.launcher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -91,9 +92,56 @@ class EngineTaskDetailActivity : Activity() {
             addAction("ПЛАН · НУЖЕН БЮДЖЕТ", null)
         } else if (state == "planned" && mode == "dry_run") {
             addAction("DRY RUN") {
-                performAction("БЕЗОПАСНЫЙ ПРОГОН...", connection, taskId) {
-                    EngineApiClient.runDryRun(connection.endpoint, connection.token, taskId)
-                }
+                AlertDialog.Builder(this)
+                    .setTitle("Запустить безопасный прогон?")
+                    .setMessage("Будет проверен только план. Браузерные действия не выполняются.")
+                    .setNegativeButton("ОТМЕНА", null)
+                    .setPositiveButton("ЗАПУСТИТЬ") { _, _ ->
+                        performAction("БЕЗОПАСНЫЙ ПРОГОН...", connection, taskId) {
+                            EngineApiClient.runDryRun(connection.endpoint, connection.token, taskId)
+                        }
+                    }
+                    .show()
+            }
+        }
+        if (state == "awaiting_approval") {
+            addAction("ОТКЛОНИТЬ") {
+                AlertDialog.Builder(this)
+                    .setTitle("Отклонить критическое действие?")
+                    .setMessage("Исполнитель получит отказ и должен остановить этот шаг.")
+                    .setNegativeButton("НАЗАД", null)
+                    .setPositiveButton("ОТКЛОНИТЬ") { _, _ ->
+                        performAction("ОТКЛОНЕНИЕ...", connection, taskId) {
+                            EngineApiClient.approveTask(connection.endpoint, connection.token, taskId, false)
+                        }
+                    }
+                    .show()
+            }
+            addAction("РАЗРЕШИТЬ") {
+                AlertDialog.Builder(this)
+                    .setTitle("Разрешить критическое действие?")
+                    .setMessage("Это разрешит выполнение ожидающего шага на подключённом сайте. Продолжать только если действие проверено.")
+                    .setNegativeButton("НАЗАД", null)
+                    .setPositiveButton("РАЗРЕШИТЬ") { _, _ ->
+                        performAction("ПОДТВЕРЖДЕНИЕ...", connection, taskId) {
+                            EngineApiClient.approveTask(connection.endpoint, connection.token, taskId, true)
+                        }
+                    }
+                    .show()
+            }
+        }
+        if (state == "queued" || state == "running" || state == "awaiting_approval") {
+            addAction("ОСТАНОВИТЬ") {
+                AlertDialog.Builder(this)
+                    .setTitle("Остановить задачу?")
+                    .setMessage("Исполнитель получит команду остановки.")
+                    .setNegativeButton("НАЗАД", null)
+                    .setPositiveButton("ОСТАНОВИТЬ") { _, _ ->
+                        performAction("ОСТАНОВКА...", connection, taskId) {
+                            EngineApiClient.stopTask(connection.endpoint, connection.token, taskId)
+                        }
+                    }
+                    .show()
             }
         }
     }
