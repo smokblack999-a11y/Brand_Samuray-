@@ -15,6 +15,7 @@ from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
+from .websocket_limits import acquire as acquire_websocket_lease, release as release_websocket_lease, renew as renew_websocket_lease
 from .security import RequestBodyLimitMiddleware
 
 
@@ -258,9 +259,41 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=1008)
         return
 
+    connection_id = uuid.uuid4().hex
+    try:
+        acquired, connection_id = await acquire_websocket_lease(project_id, connection_id)
+    except Exception:
+        await websocket.close(code=1013)
+        return
+    if not acquired:
+        await websocket.close(code=1013)
+        return
+
     await manager.connect(project_id, websocket, accepted=True)
+
+    async def keep_lease_alive():
+        while True:
+            await asyncio.sleep(settings.WEBSOCKET_CONNECTION_RENEW_SECONDS)
+            try:
+                renewed = await renew_websocket_lease(project_id, connection_id)
+            except Exception:
+                renewed = False
+            if not renewed:
+                await websocket.close(code=1013)
+                return
+
+    renewal_task = asyncio.create_task(keep_lease_alive())
     try:
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
+        renewal_task.cancel()
+        await asyncio.gather(renewal_task, return_exceptions=True)
         await manager.disconnect(project_id, websocket)
+        try:
+            await release_websocket_lease(project_id, connection_id)
+        except Exception:
+            # The lease expires automatically if Redis is unavailable during cleanup.
+            pass
