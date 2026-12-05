@@ -24,10 +24,10 @@ Verified CI run:
 | API and Worker used the same database identity as the Compose `POSTGRES_USER`; official Postgres initialization gives that identity superuser privileges | CRITICAL | FIXED / VERIFIED | Migration-only admin URL is separated from runtime URL; CI creates the runtime identity as a legacy superuser before migration and verifies demotion |
 | Runtime database role could inherit schema-creation privileges or modify migration metadata | HIGH | FIXED / VERIFIED | Explicit role flags, `NOINHERIT`, DML-only grants, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, no privileges on `schema_migrations`; CI assertions pass |
 | Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
-| WebSocket ticket is carried in the URL query string | MEDIUM | OPEN | Uvicorn access logging is disabled, but reverse-proxy and infrastructure log redaction is not configured or verified here |
-| No WebSocket Origin allowlist | MEDIUM | NOT IMPLEMENTED | Ticket is one-use and short-lived, but browser-origin validation is absent |
+| WebSocket ticket is carried in the URL query string | MEDIUM | CODE EXISTS / CI PENDING | Server accepts the ticket only in the first WebSocket frame; JavaScript SDK fetches it over authenticated HTTP and refuses query/fragment/credential-bearing socket URLs |
+| No WebSocket Origin allowlist | MEDIUM | CODE EXISTS / CI PENDING | Exact allowlist is checked before accept; Compose now passes WEBSOCKET_ALLOWED_ORIGINS to API. Origin-less native clients still rely on ticket authentication |
 | No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI PENDING | Redis-backed fixed-window limit now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
-| Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | NOT IMPLEMENTED | Potential unbounded table growth |
+| Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | CODE EXISTS / CI PENDING | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | CODE EXISTS / CI PENDING | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
 | Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
@@ -61,7 +61,7 @@ Operational requirement:
 - Set `WEBSOCKET_ALLOWED_ORIGINS` to exact production browser origins before enabling browser clients. The example value is documentation only and must be replaced.
 - This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
 
-Verification status: CODE EXISTS only until the updated integration workflow completes. No production deployment performed.
+Verification status: endpoint-level tests added for exact Origin enforcement, one-time ticket consumption, replay rejection, and one-accept handshake. Latest integration/Compose CI must complete before marking VERIFIED. No production deployment performed.
 
 
 ## Security Hardening v3 — API abuse and payload bounds
@@ -82,3 +82,14 @@ Verification: code and tests committed; CI result must be checked before marking
 ## SDK compatibility note
 
 The JavaScript SDK `connect()` method has been updated to fetch a one-time ticket over authenticated HTTP and send it in the first WebSocket frame. It no longer puts the API key or ticket in the WebSocket URL. External clients not using this SDK must adopt the same handshake. This SDK change is CODE EXISTS pending automated verification.
+
+
+## WebSocket handshake correction
+
+A code review found that the WebSocket endpoint accepted the connection before reading the authentication frame, then the connection manager attempted to accept it a second time. This would fail with a real ASGI WebSocket. The manager now supports registering an already-accepted socket, and the endpoint uses that path after ticket validation. Endpoint tests cover valid authentication, unlisted Origin rejection, and replay rejection.
+
+Compose now explicitly passes `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, and `MAX_REQUEST_BODY_BYTES` to the API container. The branch CI static check asserts that these environment keys are wired.
+
+The JavaScript SDK rejects WebSocket URLs containing credentials, query strings, or fragments. A Node test verifies that the one-use ticket is fetched using the API key over HTTPS and sent only in the first WebSocket frame.
+
+All changes remain isolated to `fix/hamylion-reliability-v3`. Status remains CI PENDING until the latest complete run succeeds.
