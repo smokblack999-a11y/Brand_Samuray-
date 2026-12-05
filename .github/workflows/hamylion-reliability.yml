@@ -5,6 +5,7 @@ on:
     branches:
       - fix/hamylion-reliability-v3
       - security/hamylion-hardening-v1
+      - disaster-recovery/hamylion-dr-v1
   pull_request:
     branches:
       - fix/hamylion-reliability-v3
@@ -29,11 +30,15 @@ jobs:
           import yaml
           with open("hamylion-core/docker-compose.yml", encoding="utf-8") as f:
               compose = yaml.safe_load(f)
-          assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker"}
+          assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker", "backup"}
           assert compose["services"]["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
           assert compose["services"]["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
-          print("Compose structure: PASS")
+          assert "maintenance" in compose["services"]["backup"]["profiles"]
+          assert "./scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" in compose["services"]["backup"]["volumes"]
+          print("Compose structure and opt-in backup service: PASS")
           PY
+      - name: Validate disaster recovery shell script
+        run: sh -n hamylion-core/scripts/dr.sh
       - name: Whitespace validation
         run: git diff --check
 
@@ -152,3 +157,114 @@ jobs:
       - name: Stop Compose stack
         if: always()
         run: docker compose down -v
+
+  backup-restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hamylion_dr_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hamylion_dr_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: hamylion_dr_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/hamylion_dr_test
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/hamylion_dr_test
+      REDIS_URL: redis://127.0.0.1:6379/0
+      HAMYLION_APP_DB_USER: hamylion_app
+      HAMYLION_APP_DB_PASSWORD: ci-only-app-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL client if the runner does not provide it
+        run: |
+          if ! command -v pg_dump >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          pg_dump --version
+          pg_restore --version
+      - name: Install migration dependencies
+        working-directory: hamylion-core/backend
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Create schema using the repository migration runner
+        working-directory: hamylion-core/backend
+        run: python migrate.py
+      - name: Seed one queued Event and its Outbox row
+        working-directory: hamylion-core
+        run: |
+          psql -X -v ON_ERROR_STOP=1 --dbname "$PGDATABASE" <<'SQL'
+          INSERT INTO events (
+            id, project_id, event_type, payload, status, attempts,
+            idempotency_key, created_at
+          ) VALUES (
+            'evt_dr_v1_fixture', 'project_dr_v1', 'dr_fixture',
+            '{"fixture":true}'::jsonb, 'queued', 0,
+            'idem_dr_v1_fixture', NOW()
+          );
+          INSERT INTO outbox (
+            id, event_id, project_id, event_payload, stream_name,
+            attempts, created_at, next_attempt_at
+          ) VALUES (
+            'obx_dr_v1_fixture', 'evt_dr_v1_fixture', 'project_dr_v1',
+            '{"id":"evt_dr_v1_fixture","project_id":"project_dr_v1","type":"dr_fixture","payload":{"fixture":true}}'::jsonb,
+            'hamylion.integration', 0, NOW(), NOW()
+          );
+          SQL
+      - name: Create and validate a PostgreSQL backup
+        working-directory: hamylion-core
+        run: |
+          export HAMYLION_BACKUP_DIR="$RUNNER_TEMP/hamylion-backups"
+          export HAMYLION_BACKUP_UID="$(id -u)"
+          export HAMYLION_BACKUP_GID="$(id -g)"
+          result="$(sh scripts/dr.sh backup)"
+          echo "$result"
+          archive="$(find "$HAMYLION_BACKUP_DIR" -maxdepth 1 -type f -name '*.dump' -print -quit)"
+          test -n "$archive"
+          echo "DR_ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Restore into a newly created empty database and verify data
+        working-directory: hamylion-core
+        run: |
+          sh scripts/dr.sh create-restore-db restore_hamylion_ci
+          sh scripts/dr.sh restore-verify "$DR_ARCHIVE" restore_hamylion_ci
+          fixture_count="$(psql -X -q -A -t --dbname restore_hamylion_ci -c "SELECT count(*) FROM events WHERE id = 'evt_dr_v1_fixture'")"
+          test "$fixture_count" = "1"
+      - name: Refuse corrupted archives and populated restore targets
+        working-directory: hamylion-core
+        run: |
+          tampered="$RUNNER_TEMP/hamylion-tampered.dump"
+          cp "$DR_ARCHIVE" "$tampered"
+          cp "$DR_ARCHIVE.sha256" "$tampered.sha256"
+          cp "$DR_ARCHIVE.meta" "$tampered.meta"
+          cp "$DR_ARCHIVE.complete" "$tampered.complete"
+          printf 'tamper' >> "$tampered"
+          if result="$(sh scripts/dr.sh restore-verify "$tampered" restore_hamylion_ci 2>&1)"; then
+            echo "Corrupted archive was unexpectedly accepted"
+            exit 1
+          fi
+          case "$result" in
+            *"Backup SHA-256 mismatch"*) echo "Corrupted archive refusal: PASS" ;;
+            *) echo "$result"; exit 1 ;;
+          esac
+          if result="$(sh scripts/dr.sh restore-verify "$DR_ARCHIVE" restore_hamylion_ci 2>&1)"; then
+            echo "Populated restore target was unexpectedly accepted"
+            exit 1
+          fi
+          case "$result" in
+            *"Restore target is not empty"*) echo "Populated target refusal: PASS" ;;
+            *) echo "$result"; exit 1 ;;
+          esac
