@@ -113,3 +113,6 @@ Added a Redis sorted-set lease per project to enforce a distributed concurrent W
 ## Cross-process WebSocket delivery
 
 The API and Worker are separate Compose services, so an in-memory-only connection manager cannot deliver Worker events to API-owned sockets. Replaced the worker-side local broadcast assumption with Redis Pub/Sub request/ack transport. Every API process subscribes to the delivery channel, fans out to its local sockets, and publishes a per-request acknowledgement with the number of successful socket sends. Worker waits for API acknowledgements and treats zero successful sends as no destination, preserving retry behavior. Integration tests exercise this Redis path and verify the no-client case. This is still at-least-once delivery: process failure after a socket send but before the worker commits state can cause a duplicate; clients should deduplicate by event_id.
+
+
+API readiness now depends on the Redis WebSocket Pub/Sub listener being subscribed and Redis answering PING. The API healthcheck gates the optional Caddy edge on this readiness condition, preventing the edge from routing traffic while cross-process event delivery is unavailable.
