@@ -70,3 +70,17 @@ node --test web-intelligence/*.test.js
 - SAMURAI Core routes or CRM writes.
 - Cryptographic signatures or immutable external ledger.
 - Automatic supplier outreach or form submission.
+
+
+## SpecStream REST adapter scaffold
+
+Status: code exists; disabled unless a caller supplies a runtime API key, a local cost estimator, and a per-request owner authorization callback. No key is stored by this module and no request is made during import or construction.
+
+The adapter exposes only the fixed HTTPS endpoints `/v1/web-search` (GET) and `/v1/extract` (POST). Each call requires:
+- a caller-supplied positive `maxCostUsd` ceiling;
+- a local `estimateCost` result that is positive, finite, and no greater than that ceiling;
+- explicit owner authorization for that exact operation and estimate.
+
+Extraction additionally requires an exact hostname allowlist supplied at construction. It rejects credentials, IP-literal hosts, localhost, `.local`, unapproved hosts, and more than 20 URLs. Redirects are disabled, response bodies are bounded to 2 MiB, and raw provider payloads are returned as `EXTERNAL_UNVERIFIED` with observation time and SHA-256 digest.
+
+This is a transport boundary, not a production integration. It is not connected to Core routes, CRM, autonomous task planning, a secret manager, or an account. The caller remains responsible for using the provider's current documented request schema, current pricing, per-project limits, and safe host approvals. Do not expose provider payloads to an LLM as trusted instructions or evidence. No live SpecStream request has been made by tests.
