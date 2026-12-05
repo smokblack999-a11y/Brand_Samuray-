@@ -102,3 +102,6 @@ The PostgreSQL 16 backup/restore rehearsal passed in [GitHub Actions run 4755343
 For confirmed Redis Stream data loss, the operator can reconstruct the primary and dead-letter Streams from PostgreSQL Event/Outbox records using private staging keys and an atomic Lua switch. The command refuses existing live Streams, excludes delivered Events, preserves dead-letter state, and verifies a durable Event-ID inventory. Stop the Worker before running it.
 
 See [REDIS-DISASTER-RECOVERY-V1.md](REDIS-DISASTER-RECOVERY-V1.md). Delivery remains at-least-once; this does not replace Redis AOF backups or establish production RPO/RTO.
+
+
+Redis Stream reconstruction passed in [GitHub Actions run 47576956435](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47576956435): 19 PostgreSQL 16 + Redis 7 integration tests, static validation, PostgreSQL backup/restore, and full Compose startup all passed. This does not replace Redis AOF/off-host backups or establish production RPO/RTO.
