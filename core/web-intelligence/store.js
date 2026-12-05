@@ -11,6 +11,15 @@ const DEFAULT_MAX_RECORDS = 200;
 const MAX_BATCH_RECORDS = 100;
 const MAX_STORED_RECORDS = 5000;
 
+
+const DEFAULT_LOCK_TIMEOUT_MS = 5000;
+const DEFAULT_LOCK_POLL_MS = 25;
+
+function sleepSync(milliseconds) {
+  const signal = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(signal, 0, 0, milliseconds);
+}
+
 function storeError(code, message) {
   const error = new Error(message);
   error.code = code;
@@ -132,6 +141,74 @@ function createLocalStore(options = {}) {
     }
   }
 
+  const lockPath = filePath + ".lock";
+  const lockTimeoutMs = Number.isSafeInteger(options.lockTimeoutMs) && options.lockTimeoutMs >= 0
+    ? Math.min(options.lockTimeoutMs, 60000)
+    : DEFAULT_LOCK_TIMEOUT_MS;
+  const lockPollMs = Number.isSafeInteger(options.lockPollMs) && options.lockPollMs > 0
+    ? Math.min(options.lockPollMs, 250)
+    : DEFAULT_LOCK_POLL_MS;
+
+  function acquireWriterLock() {
+    const token = crypto.randomUUID();
+    const startedAt = Date.now();
+    const directory = path.dirname(filePath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+
+    while (true) {
+      let fd = null;
+      try {
+        fd = fs.openSync(
+          lockPath,
+          fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
+          0o600
+        );
+        const owner = JSON.stringify({
+          version: 1,
+          pid: process.pid,
+          hostname: require("node:os").hostname(),
+          token,
+          acquiredAt: new Date().toISOString()
+        });
+        fs.writeFileSync(fd, owner, "utf8");
+        fs.fsyncSync(fd);
+        fs.closeSync(fd);
+        fd = null;
+        return token;
+      } catch (error) {
+        if (fd !== null) {
+          try { fs.closeSync(fd); } catch {}
+          try { fs.unlinkSync(lockPath); } catch {}
+        }
+        if (!error || error.code !== "EEXIST") {
+          throw storeError("STORE_LOCK_FAILED", "Could not acquire the evidence writer lock");
+        }
+        if (Date.now() - startedAt >= lockTimeoutMs) {
+          throw storeError("STORE_LOCK_TIMEOUT", "Evidence store is busy; retry after the active writer finishes");
+        }
+        sleepSync(Math.min(lockPollMs, Math.max(1, lockTimeoutMs - (Date.now() - startedAt))));
+      }
+    }
+  }
+
+  function releaseWriterLock(token) {
+    let owner;
+    try {
+      const stat = fs.lstatSync(lockPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw storeError("STORE_LOCK_UNSAFE", "Evidence writer lock path is not a regular file");
+      }
+      owner = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    } catch (error) {
+      if (error && error.code && error.code.startsWith("STORE_")) throw error;
+      throw storeError("STORE_LOCK_RELEASE_FAILED", "Could not verify evidence writer lock ownership");
+    }
+    if (!owner || owner.token !== token || owner.pid !== process.pid) {
+      throw storeError("STORE_LOCK_OWNERSHIP_LOST", "Evidence writer lock ownership changed unexpectedly");
+    }
+    fs.unlinkSync(lockPath);
+  }
+
   function addMany(inputs) {
     if (!Array.isArray(inputs)) {
       throw storeError("INVALID_BATCH", "Evidence batch must be an array");
@@ -148,28 +225,33 @@ function createLocalStore(options = {}) {
 
     // Validate every item before reading or writing; invalid input cannot partially commit.
     const records = inputs.map(input => normalizeEvidence(input));
-    const state = readState();
-    const known = new Map(state.records.map(item => [item.evidenceHash, item]));
-    const results = [];
-    let changed = false;
+    const lockToken = acquireWriterLock();
+    try {
+      const state = readState();
+      const known = new Map(state.records.map(item => [item.evidenceHash, item]));
+      const results = [];
+      let changed = false;
 
-    for (const record of records) {
-      const existing = known.get(record.evidenceHash);
-      if (existing) {
-        results.push({ record: existing, duplicate: true });
-        continue;
+      for (const record of records) {
+        const existing = known.get(record.evidenceHash);
+        if (existing) {
+          results.push({ record: existing, duplicate: true });
+          continue;
+        }
+        known.set(record.evidenceHash, record);
+        state.records.unshift(record);
+        results.push({ record, duplicate: false });
+        changed = true;
       }
-      known.set(record.evidenceHash, record);
-      state.records.unshift(record);
-      results.push({ record, duplicate: false });
-      changed = true;
-    }
 
-    if (changed) {
-      state.records = state.records.slice(0, maxRecords);
-      writeState(state);
+      if (changed) {
+        state.records = state.records.slice(0, maxRecords);
+        writeState(state);
+      }
+      return results.map(result => ({ ...result, count: state.records.length }));
+    } finally {
+      releaseWriterLock(lockToken);
     }
-    return results.map(result => ({ ...result, count: state.records.length }));
   }
 
   return Object.freeze({
@@ -194,5 +276,7 @@ module.exports = {
   createLocalStore,
   STORE_VERSION,
   DEFAULT_MAX_RECORDS,
-  MAX_BATCH_RECORDS
+  MAX_BATCH_RECORDS,
+  DEFAULT_LOCK_TIMEOUT_MS,
+  DEFAULT_LOCK_POLL_MS
 };
