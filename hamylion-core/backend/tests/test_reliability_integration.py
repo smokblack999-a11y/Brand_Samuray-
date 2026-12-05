@@ -276,6 +276,43 @@ class _FakeWebSocket:
 
 
 @pytest.mark.asyncio
+async def test_websocket_connection_quota_is_distributed_and_project_scoped(isolated_services, monkeypatch):
+    from app.websocket_limits import acquire, release, renew, _key
+
+    monkeypatch.setattr(settings, "WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT", 1)
+    monkeypatch.setattr(settings, "WEBSOCKET_CONNECTION_LEASE_SECONDS", 30)
+
+    allowed, first_id = await acquire("quota-project", "connection-one")
+    assert allowed
+    assert await renew("quota-project", first_id)
+
+    denied, _ = await acquire("quota-project", "connection-two")
+    assert not denied
+
+    other_project_allowed, other_id = await acquire("other-project", "connection-three")
+    assert other_project_allowed
+
+    await release("quota-project", first_id)
+    after_release, fourth_id = await acquire("quota-project", "connection-four")
+    assert after_release
+
+    await release("other-project", other_id)
+    await release("quota-project", fourth_id)
+
+
+@pytest.mark.asyncio
+async def test_websocket_connection_quota_reclaims_expired_leases(isolated_services, monkeypatch):
+    from app.websocket_limits import acquire, _key
+
+    monkeypatch.setattr(settings, "WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT", 1)
+    key = _key("stale-quota-project")
+    await isolated_services["redis"].zadd(key, {"dead-connection": 1})
+    allowed, connection_id = await acquire("stale-quota-project", "live-connection")
+    assert allowed
+    assert await isolated_services["redis"].zcard(key) == 1
+
+
+@pytest.mark.asyncio
 async def test_websocket_endpoint_authenticates_ticket_and_accepts_only_once(isolated_services, monkeypatch):
     sessions = isolated_services["sessions"]
     raw_ticket = "websocket-handshake-" + uuid4().hex
