@@ -17,6 +17,9 @@ class Settings:
     WEBSOCKET_ALLOWED_ORIGINS = {origin.strip() for origin in os.getenv("WEBSOCKET_ALLOWED_ORIGINS", "").split(",") if origin.strip()}
     PROJECT_RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("PROJECT_RATE_LIMIT_PER_MINUTE", "120")))
     MAX_REQUEST_BODY_BYTES = max(1024, int(os.getenv("MAX_REQUEST_BODY_BYTES", str(1024 * 1024))))
+    WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT = max(1, int(os.getenv("WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT", "20")))
+    WEBSOCKET_CONNECTION_LEASE_SECONDS = max(30, int(os.getenv("WEBSOCKET_CONNECTION_LEASE_SECONDS", "60")))
+    WEBSOCKET_CONNECTION_RENEW_SECONDS = max(5, int(os.getenv("WEBSOCKET_CONNECTION_RENEW_SECONDS", "20")))
     STREAM = os.getenv("HAMYLION_STREAM", "hamylion.events")
     GROUP = os.getenv("HAMYLION_GROUP", "hamylion-workers")
 
