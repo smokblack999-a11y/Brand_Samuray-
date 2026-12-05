@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     environment:
       HAMYLION_DOMAIN: ${HAMYLION_DOMAIN:?set HAMYLION_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     ports:
       - "80:80"
       - "443:443"
