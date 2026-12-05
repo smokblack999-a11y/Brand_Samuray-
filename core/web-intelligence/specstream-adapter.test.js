@@ -63,6 +63,18 @@ test("cost ceiling blocks the paid request before owner approval and fetch",asyn
   assert.equal(calls,0);
 });
 
+
+test("abort during owner authorization prevents the paid network request",async()=>{
+  const controller=new AbortController();
+  let calls=0;
+  const provider=createSpecStreamProvider(paidOptions({
+    authorize:async()=>{controller.abort();return true;},
+    fetchImpl:async()=>{calls++;return response({sources:[]});}
+  }));
+  await assert.rejects(provider.search("industrial bearings",{signal:controller.signal}),{code:"REQUEST_ABORTED"});
+  assert.equal(calls,0);
+});
+
 test("extract validates public targets before owner approval and paid request; estimate is per URL",async()=>{
   let calls=0,approval;
   const provider=createSpecStreamProvider(paidOptions({
