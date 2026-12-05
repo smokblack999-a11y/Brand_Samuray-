@@ -76,6 +76,21 @@ The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `P
 
 The JavaScript SDK `connect()` method is asynchronous and retrieves/sends the ticket automatically.
 
+## Optional TLS edge (prepared, not deployed)
+
+The default Compose stack keeps the API bound to host loopback. An optional Caddy overlay is provided; it is not enabled by the default command and has not been exposed to the public internet.
+
+Before enabling it:
+1. Point the domain's DNS A/AAAA records at the deployment host.
+2. Set `HAMYLION_DOMAIN` and `ACME_EMAIL` in `.env`.
+3. Set `WEBSOCKET_ALLOWED_ORIGINS` to the exact browser application origin(s), not automatically to the API hostname.
+4. Allow inbound TCP 80/443 and UDP 443 if HTTP/3 is desired.
+5. Start with `docker compose -f docker-compose.yml -f docker-compose.edge.yml up --build -d`.
+
+Caddy obtains and renews public certificates automatically and proxies HTTP plus WebSocket upgrades to the internal API service. Persistent Caddy certificate/configuration state is stored in named volumes. The edge overlay must first pass CI syntax validation; a real certificate, DNS, firewall, external TLS scan, and end-to-end browser WebSocket test still require a controlled staging host.
+
+Do not enable this overlay on production until DNS ownership, origin allowlist, secret handling, firewall rules, and staging checks have been reviewed. No domain, certificate, or public service has been configured by this change.
+
 ## Delivery semantics and limitations
 
 - Delivery is at-least-once, not exactly-once.
