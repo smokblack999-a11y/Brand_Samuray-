@@ -258,7 +258,7 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.close(code=1008)
         return
 
-    await manager.connect(project_id, websocket)
+    await manager.connect(project_id, websocket, accepted=True)
     try:
         while True:
             await websocket.receive_text()
