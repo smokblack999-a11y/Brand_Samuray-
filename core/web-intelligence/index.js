@@ -92,7 +92,7 @@ function normalizeEvidence(input, options = {}) {
     .digest("hex");
 
   return {
-    id: input.id && /^[a-zA-Z0-9_-]{8,80}$/.test(String(input.id)) ? String(input.id) : crypto.randomUUID(),
+    id: options.preserveId === true && input.id && /^[a-zA-Z0-9_-]{8,80}$/.test(String(input.id)) ? String(input.id) : crypto.randomUUID(),
     title,
     sourceUrl,
     selectedText,
