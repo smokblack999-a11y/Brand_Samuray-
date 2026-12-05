@@ -85,3 +85,10 @@ The permanent API key in the WebSocket URL is no longer accepted. Existing clien
 ## Release gate
 
 Compose startup and deterministic crash-recovery integration checks have passed in CI. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+
+
+## Disaster recovery v1
+
+An opt-in PostgreSQL backup/restore rehearsal is available through the \`maintenance\` Compose profile. It writes checksummed custom-format archives outside Git, refuses inconsistent Event/Outbox state and restores only into a new, empty database prefixed with \`restore_\`. It never drops or replaces a database.
+
+See [DISASTER-RECOVERY-V1.md](DISASTER-RECOVERY-V1.md) for the operator commands and limitations. This is PostgreSQL-only: Redis AOF/Streams recovery, runtime-role recreation, encrypted off-host copies, scheduling, RPO and RTO remain open release gates.
