@@ -99,7 +99,7 @@ The registry is an integration boundary, not a browser or network crawler. Provi
 - Search uses `GET /v1/web-search` with `speed=fast`; extract uses `POST /v1/extract`.
 - Authentication is read from `SPECSTREAM_API_KEY`; the key is sent only to the fixed `https://api.specstream.ai` origin.
 - The adapter refuses all calls unless constructed with `allowPaid: true`. No automatic top-up, quote approval, or spend-limit change is performed.
-- Search and extract are billed by SpecStream. Its published rates currently state $0.001 per 1,000 fast searches and $0.0008 per extracted page; the account's actual billing/limits must be checked before enabling.
+- Search and extract are billed by SpecStream. Its published rates currently state $1 per 1,000 fast searches and $0.80 per 1,000 extracted pages; the account's actual billing/limits must be checked before enabling.
 - Extract rejects non-HTTP(S), credential-bearing, local, IP-literal, and DNS-resolved non-public targets. DNS validation is a best-effort client-side guard, not a guarantee about the provider's own resolver, redirects, or infrastructure. Confirm the provider's SSRF controls before production use.
 - Redirects from the fixed API origin are rejected; response bodies are bounded; errors do not echo response bodies or credentials.
 - Tests use injected fetch/DNS functions. They do not call SpecStream and do not incur charges.
