@@ -70,6 +70,33 @@ async def test_project_rate_limit_is_enforced_and_fails_closed(isolated_services
 
 
 @pytest.mark.asyncio
+async def test_project_rate_limit_fails_closed_when_redis_is_unavailable(isolated_services, monkeypatch):
+    from fastapi import HTTPException
+    from app.auth import enforce_project_rate_limit
+
+    async def unavailable(*args, **kwargs):
+        raise ConnectionError("simulated Redis outage")
+
+    monkeypatch.setattr(queue_module.redis_client, "eval", unavailable)
+    with pytest.raises(HTTPException) as exc:
+        await enforce_project_rate_limit("rate-project")
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_project_rate_limits_are_isolated_by_project(isolated_services, monkeypatch):
+    from app.auth import enforce_project_rate_limit
+
+    monkeypatch.setattr(settings, "PROJECT_RATE_LIMIT_PER_MINUTE", 1)
+    await enforce_project_rate_limit("project-a")
+    await enforce_project_rate_limit("project-b")
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        await enforce_project_rate_limit("project-a")
+    assert exc.value.status_code == 429
+
+
+@pytest.mark.asyncio
 async def test_request_body_limit_rejects_oversized_chunked_body():
     from app.security import RequestBodyLimitMiddleware
 
