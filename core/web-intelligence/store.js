@@ -89,7 +89,7 @@ function createLocalStore(options = {}) {
     for (const record of parsed.records) {
       let normalized;
       try {
-        normalized = normalizeEvidence(record);
+        normalized = normalizeEvidence(record, { preserveId: true });
       } catch {
         throw storeError("STORE_CORRUPT", "Local evidence store contains an invalid evidence record");
       }
