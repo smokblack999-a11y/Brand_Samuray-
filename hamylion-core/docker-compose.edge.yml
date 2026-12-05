@@ -15,7 +15,7 @@ services:
       - caddy_config:/config
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   caddy_data:
