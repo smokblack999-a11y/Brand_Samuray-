@@ -3,7 +3,11 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {ProviderRegistry}=require("./provider-registry");
 const {createEvidencePipeline}=require("./evidence-pipeline");
-const {normalizeEvidence}=require("./index");\nconst {createLocalStore}=require("./store");\nconst fs=require("node:fs");\nconst os=require("node:os");\nconst path=require("node:path");
+const {normalizeEvidence}=require("./index");
+const {createLocalStore}=require("./store");
+const fs=require("node:fs");
+const os=require("node:os");
+const path=require("node:path");
 function candidate(overrides={}) { return {title:"Supplier offer",sourceUrl:"https://supplier.example/item",selectedText:"Fasteners price 12.50 USD",offer:{supplier:"Example",product:"Fasteners",price:12.5,currency:"USD"},...overrides}; }
 function storeMock(){const records=[];return {addMany(inputs){const prepared=inputs.map(normalizeEvidence);const known=new Map(records.map(x=>[x.evidenceHash,x]));const results=[];for(const r of prepared){const old=known.get(r.evidenceHash);if(old){results.push({record:old,duplicate:true});}else{known.set(r.evidenceHash,r);records.push(r);results.push({record:r,duplicate:false});}}return results.map(x=>({...x,count:records.length}));},count(){return records.length;}};}
 test("provider registration is disabled by default and validates contract",async()=>{
