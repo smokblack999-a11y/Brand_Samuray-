@@ -190,14 +190,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install PostgreSQL client if the runner does not provide it
+      - name: Verify version-matched PostgreSQL 16 client image
         run: |
-          if ! command -v pg_dump >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client
-          fi
-          pg_dump --version
-          pg_restore --version
+          docker run --rm postgres:16 pg_dump --version
+          docker run --rm postgres:16 pg_restore --version
       - name: Install migration dependencies
         working-directory: hamylion-core/backend
         run: python -m pip install --disable-pip-version-check -r requirements.txt
@@ -228,31 +224,56 @@ jobs:
       - name: Create and validate a PostgreSQL backup
         working-directory: hamylion-core
         run: |
-          export HAMYLION_BACKUP_DIR="$RUNNER_TEMP/hamylion-backups"
-          export HAMYLION_BACKUP_UID="$(id -u)"
-          export HAMYLION_BACKUP_GID="$(id -g)"
-          result="$(sh scripts/dr.sh backup)"
+          mkdir -p "$RUNNER_TEMP/hamylion-backups"
+          run_dr() {
+            docker run --rm --network host --user 0:0 \
+              -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+              -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+              -e HAMYLION_BACKUP_DIR=/backups \
+              -e HAMYLION_BACKUP_UID="$(id -u)" -e HAMYLION_BACKUP_GID="$(id -g)" \
+              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
+              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
+          }
+          result="$(run_dr backup)"
           echo "$result"
-          archive="$(find "$HAMYLION_BACKUP_DIR" -maxdepth 1 -type f -name '*.dump' -print -quit)"
+          archive="$(find "$RUNNER_TEMP/hamylion-backups" -maxdepth 1 -type f -name '*.dump' -print -quit)"
           test -n "$archive"
           echo "DR_ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Restore into a newly created empty database and verify data
         working-directory: hamylion-core
         run: |
-          sh scripts/dr.sh create-restore-db restore_hamylion_ci
-          sh scripts/dr.sh restore-verify "$DR_ARCHIVE" restore_hamylion_ci
+          run_dr() {
+            docker run --rm --network host --user 0:0 \
+              -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+              -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
+              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
+          }
+          archive_in_container="/backups/$(basename "$DR_ARCHIVE")"
+          run_dr create-restore-db restore_hamylion_ci
+          run_dr restore-verify "$archive_in_container" restore_hamylion_ci
           fixture_count="$(psql -X -q -A -t --dbname restore_hamylion_ci -c "SELECT count(*) FROM events WHERE id = 'evt_dr_v1_fixture'")"
           test "$fixture_count" = "1"
       - name: Refuse corrupted archives and populated restore targets
         working-directory: hamylion-core
         run: |
-          tampered="$RUNNER_TEMP/hamylion-tampered.dump"
+          tampered="$RUNNER_TEMP/hamylion-backups/tampered.dump"
           cp "$DR_ARCHIVE" "$tampered"
           cp "$DR_ARCHIVE.sha256" "$tampered.sha256"
           cp "$DR_ARCHIVE.meta" "$tampered.meta"
           cp "$DR_ARCHIVE.complete" "$tampered.complete"
           printf 'tamper' >> "$tampered"
-          if result="$(sh scripts/dr.sh restore-verify "$tampered" restore_hamylion_ci 2>&1)"; then
+          run_dr() {
+            docker run --rm --network host --user 0:0 \
+              -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+              -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
+              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
+          }
+          if result="$(run_dr restore-verify /backups/tampered.dump restore_hamylion_ci 2>&1)"; then
             echo "Corrupted archive was unexpectedly accepted"
             exit 1
           fi
@@ -260,7 +281,7 @@ jobs:
             *"Backup SHA-256 mismatch"*) echo "Corrupted archive refusal: PASS" ;;
             *) echo "$result"; exit 1 ;;
           esac
-          if result="$(sh scripts/dr.sh restore-verify "$DR_ARCHIVE" restore_hamylion_ci 2>&1)"; then
+          if result="$(run_dr restore-verify "/backups/$(basename "$DR_ARCHIVE")" restore_hamylion_ci 2>&1)"; then
             echo "Populated restore target was unexpectedly accepted"
             exit 1
           fi
