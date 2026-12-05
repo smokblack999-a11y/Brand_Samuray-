@@ -15,6 +15,8 @@ class Settings:
     OUTBOX_LEASE_SECONDS = max(15, int(os.getenv("OUTBOX_LEASE_SECONDS", "60")))
     OUTBOX_BATCH_SIZE = max(1, int(os.getenv("OUTBOX_BATCH_SIZE", "50")))
     WEBSOCKET_ALLOWED_ORIGINS = {origin.strip() for origin in os.getenv("WEBSOCKET_ALLOWED_ORIGINS", "").split(",") if origin.strip()}
+    PROJECT_RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("PROJECT_RATE_LIMIT_PER_MINUTE", "120")))
+    MAX_REQUEST_BODY_BYTES = max(1024, int(os.getenv("MAX_REQUEST_BODY_BYTES", str(1024 * 1024))))
     STREAM = os.getenv("HAMYLION_STREAM", "hamylion.events")
     GROUP = os.getenv("HAMYLION_GROUP", "hamylion-workers")
 
