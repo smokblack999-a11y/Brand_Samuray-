@@ -15,6 +15,7 @@ const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 const webIntelligenceRegistry = require("./web-intelligence/runtime");
 const { createWebIntelligenceRouter } = require("./web-intelligence/core-router");
+const { createJsonBodyParser, createJsonBodyErrorHandler } = require("./web-intelligence/request-boundary");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -44,14 +45,7 @@ if (process.env.NODE_ENV === "production") {
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
-app.use((req, res, next) => {
-  const isWebIntelligence = req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/") || req.path === "/api/v1/web-intelligence" || req.path.startsWith("/api/v1/web-intelligence/");
-  const parser = express.json({
-    limit: isWebIntelligence ? "32kb" : "16mb",
-    verify: (request, _response, buffer) => { request.rawBody = buffer; }
-  });
-  return parser(req, res, next);
-});
+app.use(createJsonBodyParser(express));
 
 function errorBody(code, message, requestId) {
   return { ok: false, error: { code, message, requestId } };
@@ -396,20 +390,7 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
   }
 });
 
-app.use((error, req, res, next) => {
-  if (res.headersSent) return next(error);
-  if (req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/") ||
-      req.path === "/api/v1/web-intelligence" || req.path.startsWith("/api/v1/web-intelligence/")) {
-    const tooLarge = error && (error.type === "entity.too.large" || error.status === 413);
-    return res.status(tooLarge ? 413 : 400).json(errorBody(
-      tooLarge ? "REQUEST_TOO_LARGE" : "INVALID_JSON",
-      tooLarge ? "Web Intelligence request body exceeds 32 KiB" : "Request body is not valid JSON",
-      req.requestId
-    ));
-  }
-  return res.status(error.status && error.status >= 400 && error.status < 500 ? error.status : 400)
-    .json(errorBody("INVALID_REQUEST_BODY", "Request body is invalid", req.requestId));
-});
+app.use(createJsonBodyErrorHandler(errorBody));
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
 
