@@ -37,6 +37,9 @@ jobs:
           assert "WEBSOCKET_ALLOWED_ORIGINS" in api_env
           assert "PROJECT_RATE_LIMIT_PER_MINUTE" in api_env
           assert "MAX_REQUEST_BODY_BYTES" in api_env
+          assert "WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT" in api_env
+          assert "WEBSOCKET_CONNECTION_LEASE_SECONDS" in api_env
+          assert "WEBSOCKET_CONNECTION_RENEW_SECONDS" in api_env
           with open("hamylion-core/docker-compose.edge.yml", encoding="utf-8") as f:
               edge = yaml.safe_load(f)
           assert edge["services"]["caddy"]["image"] == "caddy:2.11.9-alpine"
@@ -125,6 +128,9 @@ jobs:
           WEBSOCKET_ALLOWED_ORIGINS=https://console.example.test
           PROJECT_RATE_LIMIT_PER_MINUTE=120
           MAX_REQUEST_BODY_BYTES=1048576
+          WEBSOCKET_MAX_CONNECTIONS_PER_PROJECT=20
+          WEBSOCKET_CONNECTION_LEASE_SECONDS=60
+          WEBSOCKET_CONNECTION_RENEW_SECONDS=20
           HAMYLION_DOMAIN=api.example.test
           ACME_EMAIL=ops@example.test
           EOF
