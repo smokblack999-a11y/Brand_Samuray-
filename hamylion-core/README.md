@@ -95,3 +95,10 @@ See [DISASTER-RECOVERY-V1.md](DISASTER-RECOVERY-V1.md) for the operator commands
 
 
 The PostgreSQL 16 backup/restore rehearsal passed in [GitHub Actions run 47553430268](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47553430268): fresh-database restore, fixture verification, corrupted-archive rejection and populated-target refusal. This does not cover Redis AOF/Streams recovery or production RPO/RTO.
+
+
+## Redis disaster recovery v1
+
+For confirmed Redis Stream data loss, the operator can reconstruct the primary and dead-letter Streams from PostgreSQL Event/Outbox records using private staging keys and an atomic Lua switch. The command refuses existing live Streams, excludes delivered Events, preserves dead-letter state, and verifies a durable Event-ID inventory. Stop the Worker before running it.
+
+See [REDIS-DISASTER-RECOVERY-V1.md](REDIS-DISASTER-RECOVERY-V1.md). Delivery remains at-least-once; this does not replace Redis AOF backups or establish production RPO/RTO.
