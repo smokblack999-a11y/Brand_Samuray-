@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,13 +34,16 @@ import java.util.Locale
  * It does not claim to control Android permissions, network state, VPN or SAMURAI Core.
  */
 class LauncherActivity : Activity() {
-    private val black = Color.rgb(7, 8, 10)
-    private val surface = Color.rgb(18, 19, 23)
-    private val surfaceRaised = Color.rgb(27, 28, 33)
-    private val crimson = Color.rgb(220, 28, 48)
-    private val crimsonDark = Color.rgb(92, 13, 25)
-    private val white = Color.rgb(244, 242, 241)
-    private val muted = Color.rgb(153, 151, 154)
+    private val themeStore by lazy { SamuraiThemeStore(this) }
+    private val theme: SamuraiTheme get() = themeStore.load()
+    private val black: Int get() = theme.background
+    private val surface: Int get() = theme.surface
+    private val surfaceRaised: Int get() = theme.raised
+    private val crimson: Int get() = theme.accent
+    private val crimsonDark: Int get() = theme.accentDeep
+    private val white: Int get() = theme.text
+    private val muted: Int get() = theme.muted
+    private var renderedThemeSnapshot: SamuraiTheme? = null
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
 
     private lateinit var clockView: TextView
@@ -61,9 +65,9 @@ class LauncherActivity : Activity() {
     private val clockTick = object : Runnable {
         override fun run() {
             if (::clockView.isInitialized) {
-                clockView.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", Locale.getDefault())
-                    .format(Date()).uppercase(Locale.getDefault())
+                clockView.text = SimpleDateFormat("HH:mm", themeLocale()).format(Date())
+                dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", themeLocale())
+                    .format(Date()).uppercase(themeLocale())
             }
             handler.postDelayed(this, 30_000L)
         }
@@ -82,6 +86,7 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::appList.isInitialized && renderedThemeSnapshot != theme) buildHome()
         if (::appList.isInitialized) refreshApps()
     }
 
@@ -97,9 +102,11 @@ class LauncherActivity : Activity() {
     }
 
     private fun buildHome() {
+        window.statusBarColor = black
+        window.navigationBarColor = black
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(black)
+            background = themeStore.wallpaper(this@LauncherActivity, theme) ?: ColorDrawable(black)
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
@@ -137,10 +144,13 @@ class LauncherActivity : Activity() {
         })
         content.addView(brandRow)
 
-        content.addView(label("YOUR DEVICE. YOUR RULES.", 11f, crimson, true).apply {
+        content.addView(label(tr("tagline"), 11f, crimson, true).apply {
             letterSpacing = 0.15f
-            setPadding(0, dp(5), 0, dp(18))
+            setPadding(0, dp(5), 0, dp(10))
         })
+        content.addView(commandTile(tr("theme"), tr("theme_sub")) {
+            startActivity(Intent(this, ThemeStudioActivity::class.java))
+        }, marginParams(bottom = 14))
 
         val clockPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -156,30 +166,33 @@ class LauncherActivity : Activity() {
         clockPanel.addView(dateView)
         content.addView(clockPanel, marginParams(bottom = 15))
 
-        content.addView(sectionTitle("COMMAND DECK"))
+        content.addView(sectionTitle(tr("deck")))
         val deckTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER") {
+        deckTop.addView(commandTile("TELEGRAM", "OPEN MESSENGER", skinId = "telegram") {
             launchPackage("org.telegram.messenger")
         }, weightedTile())
-        deckTop.addView(commandTile("CAMERA + GPS", "SAMURAI CAMERA / GALLERY") {
+        deckTop.addView(commandTile("CAMERA + GPS", "SAMURAI CAMERA / GALLERY", skinId = "camera") {
             launchPackage("com.samuraios.app")
         }, weightedTile(left = 8))
         content.addView(deckTop)
         val deckBottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        deckBottom.addView(commandTile("SAMURAI OS", "CORE APP") {
+        deckBottom.addView(commandTile("SAMURAI OS", "CORE APP", skinId = "samurai") {
             launchPackage("com.samuraios.app")
         }, weightedTile())
-        deckBottom.addView(commandTile("SYSTEM", "ANDROID SETTINGS") {
+        deckBottom.addView(commandTile("SYSTEM", "ANDROID SETTINGS", skinId = "system") {
             runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                 .onFailure { toast("System Settings unavailable") }
         }, weightedTile(left = 8))
         content.addView(deckBottom)
+        content.addView(commandTile(tr("engine"), tr("engine_sub"), skinId = "engine") {
+            startActivity(Intent(this, EngineConnectionActivity::class.java))
+        }, marginParams(bottom = 8))
 
-        content.addView(sectionTitle("FAVORITES").apply { setPadding(0, dp(20), 0, dp(8)) })
-        content.addView(label("Tap to launch  /  Hold to pin or unpin", 10f, muted, false))
+        content.addView(sectionTitle(tr("favorites")).apply { setPadding(0, dp(20), 0, dp(8)) })
+        content.addView(label(tr("favorite_hint"), 10f, muted, false))
         favoritesList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = panel(surface, Color.rgb(45, 45, 51), 12)
+            background = panel(surface, crimsonDark, 12)
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         content.addView(favoritesList, marginParams(bottom = 18))
@@ -188,20 +201,20 @@ class LauncherActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        drawerHeader.addView(sectionTitle("APP ARSENAL"), LinearLayout.LayoutParams(0, -2, 1f))
+        drawerHeader.addView(sectionTitle(tr("apps")), LinearLayout.LayoutParams(0, -2, 1f))
         countView = label("0 APPS", 10f, crimson, true)
         drawerHeader.addView(countView)
         content.addView(drawerHeader)
 
         search = EditText(this).apply {
-            hint = "SEARCH INSTALLED APPS"
+            hint = tr("search")
             setSingleLine(true)
             textSize = 13f
             letterSpacing = 0.05f
             setTextColor(white)
             setHintTextColor(muted)
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = panel(surfaceRaised, Color.rgb(65, 42, 48), 10)
+            background = panel(surfaceRaised, crimsonDark, 10)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -222,13 +235,14 @@ class LauncherActivity : Activity() {
                 topMargin = dp(18)
                 bottomMargin = dp(10)
             })
-        content.addView(label("LAUNCHER OFFLINE  •  NO NETWORK  •  NO TELEMETRY", 9f, muted, true).apply {
+        content.addView(label("LOCAL HOME  •  ENGINE OPTIONAL  •  NO TELEMETRY", 9f, muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.06f
         })
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        renderedThemeSnapshot = theme
     }
 
     private fun refreshApps() {
@@ -257,7 +271,7 @@ class LauncherActivity : Activity() {
         val installed = launchables.associateBy { it.packageName }
         val favorites = saved.mapNotNull { installed[it] }
         if (favorites.isEmpty()) {
-            favoritesList.addView(label("NO FAVORITES PINNED", 11f, muted, false).apply {
+            favoritesList.addView(label(tr("empty_favorites"), 11f, muted, false).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(12))
             })
@@ -274,10 +288,10 @@ class LauncherActivity : Activity() {
             it.label.lowercase(Locale.getDefault()).contains(normalized) ||
                 it.packageName.lowercase(Locale.getDefault()).contains(normalized)
         }
-        countView.text = "${filtered.size} / ${launchables.size} APPS"
+        countView.text = "${filtered.size} / ${launchables.size} ${tr("apps_count")}"
         if (filtered.isEmpty()) {
             appList.addView(label(
-                if (launchables.isEmpty()) "NO LAUNCHABLE APPS FOUND" else "NO MATCHING APPS",
+                if (launchables.isEmpty()) tr("empty_apps") else tr("empty_match"),
                 12f, muted, false
             ).apply { setPadding(dp(8), dp(18), dp(8), dp(18)) })
             return
@@ -292,7 +306,7 @@ class LauncherActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(11), dp(9), dp(11), dp(9))
-            background = panel(surface, Color.rgb(39, 39, 45), 10)
+            background = panel(surface, crimsonDark, 10)
             isClickable = true
             isFocusable = true
             setOnClickListener { launchApp(app) }
@@ -314,17 +328,17 @@ class LauncherActivity : Activity() {
         labels.addView(label(app.packageName, 9f, muted, false).apply { maxLines = 1 })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         row.contentDescription = "${app.label}, ${if (favorite) "pinned" else "not pinned"}"
-        row.addView(label(if (favorite) "PINNED" else "OPEN  ›", 9f, crimson, true))
+        row.addView(label(if (favorite) tr("pinned") else tr("open"), 9f, crimson, true))
         return row.apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
         }
     }
 
-    private fun commandTile(title: String, subtitle: String, action: () -> Unit): View {
+    private fun commandTile(title: String, subtitle: String, skinId: String = "all", action: () -> Unit): View {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            background = panel(surfaceRaised, crimsonDark, 11)
+            background = themeStore.buttonBackground(this@LauncherActivity, theme, skinId)
             setPadding(dp(13), dp(13), dp(10), dp(13))
             contentDescription = "$title. $subtitle"
             isClickable = true
@@ -375,6 +389,14 @@ class LauncherActivity : Activity() {
         renderFavorites()
         renderApps(search.text.toString())
     }
+
+    private fun themeLocale(): Locale = when (theme.language) {
+        "kk" -> Locale("kk", "KZ")
+        "en" -> Locale.ENGLISH
+        else -> Locale("ru", "RU")
+    }
+
+    private fun tr(key: String): String = LauncherStrings.get(theme.language, key)
 
     private fun sectionTitle(text: String): TextView =
         label(text, 13f, crimson, true).apply {
