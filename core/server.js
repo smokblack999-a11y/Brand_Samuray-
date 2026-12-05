@@ -45,7 +45,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
 app.use(cors(CORS_ORIGIN ? { origin: CORS_ORIGIN } : { origin: false }));
 app.use((req, res, next) => {
-  const isWebIntelligence = req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/");
+  const isWebIntelligence = req.path === "/api/web-intelligence" || req.path.startsWith("/api/web-intelligence/") || req.path === "/api/v1/web-intelligence" || req.path.startsWith("/api/v1/web-intelligence/");
   const parser = express.json({
     limit: isWebIntelligence ? "32kb" : "16mb",
     verify: (request, _response, buffer) => { request.rawBody = buffer; }
