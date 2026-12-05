@@ -31,11 +31,15 @@ function createSpecStreamAdapter(options = {}) {
   const apiKey = typeof options.apiKey === "string" ? options.apiKey.trim() : "";
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const authorize = options.authorize;
+  const estimateCost = options.estimateCost;
 
   if (!apiKey) throw adapterError("API_KEY_REQUIRED", "SpecStream API key must be supplied at runtime");
   if (typeof fetchImpl !== "function") throw adapterError("FETCH_UNAVAILABLE", "A fetch implementation is required");
   if (typeof authorize !== "function") {
     throw adapterError("AUTHORIZATION_REQUIRED", "A per-request owner authorization callback is required");
+  }
+  if (typeof estimateCost !== "function") {
+    throw adapterError("COST_ESTIMATOR_REQUIRED", "A local per-request cost estimator is required");
   }
 
   async function request(path, input = {}) {
@@ -50,11 +54,20 @@ function createSpecStreamAdapter(options = {}) {
       throw adapterError("INVALID_REQUEST", "Extract payload must be an object");
     }
 
+    const operation = path === "/v1/web-search" ? "web-search" : "extract";
+    const estimatedCostUsd = await estimateCost(Object.freeze({ operation, method, endpoint: path, params: input.params || null, payload }));
+    if (typeof estimatedCostUsd !== "number" || !Number.isFinite(estimatedCostUsd) || estimatedCostUsd <= 0) {
+      throw adapterError("COST_ESTIMATE_UNAVAILABLE", "A positive finite cost estimate is required; request blocked");
+    }
+    if (estimatedCostUsd > maxCostUsd) {
+      throw adapterError("COST_LIMIT_EXCEEDED", "Estimated provider cost exceeds the approved per-request ceiling");
+    }
     const approval = await authorize(Object.freeze({
       provider: "specstream",
-      operation: path === "/v1/web-search" ? "web-search" : "extract",
+      operation,
       method,
       endpoint: path,
+      estimatedCostUsd,
       maxCostUsd,
       currency: "USD"
     }));
@@ -90,9 +103,31 @@ function createSpecStreamAdapter(options = {}) {
     if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
       throw adapterError("RESPONSE_TOO_LARGE", "SpecStream response exceeds the 2 MiB limit");
     }
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
-      throw adapterError("RESPONSE_TOO_LARGE", "SpecStream response exceeds the 2 MiB limit");
+    let text;
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          total += part.value.byteLength;
+          if (total > MAX_RESPONSE_BYTES) {
+            await reader.cancel();
+            throw adapterError("RESPONSE_TOO_LARGE", "SpecStream response exceeds the 2 MiB limit");
+          }
+          chunks.push(Buffer.from(part.value));
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      text = Buffer.concat(chunks, total).toString("utf8");
+    } else {
+      text = await response.text();
+      if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
+        throw adapterError("RESPONSE_TOO_LARGE", "SpecStream response exceeds the 2 MiB limit");
+      }
     }
     if (!response.ok) {
       throw adapterError("PROVIDER_HTTP_ERROR", "SpecStream request failed with HTTP " + response.status);
