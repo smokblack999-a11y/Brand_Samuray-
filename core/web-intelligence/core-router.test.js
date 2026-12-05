@@ -136,3 +136,36 @@ test("Core router enforces provider disabled state and request body ceiling", as
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test("Core API accepts manual evidence without activating any provider", async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-web-manual-"));
+  try {
+    const registry = new ProviderRegistry();
+    const app = express();
+    app.use(express.json());
+    app.use("/api/web-intelligence", createWebIntelligenceRouter({
+      rootDir, registry, resolveTenant: () => "manual-capture-tenant"
+    }));
+    await withServer(app, async base => {
+      const response = await fetch(base + "/api/web-intelligence/evidence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(sample("Manually captured listing", "https://parts.example/catalog"))
+      });
+      assert.equal(response.status, 201);
+      const body = await response.json();
+      assert.equal(body.duplicate, false);
+      assert.equal(body.evidence.sourceTrust, "unverified");
+      assert.equal(body.count, 1);
+      const duplicate = await fetch(base + "/api/web-intelligence/evidence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(sample("Manually captured listing", "https://parts.example/catalog"))
+      });
+      assert.equal((await duplicate.json()).duplicate, true);
+    });
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
