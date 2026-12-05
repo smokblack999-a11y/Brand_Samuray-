@@ -91,6 +91,18 @@ object EngineApiClient {
         return JSONArray(request("$endpoint/api/tasks/$id/events", token))
     }
 
+    fun approveTask(endpointRaw: String, token: String, taskId: String, approved: Boolean): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id/approve?approved=$approved", token, "POST"))
+    }
+
+    fun stopTask(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id/stop", token, "POST"))
+    }
+
     fun runDryRun(endpointRaw: String, token: String, taskId: String): JSONObject {
         val endpoint = validateEndpoint(endpointRaw)
         val id = validateTaskId(taskId)
