@@ -70,36 +70,191 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
       unbudgeted_actual_micro_kzt: "0"
     });
 
+    // Ordering A: settlement acquires the reservation after expires_at, before expireSweep.
     const exp = await engine.reserve({}, {
       tenantId: tenant,
-      eventId: "expiry-race",
+      eventId: "expiry-before-sweep",
       estimateMicro: "1000000",
       ttlMs: 100
     });
     await new Promise(resolve => setTimeout(resolve, 140));
 
-    await Promise.allSettled([
-      engine.expireSweep({}, { limit: 100 }),
-      engine.settle({}, exp.reservationId, "900000")
-    ]);
+    const lateBeforeSweep = await engine.settle({}, exp.reservationId, "900000");
+    assert.equal(lateBeforeSweep.status, STATUS.SETTLED_AFTER_EXPIRY);
+    assert.equal(lateBeforeSweep.authorizedAmountMicro, "0");
+    assert.equal(lateBeforeSweep.unbudgetedMicro, "900000");
 
-    const audit = await engine.auditTenantIntegrity({}, tenant);
-    assert.equal(audit.ok, true);
+    const directBudget = await pool.query(
+      "SELECT spent_micro_kzt,committed_micro_kzt,unbudgeted_actual_micro_kzt FROM tenant_budgets WHERE tenant_id=$1",
+      [tenant]
+    );
+    assert.deepEqual(directBudget.rows[0], {
+      spent_micro_kzt: "700000",
+      committed_micro_kzt: "0",
+      unbudgeted_actual_micro_kzt: "900000"
+    });
+    const directControl = await pool.query(
+      "SELECT autonomy_mode::text AS autonomy_mode FROM tenant_control_state WHERE tenant_id=$1",
+      [tenant]
+    );
+    assert.equal(directControl.rows[0].autonomy_mode, MODE.TRIPPED);
+    const directLedger = await pool.query(
+      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation='SETTLE_AFTER_EXPIRY'",
+      [tenant, exp.reservationId]
+    );
+    assert.deepEqual(directLedger.rows[0], {
+      operation: "SETTLE_AFTER_EXPIRY",
+      delta_spent_micro: "0",
+      delta_committed_micro: "-1000000",
+      delta_unbudgeted_micro: "900000"
+    });
+    assert.equal((await engine.auditTenantIntegrity({}, tenant)).ok, true);
 
-    const final = await pool.query(
+    // Ordering B: expireSweep releases the reservation first; a later settlement
+    // must still record the actual provider cost and trip autonomy.
+    const sweepTenant = tenant + "_sweep_first";
+    await pool.query(
+      "INSERT INTO tenant_control_state (tenant_id, autonomy_mode) VALUES ($1,'ACTIVE')",
+      [sweepTenant]
+    );
+    await pool.query(
+      "INSERT INTO tenant_budgets (tenant_id,budget_limit_micro_kzt,window_reset_at) VALUES ($1,$2,NOW()+3600*INTERVAL '1 second')",
+      [sweepTenant, "10000000"]
+    );
+    const sweepEngine = new X33EconomicConsistency(pool, { maxReservationTtlMs: 1000 });
+    const expAfterSweep = await sweepEngine.reserve({}, {
+      tenantId: sweepTenant,
+      eventId: "expiry-after-sweep",
+      estimateMicro: "1000000",
+      ttlMs: 100
+    });
+    await new Promise(resolve => setTimeout(resolve, 140));
+    const sweepResult = await sweepEngine.expireSweep({}, { limit: 100 });
+    assert.ok(sweepResult.expired >= 1);
+    const expiredRow = await pool.query(
       "SELECT status::text AS status FROM tenant_reservations WHERE reservation_id=$1",
-      [exp.reservationId]
+      [expAfterSweep.reservationId]
     );
-    assert.ok(
-      [STATUS.EXPIRED, STATUS.SETTLED_AFTER_EXPIRY].includes(final.rows[0].status)
-    );
+    assert.equal(expiredRow.rows[0].status, STATUS.EXPIRED);
 
-    if (final.rows[0].status === STATUS.SETTLED_AFTER_EXPIRY) {
-      const control = await pool.query(
-        "SELECT autonomy_mode::text AS autonomy_mode FROM tenant_control_state WHERE tenant_id=$1",
-        [tenant]
+    const lateAfterSweep = await sweepEngine.settle({}, expAfterSweep.reservationId, "900000");
+    assert.equal(lateAfterSweep.status, STATUS.SETTLED_AFTER_EXPIRY);
+    assert.equal(lateAfterSweep.authorizedAmountMicro, "0");
+    assert.equal(lateAfterSweep.unbudgetedMicro, "900000");
+    const sweepBudget = await pool.query(
+      "SELECT spent_micro_kzt,committed_micro_kzt,unbudgeted_actual_micro_kzt FROM tenant_budgets WHERE tenant_id=$1",
+      [sweepTenant]
+    );
+    assert.deepEqual(sweepBudget.rows[0], {
+      spent_micro_kzt: "0",
+      committed_micro_kzt: "0",
+      unbudgeted_actual_micro_kzt: "900000"
+    });
+    const sweepControl = await pool.query(
+      "SELECT autonomy_mode::text AS autonomy_mode FROM tenant_control_state WHERE tenant_id=$1",
+      [sweepTenant]
+    );
+    assert.equal(sweepControl.rows[0].autonomy_mode, MODE.TRIPPED);
+    const sweepLedger = await pool.query(
+      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation='SETTLE_AFTER_EXPIRY'",
+      [sweepTenant, expAfterSweep.reservationId]
+    );
+    assert.deepEqual(sweepLedger.rows[0], {
+      operation: "SETTLE_AFTER_EXPIRY",
+      delta_spent_micro: "0",
+      delta_committed_micro: "0",
+      delta_unbudgeted_micro: "900000"
+    });
+    assert.equal((await sweepEngine.auditTenantIntegrity({}, sweepTenant)).ok, true);
+
+    // Ordering C: settlement starts before expiry but waits on the tenant budget
+    // lock until after expiry. PostgreSQL NOW() is fixed at transaction start;
+    // clock_timestamp() is required to observe expiry after the lock wait.
+    const waitTenant = tenant + "_lock_wait";
+    await pool.query(
+      "INSERT INTO tenant_control_state (tenant_id, autonomy_mode) VALUES ($1,'ACTIVE')",
+      [waitTenant]
+    );
+    await pool.query(
+      "INSERT INTO tenant_budgets (tenant_id,budget_limit_micro_kzt,window_reset_at) VALUES ($1,$2,NOW()+3600*INTERVAL '1 second')",
+      [waitTenant, "10000000"]
+    );
+    const waitEngine = new X33EconomicConsistency(pool, { maxReservationTtlMs: 1000 });
+    const expWhileWaiting = await waitEngine.reserve({}, {
+      tenantId: waitTenant,
+      eventId: "expiry-during-budget-lock-wait",
+      estimateMicro: "1000000",
+      ttlMs: 300
+    });
+    const blocker = await pool.connect();
+    let blockerOpen = true;
+    let pendingSettlement;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query(
+        "SELECT tenant_id FROM tenant_budgets WHERE tenant_id=$1 FOR UPDATE",
+        [waitTenant]
       );
-      assert.equal(control.rows[0].autonomy_mode, MODE.TRIPPED);
+      pendingSettlement = waitEngine.settle({}, expWhileWaiting.reservationId, "900000");
+
+      let observedLockWait = false;
+      const lockDeadline = Date.now() + 2000;
+      while (Date.now() < lockDeadline) {
+        const activity = await pool.query(
+          "SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%tenant_budgets%'"
+        );
+        if (activity.rows[0].count > 0) {
+          observedLockWait = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(observedLockWait, true, "settlement must be observed waiting on the held budget lock");
+
+      let expiryObserved = false;
+      const expiryDeadline = Date.now() + 2000;
+      while (Date.now() < expiryDeadline) {
+        const expiry = await pool.query(
+          "SELECT expires_at<=clock_timestamp() AS expired FROM tenant_reservations WHERE reservation_id=$1",
+          [expWhileWaiting.reservationId]
+        );
+        if (expiry.rows[0].expired) {
+          expiryObserved = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.equal(expiryObserved, true, "reservation must expire while settlement is blocked");
+
+      await blocker.query("COMMIT");
+      blockerOpen = false;
+      blocker.release();
+
+      const lateAfterLockWait = await pendingSettlement;
+      assert.equal(lateAfterLockWait.status, STATUS.SETTLED_AFTER_EXPIRY);
+      assert.equal(lateAfterLockWait.authorizedAmountMicro, "0");
+      assert.equal(lateAfterLockWait.unbudgetedMicro, "900000");
+      const waitBudget = await pool.query(
+        "SELECT spent_micro_kzt,committed_micro_kzt,unbudgeted_actual_micro_kzt FROM tenant_budgets WHERE tenant_id=$1",
+        [waitTenant]
+      );
+      assert.deepEqual(waitBudget.rows[0], {
+        spent_micro_kzt: "0",
+        committed_micro_kzt: "0",
+        unbudgeted_actual_micro_kzt: "900000"
+      });
+      const waitControl = await pool.query(
+        "SELECT autonomy_mode::text AS autonomy_mode FROM tenant_control_state WHERE tenant_id=$1",
+        [waitTenant]
+      );
+      assert.equal(waitControl.rows[0].autonomy_mode, MODE.TRIPPED);
+      assert.equal((await waitEngine.auditTenantIntegrity({}, waitTenant)).ok, true);
+    } finally {
+      if (blockerOpen) {
+        await blocker.query("ROLLBACK").catch(() => {});
+        blocker.release();
+      }
+      if (pendingSettlement) await pendingSettlement.catch(() => {});
     }
 
     const before = await pool.query(

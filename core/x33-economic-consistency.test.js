@@ -37,6 +37,16 @@ test("late settlement after expiry becomes explicit unbudgeted actual",()=>{
   assert.equal(r.operation,OP.SETTLE_AFTER_EXPIRY);
 });
 
+test("active reservation whose database expiry has passed is settled as unbudgeted late actual",()=>{
+  const r=allocateSettlement({limit:10000000,spent:2000000,committed:1000000,reserved:1000000,actual:900000,wasExpired:false,expiredByTime:true});
+  assert.equal(r.authorizedSpend,0n);
+  assert.equal(r.unbudgetedDelta,900000n);
+  assert.equal(r.newSpent,2000000n);
+  assert.equal(r.newCommitted,0n);
+  assert.equal(r.status,STATUS.SETTLED_AFTER_EXPIRY);
+  assert.equal(r.operation,OP.SETTLE_AFTER_EXPIRY);
+});
+
 test("hash/fingerprint are deterministic",()=>{
   assert.equal(canonical({b:2,a:1}),canonical({a:1,b:2}));
   assert.equal(fingerprint({tenantId:"t",eventId:"e",estimateMicro:"10",ttlMs:1000}),fingerprint({ttlMs:1000,estimateMicro:"10",eventId:"e",tenantId:"t"}));

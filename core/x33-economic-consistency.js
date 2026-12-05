@@ -25,7 +25,7 @@ function allocateSettlement(input){
   const availableAuthorized=limit-spent-committedAfterRelease;
   if(availableAuthorized<0n)throw codeError(Err.INVARIANT_VIOLATION,"available authorized budget is negative");
   let authorizedSpend=0n,unbudgetedDelta=0n,status=STATUS.SETTLED,operation=OP.SETTLE;
-  if(input.wasExpired){status=STATUS.SETTLED_AFTER_EXPIRY;operation=OP.SETTLE_AFTER_EXPIRY;unbudgetedDelta=actual;}
+  if(input.wasExpired||input.expiredByTime){status=STATUS.SETTLED_AFTER_EXPIRY;operation=OP.SETTLE_AFTER_EXPIRY;unbudgetedDelta=actual;}
   else{authorizedSpend=actual<=availableAuthorized?actual:availableAuthorized;unbudgetedDelta=actual-authorizedSpend;if(unbudgetedDelta>0n){status=STATUS.OVERFLOW_REJECTED;operation=OP.SETTLE_OVERAGE;}else if(actual>reserved){status=STATUS.SETTLED_WITH_OVERAGE;operation=OP.SETTLE_OVERAGE;}}
   const newSpent=spent+authorizedSpend;
   if(newSpent>MAX_INT64)throw codeError(Err.INVARIANT_VIOLATION,"spent BIGINT overflow");
@@ -73,7 +73,7 @@ class X33EconomicConsistency{
       const owner=await client.query("SELECT tenant_id FROM tenant_reservations WHERE reservation_id=$1",[reservationId]);
       if(!owner.rowCount)throw codeError(Err.RESERVATION_NOT_FOUND,"reservation not found");
       const tenantId=owner.rows[0].tenant_id,budget=await this.lockBudget(client,tenantId);
-      const rr=await client.query("SELECT reservation_id,tenant_id,event_id,reserved_amount_micro,actual_amount_micro,overage_micro,status::text AS status,expires_at FROM tenant_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);
+      const rr=await client.query("SELECT reservation_id,tenant_id,event_id,reserved_amount_micro,actual_amount_micro,overage_micro,status::text AS status,expires_at,(expires_at<=clock_timestamp()) AS expired_by_time FROM tenant_reservations WHERE reservation_id=$1 FOR UPDATE",[reservationId]);
       if(!rr.rowCount)throw codeError(Err.RESERVATION_NOT_FOUND,"reservation not found");
       const row=rr.rows[0];
       if(String(row.tenant_id)!==String(tenantId))return this.tripAndThrow(client,tenantId,"RESERVATION_TENANT_MISMATCH",Err.INVARIANT_VIOLATION);
@@ -81,7 +81,7 @@ class X33EconomicConsistency{
         if(row.actual_amount_micro!=null && BigInt(row.actual_amount_micro)!==actual)throw codeError(Err.IDEMPOTENCY_CONFLICT,"settlement replay used a different actual amount");
         await client.query("COMMIT");return rowResult(row,true);
       }
-      const allocation=allocateSettlement({limit:budget.budget_limit_micro_kzt,spent:budget.spent_micro_kzt,committed:budget.committed_micro_kzt,reserved:row.reserved_amount_micro,actual,wasExpired:String(row.status)===STATUS.EXPIRED});
+      const allocation=allocateSettlement({limit:budget.budget_limit_micro_kzt,spent:budget.spent_micro_kzt,committed:budget.committed_micro_kzt,reserved:row.reserved_amount_micro,actual,wasExpired:String(row.status)===STATUS.EXPIRED,expiredByTime:Boolean(row.expired_by_time)});
       const previousSpent=BigInt(budget.spent_micro_kzt),previousCommitted=BigInt(budget.committed_micro_kzt),previousUnbudgeted=BigInt(budget.unbudgeted_actual_micro_kzt),newUnbudgeted=previousUnbudgeted+allocation.unbudgetedDelta;
       await client.query("UPDATE tenant_reservations SET actual_amount_micro=$1,overage_micro=$2,status=$3,settled_at=NOW(),finalized_at=NOW() WHERE reservation_id=$4",[actual.toString(),allocation.overage.toString(),allocation.status,reservationId]);
       await client.query("UPDATE tenant_budgets SET spent_micro_kzt=$1,committed_micro_kzt=$2,unbudgeted_actual_micro_kzt=$3,version=version+1,updated_at=NOW() WHERE tenant_id=$4",[allocation.newSpent.toString(),allocation.newCommitted.toString(),newUnbudgeted.toString(),tenantId]);
