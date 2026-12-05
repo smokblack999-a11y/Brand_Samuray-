@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const net = require("node:net");
 
 const API_ORIGIN = "https://api.specstream.ai";
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -32,6 +33,10 @@ function createSpecStreamAdapter(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const authorize = options.authorize;
   const estimateCost = options.estimateCost;
+  const approvedExtractHosts = new Set((Array.isArray(options.approvedExtractHosts) ? options.approvedExtractHosts : [])
+    .filter(host => typeof host === "string")
+    .map(host => host.trim().toLowerCase())
+    .filter(Boolean));
 
   if (!apiKey) throw adapterError("API_KEY_REQUIRED", "SpecStream API key must be supplied at runtime");
   if (typeof fetchImpl !== "function") throw adapterError("FETCH_UNAVAILABLE", "A fetch implementation is required");
@@ -50,8 +55,24 @@ function createSpecStreamAdapter(options = {}) {
     if (method === "GET" && payload !== null) {
       throw adapterError("INVALID_REQUEST", "GET requests cannot include a payload");
     }
-    if (method === "POST" && (!payload || typeof payload !== "object" || Array.isArray(payload))) {
-      throw adapterError("INVALID_REQUEST", "Extract payload must be an object");
+    if (method === "POST") {
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw adapterError("INVALID_REQUEST", "Extract payload must be an object");
+      }
+      if (!Array.isArray(payload.urls) || payload.urls.length < 1 || payload.urls.length > 20) {
+        throw adapterError("INVALID_EXTRACT_URLS", "Extract requires 1 to 20 explicitly approved URLs");
+      }
+      for (const value of payload.urls) {
+        let url;
+        try { url = new URL(value); }
+        catch { throw adapterError("INVALID_EXTRACT_URL", "Every extract URL must be absolute HTTP(S)"); }
+        const host = url.hostname.toLowerCase();
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+            net.isIP(host) || host === "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || !approvedExtractHosts.has(host)) {
+          throw adapterError("EXTRACT_HOST_NOT_APPROVED", "Extract URL host is not explicitly approved");
+        }
+      }
     }
 
     const operation = path === "/v1/web-search" ? "web-search" : "extract";
