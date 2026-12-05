@@ -99,7 +99,7 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
     );
     assert.equal(directControl.rows[0].autonomy_mode, MODE.TRIPPED);
     const directLedger = await pool.query(
-      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2",
+      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation='SETTLE_AFTER_EXPIRY'",
       [tenant, exp.reservationId]
     );
     assert.deepEqual(directLedger.rows[0], {
@@ -156,7 +156,7 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
     );
     assert.equal(sweepControl.rows[0].autonomy_mode, MODE.TRIPPED);
     const sweepLedger = await pool.query(
-      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2",
+      "SELECT operation::text AS operation,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation='SETTLE_AFTER_EXPIRY'",
       [sweepTenant, expAfterSweep.reservationId]
     );
     assert.deepEqual(sweepLedger.rows[0], {
