@@ -13,6 +13,10 @@ Portable event infrastructure for X10THINC and other projects.
 - atomic worker processing lease and owner-checked finalization;
 - retry, stale-dispatch recovery, manual replay, and dead-letter publication routed through Outbox;
 - short-lived, one-use WebSocket tickets stored as hashes and bound to a project;
+- exact browser Origin allowlist and ticket authentication in the first WebSocket frame (no URL bearer credentials);
+- Redis-backed per-project HTTP request limit with fail-closed behavior;
+- configurable ASGI request-body cap, including streamed/chunked bodies;
+- periodic cleanup of expired and old used WebSocket tickets;
 - migration runner protected by a PostgreSQL advisory lock, including backfill of legacy pending events;
 - Compose health checks and migration-before-service startup ordering;
 - separate privileged PostgreSQL migration credentials from the restricted API/Worker database role;
@@ -55,7 +59,7 @@ From this directory:
 docker compose up --build
 ```
 
-The API is bound to `127.0.0.1:8000` by default. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
+The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, and `MAX_REQUEST_BODY_BYTES` are passed into the API container. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
 
 ## WebSocket client flow
 
@@ -78,4 +82,4 @@ The JavaScript SDK `connect()` method is asynchronous and retrieves/sends the ti
 
 ## Release gate
 
-Compose startup and deterministic crash-recovery integration checks have passed in CI. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+Compose startup and deterministic crash-recovery integration checks have passed in CI. The current security branch also contains tests for WebSocket origin enforcement, single-use handshake/replay rejection, rate limits, request-body caps, and JavaScript SDK ticket transport; verify the latest branch CI run before relying on those changes. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
