@@ -35,6 +35,11 @@ export class Hamylion {
   }
 
   async connect({ wsUrl, onEvent, onError }) {
+    const socketUrl = new URL(wsUrl);
+    if (!["ws:", "wss:"].includes(socketUrl.protocol) || socketUrl.username || socketUrl.password || socketUrl.search || socketUrl.hash) {
+      throw new Error("HAMYLION WebSocket URL must use ws/wss without credentials, query, or fragment");
+    }
+
     const ticketResponse = await fetch(this.baseUrl + "/v1/ws-ticket", {
       method: "POST",
       headers: { "X-API-Key": this.apiKey },
@@ -52,7 +57,7 @@ export class Hamylion {
       throw error;
     }
 
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(socketUrl.toString());
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: "auth", ticket }));
     };
