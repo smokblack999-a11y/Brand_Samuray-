@@ -41,6 +41,8 @@ jobs:
               edge = yaml.safe_load(f)
           assert edge["services"]["caddy"]["image"] == "caddy:2.9.1-alpine"
           assert "443:443" in edge["services"]["caddy"]["ports"]
+          assert edge["services"]["caddy"]["depends_on"]["api"]["condition"] == "service_healthy"
+          assert "healthcheck" in compose["services"]["api"]
           print("Compose structure and security environment: PASS")
           PY
       - name: Validate Caddy TLS reverse-proxy configuration
