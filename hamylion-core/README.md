@@ -16,7 +16,7 @@ Portable event infrastructure for X10THINC and other projects.
 - exact browser Origin allowlist and ticket authentication in the first WebSocket frame (no URL bearer credentials);
 - Redis-backed per-project HTTP token bucket with fail-closed behavior;
 - distributed per-project WebSocket connection cap using renewable Redis leases; default cap 20, 60-second lease, 20-second renewal;
-- cross-process Worker-to-API WebSocket delivery through Redis Pub/Sub with per-request acknowledgements from API processes; Worker retries when no connected client confirms a socket send;
+- cross-process Worker-to-API WebSocket delivery through Redis Pub/Sub with per-request acknowledgements from API processes; Worker retries when no connected client confirms a socket send; Compose starts Worker only after the API's Redis-listener-aware healthcheck is healthy;
 - configurable ASGI request-body cap, including streamed/chunked bodies;
 - periodic cleanup of expired and old used WebSocket tickets;
 - migration runner protected by a PostgreSQL advisory lock, including backfill of legacy pending events;
