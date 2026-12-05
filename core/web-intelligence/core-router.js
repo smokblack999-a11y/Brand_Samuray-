@@ -91,7 +91,7 @@ function createWebIntelligenceRouter({
     checkBodySize(req);
     const { tenantId, store } = await context(req);
     const body = req.body || {};
-    const result = store.add({
+    const result = await store.addAsync({
       title: body.title,
       sourceUrl: body.sourceUrl,
       selectedText: body.selectedText,
