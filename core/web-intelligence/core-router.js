@@ -136,7 +136,7 @@ function createWebIntelligenceRouter({
   router.get("/integrity", asyncRoute(async (req, res) => {
     enforcePermission(req, "read");
     const { tenantId, store } = await context(req);
-    return res.json({ ok: true, tenantId, integrity: store.integritySnapshot(), requestId: req.requestId || null });
+    return res.json({ ok: true, tenantId, integrity: store.integritySnapshot(), writerLock: store.inspectLock(), requestId: req.requestId || null });
   }));
 
   async function runProvider(req, res, operation) {
