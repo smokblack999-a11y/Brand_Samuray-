@@ -88,11 +88,7 @@ class EngineTaskDetailActivity : Activity() {
         val mode = task?.optString("run_mode").orEmpty()
         addAction("ОБНОВИТЬ") { loadTask(connection, taskId) }
         if (state == "draft" || state == "failed") {
-            addAction("СОЗДАТЬ ПЛАН") {
-                performAction("ФОРМИРОВАНИЕ ПЛАНА...", connection, taskId) {
-                    EngineApiClient.createTaskPlan(connection.endpoint, connection.token, taskId)
-                }
-            }
+            addAction("ПЛАН · НУЖЕН БЮДЖЕТ", null)
         } else if (state == "planned" && mode == "dry_run") {
             addAction("DRY RUN") {
                 performAction("БЕЗОПАСНЫЙ ПРОГОН...", connection, taskId) {
