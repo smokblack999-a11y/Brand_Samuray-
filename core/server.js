@@ -74,6 +74,30 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+
+let webIntelligenceStore = null;
+if (String(process.env.WEB_INTELLIGENCE_ENABLED).toLowerCase() === "true") {
+  const { createSqliteStore } = require("./web-intelligence/sqlite-store");
+  const { createEvidenceRouter } = require("./web-intelligence/core-router");
+  const configuredDbPath = String(process.env.WEB_INTELLIGENCE_DB_PATH || "").trim();
+  const dbPath = configuredDbPath
+    ? (path.isAbsolute(configuredDbPath) ? configuredDbPath : path.resolve(__dirname, configuredDbPath))
+    : path.join(__dirname, "data", "web-intelligence", "evidence.sqlite");
+  webIntelligenceStore = createSqliteStore({
+    filePath: dbPath,
+    maxRecords: Number(process.env.WEB_INTELLIGENCE_MAX_RECORDS || 5000),
+    busyTimeoutMs: 10000
+  });
+  const evidenceRateLimit = createRateLimiter({
+    windowMs: Math.max(1000, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS || 60000)),
+    max: Math.max(1, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_MAX || 30))
+  });
+  app.use("/api/web-intelligence", createEvidenceRouter({
+    store: webIntelligenceStore,
+    requireApiKey,
+    rateLimit: evidenceRateLimit
+  }));
+}
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -374,7 +398,13 @@ server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
+  server.close(() => {
+    try {
+      if (webIntelligenceStore) webIntelligenceStore.close();
+    } finally {
+      process.exit(0);
+    }
+  });
   setTimeout(() => process.exit(1), 10000).unref();
 }
 process.once("SIGTERM", () => shutdown("SIGTERM"));
