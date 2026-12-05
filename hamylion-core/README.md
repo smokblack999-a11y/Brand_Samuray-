@@ -59,18 +59,13 @@ The API is bound to `127.0.0.1:8000` by default. Put it behind a TLS-terminating
 
 ## WebSocket client flow
 
-Use POST `/v1/ws-ticket` with `X-API-Key`, then connect to `/v1/ws` without query parameters. Within five seconds, send `{"type":"auth","ticket":"<one-time-ticket>"}` as the first frame. The server atomically consumes the one-use ticket. Set `WEBSOCKET_ALLOWED_ORIGINS` to exact comma-separated browser origins; origin-less native clients still require the ticket.
+1. Call `POST /v1/ws-ticket` with `X-API-Key`.
+2. Connect to `/v1/ws` without query parameters within 45 seconds.
+3. Within five seconds, send `{"type":"auth","ticket":"<one-time-ticket>"}` as the first WebSocket frame.
+4. The ticket is consumed atomically and cannot be reused or used for another project.
+5. Set `WEBSOCKET_ALLOWED_ORIGINS` to exact comma-separated browser origins. Origin-less native clients still require the one-use ticket.
 
-The JavaScript SDK `connect()` method is asynchronous and handles ticket retrieval and the first auth frame.
-
-## Previous WebSocket flow (obsolete)
-
-1. Call `POST /v1/ws-ticket` with the project API key in the `X-API-Key` header.
-2. Do not use URL query tickets; send the ticket in the first WebSocket frame. within 45 seconds.
-3. The ticket is consumed atomically and cannot be reused or used for another project.
-4. Do not persist or log the raw ticket. The server stores only its SHA-256 hash.
-
-The permanent API key in the WebSocket URL is no longer accepted. Existing clients must be updated to request a ticket first.
+The JavaScript SDK `connect()` method is asynchronous and retrieves/sends the ticket automatically.
 
 ## Delivery semantics and limitations
 
