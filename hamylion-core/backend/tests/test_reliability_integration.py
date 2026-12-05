@@ -20,6 +20,7 @@ from app.auth import validate_api_key
 from app.config import settings
 from app.main import app
 from app.models import Base, Event, Outbox, WebSocketTicket
+from app.websocket import manager, websocket_pubsub_listener
 from app.outbox import publish_batch
 from app.queue import DEAD_LETTER_STREAM
 
@@ -260,6 +261,10 @@ class _FakeWebSocket:
         self.accept_calls = 0
         self.close_codes = []
         self.messages = 0
+        self.sent = []
+
+    async def send_json(self, value):
+        self.sent.append(value)
 
     async def accept(self):
         self.accept_calls += 1
@@ -273,6 +278,51 @@ class _FakeWebSocket:
             return self.first_message
         from starlette.websockets import WebSocketDisconnect
         raise WebSocketDisconnect(code=1000)
+
+
+@pytest.mark.asyncio
+async def test_worker_websocket_broadcast_reaches_api_process_via_redis(isolated_services):
+    socket = _FakeWebSocket()
+    await manager.connect("pubsub-project", socket, accepted=True)
+    listener = asyncio.create_task(websocket_pubsub_listener())
+    try:
+        redis_client = isolated_services["redis"]
+        subscribed = False
+        for _ in range(40):
+            subscriptions = await redis_client.pubsub_numsub("hamylion:ws:deliver")
+            if subscriptions and subscriptions[0][1] >= 1:
+                subscribed = True
+                break
+            await asyncio.sleep(0.05)
+        assert subscribed, "API listener did not subscribe to Redis delivery channel"
+
+        delivered = await manager.broadcast(
+            "pubsub-project",
+            {"event_id": "evt_cross_process", "type": "lead_created"},
+        )
+        assert delivered == 1
+        assert socket.sent == [{"event_id": "evt_cross_process", "type": "lead_created"}]
+    finally:
+        listener.cancel()
+        await asyncio.gather(listener, return_exceptions=True)
+        await manager.disconnect("pubsub-project", socket)
+
+
+@pytest.mark.asyncio
+async def test_worker_broadcast_returns_zero_when_api_has_no_project_socket(isolated_services):
+    listener = asyncio.create_task(websocket_pubsub_listener())
+    try:
+        redis_client = isolated_services["redis"]
+        for _ in range(40):
+            subscriptions = await redis_client.pubsub_numsub("hamylion:ws:deliver")
+            if subscriptions and subscriptions[0][1] >= 1:
+                break
+            await asyncio.sleep(0.05)
+        delivered = await manager.broadcast("empty-project", {"event_id": "evt_no_socket"})
+        assert delivered == 0
+    finally:
+        listener.cancel()
+        await asyncio.gather(listener, return_exceptions=True)
 
 
 @pytest.mark.asyncio
