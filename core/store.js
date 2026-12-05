@@ -44,10 +44,16 @@ function claimEvent(eventKey, lead = {}) {
   if (!eventKey) throw new Error("eventKey обязателен");
   const rows = read();
   const existing = rows.find(x => x.eventKey === eventKey);
-  if (existing && existing.status !== "failed") return { claimed: false, item: existing };
   if (existing) {
+    const now = Date.now();
+    const lastUpdate = Date.parse(existing.updatedAt || existing.createdAt || 0);
+    const leaseMs = Math.max(1000, Number(process.env.TELEGRAM_EVENT_LEASE_MS || 120000));
+    const failed = existing.status === "failed";
+    const expired = existing.status === "processing" && Number.isFinite(lastUpdate) && now - lastUpdate >= leaseMs;
+    if (!failed && !expired) return { claimed: false, item: existing };
     existing.status = "processing";
-    existing.updatedAt = new Date().toISOString();
+    existing.updatedAt = new Date(now).toISOString();
+    existing.attemptCount = Number(existing.attemptCount || 1) + 1;
     write(rows);
     return { claimed: true, item: existing };
   }
