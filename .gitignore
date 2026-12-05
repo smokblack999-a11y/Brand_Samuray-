@@ -46,3 +46,6 @@ Thumbs.db
 
 # Generated reports
 **/build/reports/
+
+# HAMYLION local database backups (may contain customer data)
+hamylion-core/backups/
