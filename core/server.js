@@ -352,9 +352,11 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
     } else if (result.processed) {
       console.log(JSON.stringify({ event: "lead", id: result.leadId, requestId: req.requestId }));
     }
+    if (res.headersSent) return;
     return res.status(200).json({ ok: true, ...result, requestId: req.requestId });
   } catch (error) {
     console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, code: error.code || "PROCESSING_FAILED" }));
+    if (res.headersSent) return;
     return res.status(503).json(errorBody("WEBHOOK_PROCESSING_FAILED", "Webhook processing failed; retry delivery", req.requestId));
   }
 });
