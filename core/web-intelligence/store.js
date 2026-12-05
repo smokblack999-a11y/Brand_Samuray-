@@ -254,6 +254,19 @@ function createLocalStore(options = {}) {
     }
   }
 
+  function integritySnapshot() {
+    const state = readState();
+    const canonical = JSON.stringify(state);
+    return Object.freeze({
+      valid: true,
+      algorithm: "sha256",
+      version: state.version,
+      records: state.records.length,
+      digest: crypto.createHash("sha256").update(canonical, "utf8").digest("hex"),
+      checkedAt: new Date().toISOString()
+    });
+  }
+
   return Object.freeze({
     add(input) { return addMany([input])[0]; },
     addMany,
@@ -268,7 +281,8 @@ function createLocalStore(options = {}) {
     },
     count() {
       return readState().records.length;
-    }
+    },
+    integritySnapshot
   });
 }
 
