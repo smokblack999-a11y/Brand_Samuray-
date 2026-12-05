@@ -63,6 +63,11 @@ test("rate limiter bounds attacker-controlled key cardinality", () => {
 
   assert.equal(call("192.0.2.1").next, true);
   assert.equal(call("192.0.2.2").next, true);
-  assert.equal(call("192.0.2.3").next, true);
-  assert.equal(call("192.0.2.1").next, true);
+  const saturated = call("192.0.2.3");
+  assert.equal(saturated.next, false);
+  assert.equal(saturated.res.statusCode, 503);
+  assert.equal(saturated.res.body.error.code, "RATE_LIMIT_CAPACITY");
+  const firstKey = call("192.0.2.1");
+  assert.equal(firstKey.next, false);
+  assert.equal(firstKey.res.statusCode, 429);
 });
