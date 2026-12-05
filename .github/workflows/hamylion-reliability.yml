@@ -33,6 +33,7 @@ jobs:
           assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker"}
           assert compose["services"]["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
           assert compose["services"]["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
+          assert compose["services"]["worker"]["depends_on"]["api"]["condition"] == "service_healthy"
           api_env = compose["services"]["api"]["environment"]
           assert "WEBSOCKET_ALLOWED_ORIGINS" in api_env
           assert "PROJECT_RATE_LIMIT_PER_MINUTE" in api_env
