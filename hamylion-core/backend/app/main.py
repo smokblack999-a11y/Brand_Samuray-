@@ -28,9 +28,14 @@ async def _enforce_rate_limit(project_id: str, action: str, limit: int) -> None:
     window = int(time.time()) // settings.RATE_LIMIT_WINDOW_SECONDS
     key = f"rate:{action}:{project_id}:{window}"
     try:
-        count = await queue.redis_client.incr(key)
-        if count == 1:
-            await queue.redis_client.expire(key, settings.RATE_LIMIT_WINDOW_SECONDS + 1)
+        count = await queue.redis_client.eval(
+            "local n = redis.call('INCR', KEYS[1]); "
+            "if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; "
+            "return n",
+            1,
+            key,
+            settings.RATE_LIMIT_WINDOW_SECONDS + 1,
+        )
     except Exception as exc:
         # Fail closed: don't silently disable abuse controls during a Redis outage.
         raise HTTPException(status_code=503, detail="Rate limiter unavailable") from exc
