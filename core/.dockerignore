@@ -6,3 +6,5 @@ npm-debug.log
 Dockerfile
 README.md
 data/*.tmp
+
+data/web-intelligence/
