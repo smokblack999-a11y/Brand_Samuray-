@@ -6,7 +6,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { createSqliteStore } = require("./sqlite-store");
+const { createSqliteStore, hashAuditEvent, hashPayload } = require("./sqlite-store");
+const { normalizeEvidence } = require("./index");
 
 function candidate(name, price = 12.5) {
   return {
@@ -146,4 +147,116 @@ test("audit verification detects a removed sequence even after an operator bypas
   assert.equal(store.verifyAuditChain().valid, false);
   store.close();
   assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
+});
+
+
+test("evidence payload rows are immutable and payload tampering breaks audit verification", t => {
+  const filePath = temporaryDatabase(t);
+  const store = createSqliteStore({ filePath });
+  store.add(candidate("payload-integrity"));
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(filePath);
+  assert.throws(
+    () => db.exec("UPDATE evidence_records SET payload_json = '{}' WHERE id IS NOT NULL"),
+    /EVIDENCE_IMMUTABLE/
+  );
+  assert.throws(
+    () => db.exec("DELETE FROM evidence_records"),
+    /EVIDENCE_IMMUTABLE/
+  );
+  db.exec("DROP TRIGGER evidence_records_no_update");
+  db.exec("UPDATE evidence_records SET payload_json = replace(payload_json, 'payload-integrity', 'tampered')");
+  db.close();
+  assert.equal(store.verifyAuditChain().valid, false);
+  store.close();
+  assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
+});
+
+test("schema v1 migrates only after validating its legacy audit chain", t => {
+  const filePath = temporaryDatabase(t);
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(filePath);
+  db.exec(\`
+    CREATE TABLE evidence_records (
+      id TEXT PRIMARY KEY NOT NULL,
+      evidence_hash TEXT NOT NULL UNIQUE,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE audit_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      evidence_id TEXT NOT NULL,
+      evidence_hash TEXT NOT NULL,
+      occurred_at TEXT NOT NULL,
+      previous_hash TEXT NOT NULL,
+      event_hash TEXT NOT NULL UNIQUE
+    );
+    CREATE TRIGGER evidence_audit_no_update BEFORE UPDATE ON audit_events
+      BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
+    CREATE TRIGGER evidence_audit_no_delete BEFORE DELETE ON audit_events
+      BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
+    PRAGMA user_version = 1;
+  \`);
+  const record = normalizeEvidence(candidate("legacy-v1"));
+  const payloadJson = JSON.stringify(record);
+  const occurredAt = new Date().toISOString();
+  const previousHash = "0".repeat(64);
+  const event = {
+    seq: 1,
+    action: "evidence.created",
+    evidenceId: record.id,
+    evidenceHash: record.evidenceHash,
+    occurredAt,
+    previousHash
+  };
+  const eventHash = hashAuditEvent(event);
+  db.prepare("INSERT INTO evidence_records(id, evidence_hash, payload_json, created_at) VALUES (?, ?, ?, ?)")
+    .run(record.id, record.evidenceHash, payloadJson, occurredAt);
+  db.prepare(\`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
+    VALUES (?, ?, ?, ?, ?, ?)\`)
+    .run(event.action, event.evidenceId, event.evidenceHash, occurredAt, previousHash, eventHash);
+  db.close();
+
+  const migrated = createSqliteStore({ filePath });
+  assert.equal(migrated.count(), 1);
+  assert.equal(migrated.verifyAuditChain().valid, true);
+  assert.equal(migrated.listAudit(10)[0].payloadHash, hashPayload(payloadJson));
+  migrated.close();
+});
+
+test("schema v1 with a broken legacy audit chain is not migrated", t => {
+  const filePath = temporaryDatabase(t);
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(filePath);
+  db.exec(\`
+    CREATE TABLE evidence_records (
+      id TEXT PRIMARY KEY NOT NULL,
+      evidence_hash TEXT NOT NULL UNIQUE,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE audit_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      action TEXT NOT NULL,
+      evidence_id TEXT NOT NULL,
+      evidence_hash TEXT NOT NULL,
+      occurred_at TEXT NOT NULL,
+      previous_hash TEXT NOT NULL,
+      event_hash TEXT NOT NULL UNIQUE
+    );
+    PRAGMA user_version = 1;
+  \`);
+  const record = normalizeEvidence(candidate("broken-legacy"));
+  const occurredAt = new Date().toISOString();
+  db.prepare("INSERT INTO evidence_records(id, evidence_hash, payload_json, created_at) VALUES (?, ?, ?, ?)")
+    .run(record.id, record.evidenceHash, JSON.stringify(record), occurredAt);
+  db.prepare(\`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
+    VALUES (?, ?, ?, ?, ?, ?)\`)
+    .run("evidence.created", record.id, record.evidenceHash, occurredAt, "0".repeat(64), "f".repeat(64));
+  db.close();
+  assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
+  const verify = new DatabaseSync(filePath);
+  assert.equal(Number(verify.prepare("PRAGMA user_version").get().user_version), 1);
+  verify.close();
 });
