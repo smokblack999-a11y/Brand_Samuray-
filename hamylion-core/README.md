@@ -14,7 +14,8 @@ Portable event infrastructure for X10THINC and other projects.
 - retry, stale-dispatch recovery, manual replay, and dead-letter publication routed through Outbox;
 - short-lived, one-use WebSocket tickets stored as hashes and bound to a project;
 - exact browser Origin allowlist and ticket authentication in the first WebSocket frame (no URL bearer credentials);
-- Redis-backed per-project HTTP request limit with fail-closed behavior;
+- Redis-backed per-project HTTP token bucket with fail-closed behavior;
+- distributed per-project WebSocket connection cap using renewable Redis leases; default cap 20, 60-second lease, 20-second renewal;
 - configurable ASGI request-body cap, including streamed/chunked bodies;
 - periodic cleanup of expired and old used WebSocket tickets;
 - migration runner protected by a PostgreSQL advisory lock, including backfill of legacy pending events;
@@ -44,6 +45,7 @@ The branch's CI completed successfully against PostgreSQL 16 and Redis 7, includ
 | WebSocket ticket can be consumed only once | PASS |
 | Exact WebSocket Origin allowlist and first-frame ticket handshake; replay rejected | PASS |
 | Per-project Redis token bucket; fail-closed Redis outage; tenant isolation; Retry-After | PASS |
+| Distributed WebSocket connection cap; per-project isolation; lease renewal/release and stale-lease reclamation | PASS |
 | Oversized chunked request body rejected with HTTP 413 | PASS |
 | Expired and old used WebSocket tickets purged | PASS |
 | JavaScript SDK fetches one-use ticket and never places it in the WebSocket URL | PASS (2 Node tests) |
@@ -64,7 +66,7 @@ From this directory:
 docker compose up --build
 ```
 
-The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, and `MAX_REQUEST_BODY_BYTES` are passed into the API container. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
+The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, `MAX_REQUEST_BODY_BYTES`, and WebSocket connection quota/lease settings are passed into the API container. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
 
 ## WebSocket client flow
 
