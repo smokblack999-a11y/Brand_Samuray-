@@ -14,6 +14,7 @@ class Settings:
     ACK_TIMEOUT_SECONDS = max(5, int(os.getenv("ACK_TIMEOUT_SECONDS", "60")))
     OUTBOX_LEASE_SECONDS = max(15, int(os.getenv("OUTBOX_LEASE_SECONDS", "60")))
     OUTBOX_BATCH_SIZE = max(1, int(os.getenv("OUTBOX_BATCH_SIZE", "50")))
+    WEBSOCKET_ALLOWED_ORIGINS = {origin.strip() for origin in os.getenv("WEBSOCKET_ALLOWED_ORIGINS", "").split(",") if origin.strip()}
     STREAM = os.getenv("HAMYLION_STREAM", "hamylion.events")
     GROUP = os.getenv("HAMYLION_GROUP", "hamylion-workers")
 
