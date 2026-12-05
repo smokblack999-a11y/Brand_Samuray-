@@ -1,7 +1,6 @@
 "use strict";
 
 const express = require("express");
-const path = require("node:path");
 const { createTenantStore } = require("./tenant-store");
 const { createEvidencePipeline } = require("./evidence-pipeline");
 const { compareSupplierOffers } = require("./index");
@@ -13,7 +12,7 @@ function apiError(code, message) {
 }
 
 function statusFor(error) {
-  if (["INVALID_QUERY", "INVALID_URLS", "INVALID_TENANT_ID", "RESULT_LIMIT_EXCEEDED"].includes(error.code)) return 400;
+  if (["INVALID_QUERY", "INVALID_URLS", "INVALID_TENANT_ID", "INVALID_SOURCE_URL", "UNSAFE_SOURCE_URL", "EMPTY_TITLE", "EMPTY_SELECTEDTEXT", "INVALID_CAPTURE_TIME", "RESULT_LIMIT_EXCEEDED"].includes(error.code)) return 400;
   if (["PROVIDER_NOT_FOUND", "PROVIDER_DISABLED", "CAPABILITY_UNSUPPORTED"].includes(error.code)) return 409;
   if (error.code === "REQUEST_ABORTED") return 499;
   if (error.code === "TENANT_CONTEXT_UNAVAILABLE") return 503;
