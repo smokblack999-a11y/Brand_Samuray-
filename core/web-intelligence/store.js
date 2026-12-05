@@ -3,10 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const { normalizeEvidence } = require("./index");
 
 const STORE_VERSION = 1;
 const DEFAULT_MAX_RECORDS = 200;
+const MAX_BATCH_RECORDS = 100;
+const MAX_STORED_RECORDS = 5000;
 
 function storeError(code, message) {
   const error = new Error(message);
@@ -20,45 +23,136 @@ function createLocalStore(options = {}) {
   }
   const filePath = path.resolve(options.filePath);
   const maxRecords = Number.isSafeInteger(options.maxRecords) && options.maxRecords > 0
-    ? Math.min(options.maxRecords, 5000)
+    ? Math.min(options.maxRecords, MAX_STORED_RECORDS)
     : DEFAULT_MAX_RECORDS;
 
   function readState() {
-    if (!fs.existsSync(filePath)) return { version: STORE_VERSION, records: [] };
+    let fd = null;
+    let raw;
+
+    try {
+      const pathStat = fs.lstatSync(filePath);
+      if (pathStat.isSymbolicLink()) {
+        throw storeError("STORE_SYMLINK", "Evidence store must not be a symbolic link");
+      }
+      if (!pathStat.isFile()) {
+        throw storeError("STORE_NOT_REGULAR_FILE", "Evidence store must be a regular file");
+      }
+
+      const noFollow = typeof fs.constants.O_NOFOLLOW === "number"
+        ? fs.constants.O_NOFOLLOW
+        : 0;
+      fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+      if (!fs.fstatSync(fd).isFile()) {
+        throw storeError("STORE_NOT_REGULAR_FILE", "Evidence store must be a regular file");
+      }
+      raw = fs.readFileSync(fd, "utf8");
+    } catch (error) {
+      if (error && error.code === "ENOENT") {
+        return { version: STORE_VERSION, records: [] };
+      }
+      if (error && error.code === "ELOOP") {
+        throw storeError("STORE_SYMLINK", "Evidence store must not be a symbolic link");
+      }
+      if (error && typeof error.code === "string" && error.code.startsWith("STORE_")) {
+        throw error;
+      }
+      throw storeError("STORE_READ_FAILED", "Evidence store could not be read safely");
+    } finally {
+      if (fd !== null) fs.closeSync(fd);
+    }
+
     let parsed;
     try {
-      parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+      parsed = JSON.parse(raw);
     } catch {
       throw storeError("STORE_CORRUPT", "Local evidence store is not valid JSON; refusing to overwrite it");
     }
     if (!parsed || parsed.version !== STORE_VERSION || !Array.isArray(parsed.records)) {
       throw storeError("STORE_SCHEMA_UNSUPPORTED", "Local evidence store has an unsupported schema");
     }
+    if (parsed.records.length > MAX_STORED_RECORDS) {
+      throw storeError("STORE_CORRUPT", "Local evidence store exceeds the hard record limit");
+    }
+
+    const ids = new Set();
+    const hashes = new Set();
+    for (const record of parsed.records) {
+      let normalized;
+      try {
+        normalized = normalizeEvidence(record);
+      } catch {
+        throw storeError("STORE_CORRUPT", "Local evidence store contains an invalid evidence record");
+      }
+      if (
+        !record ||
+        typeof record !== "object" ||
+        normalized.id !== record.id ||
+        normalized.title !== record.title ||
+        normalized.sourceUrl !== record.sourceUrl ||
+        normalized.selectedText !== record.selectedText ||
+        normalized.capturedAt !== record.capturedAt ||
+        normalized.evidenceHash !== record.evidenceHash ||
+        !/^[a-f0-9]{64}$/.test(String(record.evidenceHash || "")) ||
+        !isDeepStrictEqual(normalized.offer, record.offer) ||
+        !isDeepStrictEqual(normalized.provider, record.provider) ||
+        record.status !== "captured" ||
+        record.sourceTrust !== "unverified" ||
+        ids.has(record.id) ||
+        hashes.has(record.evidenceHash)
+      ) {
+        throw storeError("STORE_CORRUPT", "Local evidence store failed record-integrity validation");
+      }
+      ids.add(record.id);
+      hashes.add(record.evidenceHash);
+    }
     return parsed;
   }
 
   function writeState(state) {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const directory = path.dirname(filePath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     const tempPath = filePath + "." + crypto.randomUUID() + ".tmp";
+    let fd = null;
     try {
-      fs.writeFileSync(tempPath, JSON.stringify(state, null, 2) + String.fromCharCode(10), { encoding: "utf8", mode: 0o600, flag: "wx" });
+      fd = fs.openSync(
+        tempPath,
+        fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
+        0o600
+      );
+      fs.writeFileSync(fd, JSON.stringify(state, null, 2) + String.fromCharCode(10), "utf8");
+      fs.fsyncSync(fd);
+      fs.closeSync(fd);
+      fd = null;
       fs.renameSync(tempPath, filePath);
       try { fs.chmodSync(filePath, 0o600); } catch {}
     } finally {
+      if (fd !== null) fs.closeSync(fd);
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
     }
   }
 
   function addMany(inputs) {
-    if (!Array.isArray(inputs)) throw storeError("INVALID_BATCH", "Evidence batch must be an array");
-    if (inputs.length > 100) throw storeError("BATCH_LIMIT_EXCEEDED", "Evidence batch cannot exceed 100 records");
-    // Normalize the complete batch before reading or writing. A malformed item
-    // must never leave a partially persisted batch.
+    if (!Array.isArray(inputs)) {
+      throw storeError("INVALID_BATCH", "Evidence batch must be an array");
+    }
+    if (inputs.length > MAX_BATCH_RECORDS) {
+      throw storeError("BATCH_LIMIT_EXCEEDED", "Evidence batch cannot exceed 100 records");
+    }
+    if (inputs.length > maxRecords) {
+      throw storeError(
+        "BATCH_EXCEEDS_RETENTION_LIMIT",
+        "Evidence batch cannot exceed the configured store retention limit"
+      );
+    }
+
+    // Validate every item before reading or writing; invalid input cannot partially commit.
     const records = inputs.map(input => normalizeEvidence(input));
     const state = readState();
     const known = new Map(state.records.map(item => [item.evidenceHash, item]));
     const results = [];
     let changed = false;
+
     for (const record of records) {
       const existing = known.get(record.evidenceHash);
       if (existing) {
@@ -70,6 +164,7 @@ function createLocalStore(options = {}) {
       results.push({ record, duplicate: false });
       changed = true;
     }
+
     if (changed) {
       state.records = state.records.slice(0, maxRecords);
       writeState(state);
@@ -95,4 +190,9 @@ function createLocalStore(options = {}) {
   });
 }
 
-module.exports = { createLocalStore, STORE_VERSION, DEFAULT_MAX_RECORDS };
+module.exports = {
+  createLocalStore,
+  STORE_VERSION,
+  DEFAULT_MAX_RECORDS,
+  MAX_BATCH_RECORDS
+};
