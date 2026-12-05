@@ -20,7 +20,7 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 | Used/expired ticket rows are not purged | LOW | NOT IMPLEMENTED | Potential unbounded table growth |
 | API key hashes use SHA-256 | LOW / CONDITIONAL | ACCEPTED WITH REQUIREMENT | Safe only for high-entropy random API keys; do not use human-selected secrets |
 | PostgreSQL logical backup/restore rehearsal | RELEASE GATE | VERIFIED IN CI — POSTGRESQL 16 ONLY | Backup, checksum, restore into a fresh empty DB, Event/Outbox integrity and refusal safeguards passed in run 47553430268 |
-| Redis AOF/Streams disaster recovery and delivery reconstruction | RELEASE GATE | NOT IMPLEMENTED / NOT VERIFIED | PostgreSQL restore does not restore Redis AOF, consumer groups or pending messages |
+| PostgreSQL Event/Outbox reconstruction of lost Redis Streams | RELEASE GATE | FIXED / VERIFIED IN CI | Staged rebuild, atomic stream switch, Event-ID inventory, delivered-event exclusion and dead-letter reconstruction; run 47576956435 |
 | RPO/RTO, encrypted off-host copy, scheduling, retention and alerting | RELEASE GATE | NOT IMPLEMENTED / NOT MEASURED | No operational policy or production rehearsal |
 
 ## Implemented security hardening
@@ -64,9 +64,22 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 - Full Docker Compose build/startup, migration completion and API \`/health\`: PASS.
 - Test DB and service containers were ephemeral CI resources. No production database or user volume was used.
 
+
+### Redis Stream reconstruction
+
+- [GitHub Actions run 47576956435](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47576956435)
+- Tested implementation commit: \`4195a2793347aa6f42c24f3121ee253d9db7195a\`
+- PostgreSQL 16 + Redis 7 integration suite: **19 passed, 0 failed**.
+- Static validation: PASS.
+- PostgreSQL backup/restore job: PASS.
+- Full Compose build/startup, migration completion and API health: PASS.
+- Redis reconstruction tests cover queued/dispatched/processing and dead-letter recovery, delivered-event exclusion, missing Outbox repair, non-empty stream refusal, completion inventory verification, orphan Outbox refusal and interrupted staging restart.
+- CI uses ephemeral service containers; no production Redis or PostgreSQL data was accessed.
+
+
 ## Verification still required
 
-- Redis AOF/Streams persistence backup, consumer-group recovery and a tested method to reconstruct pending delivery from PostgreSQL Outbox after Redis loss.
+- Redis AOF persistence/off-host backup, automatic loss detection, Redis host/volume recovery, and scheduled recovery drills. Stream reconstruction from PostgreSQL Outbox and worker-group recreation are implemented and CI-tested, but do not replace AOF backups.
 - Re-provisioning and verification of database roles/grants after restoring a logical dump; dump uses \`--no-owner --no-acl\`.
 - Encrypted off-host backup copy, restore access control, key management, scheduled backups, retention policy and alerting.
 - Define and measure RPO/RTO with timed restore rehearsals and representative database sizes.
@@ -78,4 +91,4 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 
 ## Release decision
 
-**NOT PRODUCTION READY.** PostgreSQL logical backup/restore is verified in a controlled CI environment, but full disaster recovery is incomplete. No merge, PR, production deployment, paid service, or modification of the original working branch was performed.
+**NOT PRODUCTION READY.** PostgreSQL logical backup/restore and PostgreSQL-to-Redis Stream reconstruction are verified in controlled CI environments, but Redis AOF/off-host backup, automated detection, measured RPO/RTO and production recovery drills remain incomplete. No merge, PR, production deployment, paid service, or modification of the original working branch was performed.
