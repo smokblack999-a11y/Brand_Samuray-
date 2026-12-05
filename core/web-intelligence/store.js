@@ -293,6 +293,7 @@ function createLocalStore(options = {}) {
       }
     } catch (error) {
       if (error && error.code === "ENOENT") return Object.freeze({ locked: false, state: "unlocked", recoveryAllowed: false });
+      if (error instanceof SyntaxError) return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
       return Object.freeze({ locked: true, state: "unknown", recoveryAllowed: false });
     }
     if (!owner || !Number.isSafeInteger(owner.pid) || typeof owner.hostname !== "string" ||
