@@ -34,7 +34,7 @@ test("extract validates public targets before making the paid request",async()=>
   const provider=createSpecStreamProvider({apiKey:"test",allowPaid:true,lookup:publicLookup,fetchImpl:async()=>{calls++;return response({results:[{status:"ok",url:"https://example.com/a",title:"A",text:"Readable page"}]});}});
   const result=await provider.extract(["https://example.com/a"]);
   assert.equal(calls,1);assert.equal(result[0].selectedText,"Readable page");
-  await assert.rejects(provider.extract(["http://127.0.0.1/admin"]),{code:"UNSAFE_TARGET_HOST"});
+  await assert.rejects(provider.extract(["http://127.0.0.1/admin"]),{code:"IP_LITERAL_NOT_ALLOWED"});
   assert.equal(calls,1);
 });
 
