@@ -225,6 +225,101 @@ def test_websocket_origin_allowlist_is_exact():
     assert not websocket_origin_allowed("https://console.example.com", set())
 
 
+class _FakeWebSocket:
+    def __init__(self, origin=None, first_message=None):
+        self.headers = {} if origin is None else {"origin": origin}
+        self.first_message = first_message
+        self.accept_calls = 0
+        self.close_codes = []
+        self.messages = 0
+
+    async def accept(self):
+        self.accept_calls += 1
+
+    async def close(self, code=1000):
+        self.close_codes.append(code)
+
+    async def receive_text(self):
+        self.messages += 1
+        if self.messages == 1 and self.first_message is not None:
+            return self.first_message
+        from starlette.websockets import WebSocketDisconnect
+        raise WebSocketDisconnect(code=1000)
+
+
+@pytest.mark.asyncio
+async def test_websocket_endpoint_authenticates_ticket_and_accepts_only_once(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    raw_ticket = "websocket-handshake-" + uuid4().hex
+    token_hash = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
+    async with sessions() as session:
+        session.add(WebSocketTicket(
+            token_hash=token_hash,
+            project_id="integration-project",
+            expires_at=datetime.utcnow() + timedelta(seconds=45),
+        ))
+        await session.commit()
+
+    monkeypatch.setattr(
+        settings,
+        "WEBSOCKET_ALLOWED_ORIGINS",
+        {"https://console.example.com"},
+    )
+    socket = _FakeWebSocket(
+        origin="https://console.example.com",
+        first_message=json.dumps({"type": "auth", "ticket": raw_ticket}),
+    )
+    await main_module.websocket_endpoint(socket)
+
+    assert socket.accept_calls == 1
+    assert socket.close_codes == []
+    async with sessions() as session:
+        ticket = (await session.execute(
+            select(WebSocketTicket).where(WebSocketTicket.token_hash == token_hash)
+        )).scalar_one()
+        assert ticket.used_at is not None
+
+
+@pytest.mark.asyncio
+async def test_websocket_endpoint_rejects_unlisted_origin_before_accept(isolated_services, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "WEBSOCKET_ALLOWED_ORIGINS",
+        {"https://console.example.com"},
+    )
+    socket = _FakeWebSocket(
+        origin="https://console.example.com.attacker.invalid",
+        first_message=json.dumps({"type": "auth", "ticket": "not-a-real-ticket-value"}),
+    )
+    await main_module.websocket_endpoint(socket)
+    assert socket.accept_calls == 0
+    assert socket.close_codes == [1008]
+
+
+@pytest.mark.asyncio
+async def test_websocket_endpoint_rejects_replayed_ticket(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    raw_ticket = "websocket-replay-" + uuid4().hex
+    token_hash = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
+    async with sessions() as session:
+        session.add(WebSocketTicket(
+            token_hash=token_hash,
+            project_id="integration-project",
+            expires_at=datetime.utcnow() + timedelta(seconds=45),
+            used_at=datetime.utcnow(),
+        ))
+        await session.commit()
+
+    monkeypatch.setattr(settings, "WEBSOCKET_ALLOWED_ORIGINS", {"https://console.example.com"})
+    socket = _FakeWebSocket(
+        origin="https://console.example.com",
+        first_message=json.dumps({"type": "auth", "ticket": raw_ticket}),
+    )
+    await main_module.websocket_endpoint(socket)
+    assert socket.accept_calls == 1
+    assert socket.close_codes == [1008]
+
+
 @pytest.mark.asyncio
 async def test_websocket_ticket_cleanup_removes_expired_and_old_used_rows(isolated_services):
     sessions = isolated_services["sessions"]
