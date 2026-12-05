@@ -64,6 +64,7 @@ test("extract uses the fixed POST endpoint and JSON body", async () => {
       seen = { url, init };
       return fakeResponse({ documents: [] });
     },
+    approvedExtractHosts: ["supplier.example"],
     estimateCost: async () => 0.01,
     authorize: async request => request.operation === "extract"
   });
@@ -71,6 +72,22 @@ test("extract uses the fixed POST endpoint and JSON body", async () => {
   assert.equal(new URL(seen.url).pathname, "/v1/extract");
   assert.equal(seen.init.method, "POST");
   assert.deepEqual(JSON.parse(seen.init.body), { urls: ["https://supplier.example/catalog"] });
+});
+
+
+test("extract refuses unapproved hosts, localhost, IP literals and excessive URL lists", async () => {
+  let calls = 0;
+  const adapter = createSpecStreamAdapter({
+    apiKey: "test",
+    approvedExtractHosts: ["supplier.example"],
+    fetchImpl: async () => { calls++; return fakeResponse({}); },
+    estimateCost: async () => 0.01,
+    authorize: async () => true
+  });
+  await assert.rejects(adapter.extract({ urls: ["https://attacker.example/x"] }, { maxCostUsd: 0.02 }), { code: "EXTRACT_HOST_NOT_APPROVED" });
+  await assert.rejects(adapter.extract({ urls: ["http://127.0.0.1/admin"] }, { maxCostUsd: 0.02 }), { code: "EXTRACT_HOST_NOT_APPROVED" });
+  await assert.rejects(adapter.extract({ urls: ["https://supplier.example/a", "https://supplier.example/b", "https://supplier.example/c", "https://supplier.example/d", "https://supplier.example/e", "https://supplier.example/f", "https://supplier.example/g", "https://supplier.example/h", "https://supplier.example/i", "https://supplier.example/j", "https://supplier.example/k", "https://supplier.example/l", "https://supplier.example/m", "https://supplier.example/n", "https://supplier.example/o", "https://supplier.example/p", "https://supplier.example/q", "https://supplier.example/r", "https://supplier.example/s", "https://supplier.example/t", "https://supplier.example/u"] }, { maxCostUsd: 0.02 }), { code: "INVALID_EXTRACT_URLS" });
+  assert.equal(calls, 0);
 });
 
 test("rejects unknown endpoints, missing cost approval and non-object extract payload", async () => {
