@@ -24,9 +24,9 @@ Verified CI run:
 | API and Worker used the same database identity as the Compose `POSTGRES_USER`; official Postgres initialization gives that identity superuser privileges | CRITICAL | FIXED / VERIFIED | Migration-only admin URL is separated from runtime URL; CI creates the runtime identity as a legacy superuser before migration and verifies demotion |
 | Runtime database role could inherit schema-creation privileges or modify migration metadata | HIGH | FIXED / VERIFIED | Explicit role flags, `NOINHERIT`, DML-only grants, `REVOKE CREATE ON SCHEMA public FROM PUBLIC`, no privileges on `schema_migrations`; CI assertions pass |
 | Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
-| WebSocket ticket is carried in the URL query string | MEDIUM | INTEGRATION CI VERIFIED / COMPOSE PENDING | Server accepts the ticket only in the first WebSocket frame; JavaScript SDK fetches it over authenticated HTTP and refuses query/fragment/credential-bearing socket URLs |
+| WebSocket ticket is carried in the URL query string | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Server accepts the ticket only in the first WebSocket frame; JavaScript SDK fetches it over authenticated HTTP and refuses query/fragment/credential-bearing socket URLs |
 | No WebSocket Origin allowlist | MEDIUM | INTEGRATION CI VERIFIED / COMPOSE PENDING | Exact allowlist is checked before accept; Compose now passes WEBSOCKET_ALLOWED_ORIGINS to API. Origin-less native clients still rely on ticket authentication |
-| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / INTEGRATION CI VERIFIED | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
+| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI VERIFIED | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | INTEGRATION CI VERIFIED / COMPOSE PENDING | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | INTEGRATION CI VERIFIED / COMPOSE PENDING | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | NOT IMPLEMENTED | API binds to loopback on the host; external TLS termination remains deployment work |
@@ -61,7 +61,7 @@ Operational requirement:
 - Set `WEBSOCKET_ALLOWED_ORIGINS` to exact production browser origins before enabling browser clients. The example value is documentation only and must be replaced.
 - This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
 
-Verification: GitHub Actions run 47574083779 on commit 1775506eb7aa5aa73a86d3e5b566245bd015f30e completed static validation and integration tests successfully; integration suite reported 19 passed, 0 failed. Node SDK tests reported 2 passed, 0 failed. Full Compose startup in that run was still running at last check. No production deployment performed.
+Verification: GitHub Actions run 47574083779 on commit 1775506eb7aa5aa73a86d3e5b566245bd015f30e completed successfully: static validation PASS; integration suite 19 passed, 0 failed; full Docker Compose build/startup PASS; migration exit code 0; API /health PASS; DB runtime privilege assertions PASS; Compose cleanup PASS. Node SDK tests reported 2 passed, 0 failed. Later branch-head changes are documentation-only; original branch remains unchanged. No production deployment performed.
 
 
 ## Security Hardening v3 — API abuse and payload bounds
