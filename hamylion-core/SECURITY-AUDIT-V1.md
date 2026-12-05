@@ -45,3 +45,20 @@ Back up the PostgreSQL volume before changing the deployment environment. This b
 The PostgreSQL privilege escalation path and unauthenticated Redis configuration are corrected and verified in isolated CI. The remaining open findings, especially WebSocket origin/log controls, rate limiting, payload limits, TLS, backups, and staging, must be closed before remote production exposure.
 
 No merge, production deployment, paid infrastructure, or modification of the original working branch was performed.
+
+
+## Security Hardening v2 — WebSocket transport
+
+Branch: `fix/hamylion-reliability-v3`
+
+Changes:
+- Browser WebSocket connections are checked against exact `WEBSOCKET_ALLOWED_ORIGINS` values before accept.
+- WebSocket bearer tickets are no longer accepted in URL query parameters. The client sends a JSON auth frame immediately after connect; the server enforces a five-second authentication deadline and consumes the stored ticket hash atomically.
+- Origin-less native clients remain supported, but still require the one-use ticket. Browser clients always send Origin and are rejected unless explicitly allowlisted.
+- Worker periodically removes expired tickets and used tickets older than one day.
+
+Operational requirement:
+- Set `WEBSOCKET_ALLOWED_ORIGINS` to exact production browser origins before enabling browser clients. The example value is documentation only and must be replaced.
+- This does not solve proxy/header logging, TLS, request-size limits, or rate limiting; those remain separate controls.
+
+Verification status: CODE EXISTS only until the updated integration workflow completes. No production deployment performed.
