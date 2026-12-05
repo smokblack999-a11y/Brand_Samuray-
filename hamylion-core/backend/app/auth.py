@@ -4,7 +4,6 @@ import time
 from fastapi import Header, HTTPException
 from sqlalchemy import select
 from .config import settings
-from .config import settings
 from .db import SessionLocal
 from .models import Project
 from . import queue
