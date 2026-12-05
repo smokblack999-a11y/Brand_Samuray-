@@ -104,6 +104,7 @@ function createSpecStreamProvider(options={}) {
     let estimate;
     try { estimate=await estimateCostUsd({operation,units,requestId:context.requestId||null}); }
     catch { throw error("COST_ESTIMATE_FAILED","Could not estimate SpecStream request cost"); }
+    if (context.signal && context.signal.aborted) throw error("REQUEST_ABORTED","SpecStream request was aborted during cost estimation");
     if (!Number.isFinite(estimate) || estimate<0) throw error("INVALID_COST_ESTIMATE","Cost estimate must be a non-negative finite USD amount");
     if (estimate>maxCostUsd) throw error("COST_LIMIT_EXCEEDED","Estimated SpecStream cost exceeds the configured per-call ceiling");
     let approved=false;
@@ -112,6 +113,7 @@ function createSpecStreamProvider(options={}) {
     } catch {
       throw error("BILLING_AUTHORIZATION_FAILED","Owner authorization callback failed");
     }
+    if (context.signal && context.signal.aborted) throw error("REQUEST_ABORTED","SpecStream request was aborted during owner authorization");
     if (approved!==true) throw error("BILLING_NOT_AUTHORIZED","Owner did not approve this paid SpecStream request");
     return estimate;
   }
