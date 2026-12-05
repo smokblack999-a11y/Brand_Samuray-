@@ -1,9 +1,11 @@
+import asyncio
 import hashlib
+import json
 import secrets
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -13,6 +15,12 @@ from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
+
+
+def websocket_origin_allowed(origin: str | None, allowed_origins: set[str]) -> bool:
+    # Browsers always send Origin. Permit origin-less native clients only because
+    # they must still prove possession of a short-lived, one-use ticket.
+    return origin is None or origin in allowed_origins
 
 app = FastAPI(title="HAMYLION Core", version="3.1.0")
 
@@ -208,7 +216,27 @@ async def create_websocket_ticket(project_id: str = Depends(validate_api_key)):
 
 
 @app.websocket("/v1/ws")
-async def websocket_endpoint(websocket: WebSocket, ticket: str = Query(...)):
+async def websocket_endpoint(websocket: WebSocket):
+    origin = websocket.headers.get("origin")
+    if not websocket_origin_allowed(origin, settings.WEBSOCKET_ALLOWED_ORIGINS):
+        await websocket.close(code=1008)
+        return
+
+    # The ticket is sent in the first application frame, never in the URL.
+    # This prevents URL/query logging from disclosing bearer credentials.
+    await websocket.accept()
+    try:
+        raw_message = await asyncio.wait_for(websocket.receive_text(), timeout=5)
+        message = json.loads(raw_message)
+        if not isinstance(message, dict) or message.get("type") != "auth":
+            raise ValueError("invalid authentication frame")
+        ticket = message.get("ticket")
+        if not isinstance(ticket, str) or not 32 <= len(ticket) <= 256:
+            raise ValueError("invalid ticket")
+    except (asyncio.TimeoutError, ValueError, json.JSONDecodeError, WebSocketDisconnect):
+        await websocket.close(code=1008)
+        return
+
     token_hash = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
     now = datetime.utcnow()
     async with SessionLocal() as session:
