@@ -54,7 +54,7 @@ function createWebIntelligenceAuthenticator({
   const clients = parseClients(clientsJson);
   const byId = new Map(clients.map(client => [client.id, client]));
   const legacyEnabled = clients.length === 0 && typeof legacyApiKey === "string" &&
-    legacyApiKey.length >= 32 && typeof legacyTenantId === "string" && TENANT_ID.test(legacyTenantId);
+    legacyApiKey.length > 0 && typeof legacyTenantId === "string" && TENANT_ID.test(legacyTenantId);
   const legacyDigest = legacyEnabled ? digest(legacyApiKey) : null;
   const legacyPermissions = Object.freeze(["read", "write", "provider:search", "provider:extract"]);
 
