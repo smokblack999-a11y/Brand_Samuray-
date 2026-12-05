@@ -16,6 +16,15 @@ class Settings:
     OUTBOX_BATCH_SIZE = max(1, int(os.getenv("OUTBOX_BATCH_SIZE", "50")))
     STREAM = os.getenv("HAMYLION_STREAM", "hamylion.events")
     GROUP = os.getenv("HAMYLION_GROUP", "hamylion-workers")
+    MAX_REQUEST_BODY_BYTES = max(1024, int(os.getenv("HAMYLION_MAX_REQUEST_BODY_BYTES", "1048576")))
+    RATE_LIMIT_WINDOW_SECONDS = max(1, int(os.getenv("HAMYLION_RATE_LIMIT_WINDOW_SECONDS", "60")))
+    EVENTS_PER_WINDOW = max(1, int(os.getenv("HAMYLION_EVENTS_PER_WINDOW", "120")))
+    WS_TICKETS_PER_WINDOW = max(1, int(os.getenv("HAMYLION_WS_TICKETS_PER_WINDOW", "30")))
+    WS_ALLOWED_ORIGINS = frozenset(
+        origin.strip().rstrip("/")
+        for origin in os.getenv("HAMYLION_WS_ALLOWED_ORIGINS", "").split(",")
+        if origin.strip()
+    )
 
 
 settings = Settings()
