@@ -171,3 +171,51 @@ async def test_rebuild_refuses_orphan_outbox(isolated_services, monkeypatch):
 
     with pytest.raises(RuntimeError, match="orphan Outbox"):
         await recovery_module.rebuild_redis_streams(confirmed=True)
+
+
+@pytest.mark.asyncio
+async def test_interrupted_staging_can_be_restarted_without_touching_live_streams(isolated_services, monkeypatch):
+    sessions = isolated_services["sessions"]
+    test_redis = isolated_services["redis"]
+    monkeypatch.setattr(recovery_module, "SessionLocal", sessions)
+    monkeypatch.setattr(recovery_module, "redis_client", test_redis)
+
+    event_id = "evt_" + uuid4().hex
+    async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="redis-recovery-project",
+            event_type="lead_created",
+            payload={"recover": True},
+            status="dispatched",
+            attempts=1,
+            idempotency_key=uuid4().hex,
+        ))
+        await session.commit()
+
+    keys = recovery_module._keys()
+
+    async def simulate_partial_stage():
+        await test_redis.xadd(
+            keys["stage_events"],
+            {"event": json.dumps({
+                "id": event_id,
+                "project_id": "redis-recovery-project",
+                "type": "lead_created",
+                "payload": {"recover": True},
+            })},
+        )
+        return 0
+
+    monkeypatch.setattr(recovery_module, "publish_batch", simulate_partial_stage)
+    with pytest.raises(RuntimeError, match="staging incomplete"):
+        await recovery_module.rebuild_redis_streams(confirmed=True)
+
+    assert await test_redis.xlen(keys["stage_events"]) == 1
+    assert await test_redis.exists(settings.STREAM) == 0
+
+    monkeypatch.setattr(recovery_module, "publish_batch", outbox_module.publish_batch)
+    result = await recovery_module.rebuild_redis_streams(confirmed=True)
+    assert result["status"] == "recovered"
+    assert await test_redis.xlen(settings.STREAM) == 1
+    assert await test_redis.exists(keys["stage_events"]) == 0
