@@ -8,8 +8,11 @@ function createRateLimiter({
 } = {}) {
   const safeMaxBuckets = Number.isSafeInteger(maxBuckets) && maxBuckets > 0 ? Math.min(maxBuckets, 100000) : 10000;
   const buckets = new Map();
+  let lastCleanupAt = 0;
 
-  function cleanup(now) {
+  function cleanup(now, force = false) {
+    if (!force && now - lastCleanupAt < 1000) return;
+    lastCleanupAt = now;
     for (const [key, bucket] of buckets) {
       if (now - bucket.startedAt >= windowMs) buckets.delete(key);
     }
@@ -23,7 +26,7 @@ function createRateLimiter({
 
     if (!bucket || now - bucket.startedAt >= windowMs) {
       if (!bucket && buckets.size >= safeMaxBuckets) {
-        cleanup(now);
+        cleanup(now, true);
         if (buckets.size >= safeMaxBuckets) {
           res.setHeader("Retry-After", String(Math.max(1, Math.ceil(windowMs / 1000))));
           return res.status(503).json({
