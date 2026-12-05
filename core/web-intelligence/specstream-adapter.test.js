@@ -24,6 +24,7 @@ test("denies provider calls before network access unless owner approves", async 
   const adapter = createSpecStreamAdapter({
     apiKey: "test-secret",
     fetchImpl: async () => { calls++; return fakeResponse({}); },
+    estimateCost: async () => 0.01,
     authorize: async () => false
   });
   await assert.rejects(
@@ -41,7 +42,8 @@ test("uses only fixed HTTPS search endpoint and marks returned data unverified",
       seen = { url, init };
       return fakeResponse({ results: [{ title: "Supplier", url: "https://example.test" }] });
     },
-    authorize: async request => request.operation === "web-search" && request.maxCostUsd === 0.02
+    estimateCost: async () => 0.02,
+    authorize: async request => request.operation === "web-search" && request.estimatedCostUsd === 0.02 && request.maxCostUsd === 0.02
   });
   const result = await adapter.search({ q: "Almaty supplier", limit: 5 }, { maxCostUsd: 0.02 });
   assert.equal(new URL(seen.url).origin, "https://api.specstream.ai");
@@ -62,6 +64,7 @@ test("extract uses the fixed POST endpoint and JSON body", async () => {
       seen = { url, init };
       return fakeResponse({ documents: [] });
     },
+    estimateCost: async () => 0.01,
     authorize: async request => request.operation === "extract"
   });
   await adapter.extract({ urls: ["https://supplier.example/catalog"] }, { maxCostUsd: 0.05 });
@@ -74,6 +77,8 @@ test("rejects unknown endpoints, missing cost approval and non-object extract pa
   const adapter = createSpecStreamAdapter({
     apiKey: "test",
     fetchImpl: async () => fakeResponse({}),
+    estimateCost: async () => 0.01,
+    estimateCost: async () => 0.01,
     authorize: async () => true
   });
   await assert.rejects(adapter.search({}, {}), { code: "COST_APPROVAL_REQUIRED" });
