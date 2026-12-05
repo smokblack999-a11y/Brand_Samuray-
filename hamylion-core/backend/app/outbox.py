@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import settings
 from .db import SessionLocal
-from .models import Outbox
+from .models import Event, Outbox
 from .queue import redis_client
 
 
@@ -32,7 +32,8 @@ async def publish_batch(stream_names: tuple[str, ...] | None = None) -> int:
                 filters.append(Outbox.stream_name.in_(stream_names))
             result = await session.execute(
                 select(Outbox)
-                .where(*filters)
+                .join(Event, Event.id == Outbox.event_id)
+                .where(*filters, Event.status != "delivered")
                 .order_by(Outbox.created_at)
                 .limit(BATCH_SIZE)
                 .with_for_update(skip_locked=True)
