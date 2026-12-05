@@ -41,7 +41,7 @@ async function validatePublicTarget(input, lookup = dns.lookup) {
   if (!["http:","https:"].includes(url.protocol) || url.username || url.password || !url.hostname) {
     throw error("UNSAFE_TARGET_URL","Only credential-free HTTP(S) URLs are accepted");
   }
-  const hostname=url.hostname.toLowerCase().replace(/^\\[|\\]$/g,"");
+  const hostname=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
   if (hostname==="localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".internal")) {
     throw error("UNSAFE_TARGET_HOST","Local and internal hostnames are not allowed");
   }
@@ -163,7 +163,7 @@ function createSpecStreamProvider(options={}) {
         if (url && text) candidates.push({title:row.name || "SpecStream result",sourceUrl:url,selectedText:String(text)});
       }
       const seen=new Set();
-      return candidates.filter(item=>{const key=item.sourceUrl+"\\n"+item.selectedText;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,10);
+      return candidates.filter(item=>{const key=item.sourceUrl+"\n"+item.selectedText;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,10);
     },
     async extract(urls,{signal,requestId}={}) {
       if (!Array.isArray(urls) || !urls.length || urls.length>MAX_EXTRACT_URLS) {
