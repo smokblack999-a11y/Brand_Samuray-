@@ -28,7 +28,7 @@ Portable event infrastructure for X10THINC and other projects.
 
 **CI verified on GitHub Actions**
 
-The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
+The branch's CI completed successfully against PostgreSQL 16 and Redis 7, including the WebSocket security, token-bucket, body-limit, and cleanup tests.
 
 | Integration scenario | Result |
 |---|---|
@@ -42,6 +42,11 @@ The branch's CI completed successfully against PostgreSQL 16 and Redis 7.
 | Redis outage leaves Outbox durable; publication resumes after recovery | PASS |
 | Two concurrent worker claims cannot own the same queued event | PASS |
 | WebSocket ticket can be consumed only once | PASS |
+| Exact WebSocket Origin allowlist and first-frame ticket handshake; replay rejected | PASS |
+| Per-project Redis token bucket; fail-closed Redis outage; tenant isolation; Retry-After | PASS |
+| Oversized chunked request body rejected with HTTP 413 | PASS |
+| Expired and old used WebSocket tickets purged | PASS |
+| JavaScript SDK fetches one-use ticket and never places it in the WebSocket URL | PASS (2 Node tests) |
 | Legacy schema upgrade backfills pending events; concurrent migration runners serialize | PASS |
 | Dead-letter state and Redis stream publication use the Outbox | PASS |
 
