@@ -64,7 +64,9 @@ function createTenantStore({ rootDir, tenantId, maxRecords = 200, lockTimeoutMs 
   return Object.freeze({
     tenantId,
     add: store.add,
+    addAsync: store.addAsync,
     addMany: store.addMany,
+    addManyAsync: store.addManyAsync,
     list: store.list,
     getById: store.getById,
     count: store.count,
