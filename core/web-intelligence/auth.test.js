@@ -81,3 +81,16 @@ test("legacy key is disabled when a multi-client registry exists", async () => {
     assert.equal(response.status, 401);
   });
 });
+
+
+test("legacy mode preserves an existing non-empty Core API key without imposing a new format", async () => {
+  const auth = createWebIntelligenceAuthenticator({ legacyApiKey: "existing-key", legacyTenantId: "legacy-tenant" });
+  const app = express();
+  app.use(auth.authenticate);
+  app.get("/", (req, res) => res.json({ tenantId: req.auth.tenantId }));
+  await withServer(app, async base => {
+    const response = await fetch(base + "/", { headers: { "X-API-Key": "existing-key" } });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).tenantId, "legacy-tenant");
+  });
+});
