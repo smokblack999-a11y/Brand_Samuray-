@@ -57,6 +57,44 @@ async def isolated_services(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_project_rate_limit_is_enforced_and_fails_closed(isolated_services, monkeypatch):
+    from fastapi import HTTPException
+    from app.auth import enforce_project_rate_limit
+
+    monkeypatch.setattr(settings, "PROJECT_RATE_LIMIT_PER_MINUTE", 2)
+    await enforce_project_rate_limit("rate-project")
+    await enforce_project_rate_limit("rate-project")
+    with pytest.raises(HTTPException) as exc:
+        await enforce_project_rate_limit("rate-project")
+    assert exc.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_request_body_limit_rejects_oversized_chunked_body():
+    from app.security import RequestBodyLimitMiddleware
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("oversized body must not reach the application")
+
+    middleware = RequestBodyLimitMiddleware(downstream, max_bytes=8)
+    messages = iter([
+        {"type": "http.request", "body": b"123456", "more_body": True},
+        {"type": "http.request", "body": b"789", "more_body": False},
+    ])
+    sent = []
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        sent.append(message)
+
+    await middleware({"type": "http", "headers": []}, receive, send)
+    assert sent[0]["status"] == 413
+    assert b"Request body too large" in sent[1]["body"]
+
+
+@pytest.mark.asyncio
 async def test_concurrent_duplicate_requests_create_one_event_and_outbox(isolated_services):
     sessions = isolated_services["sessions"]
     app.dependency_overrides[validate_api_key] = lambda: "integration-project"
