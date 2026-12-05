@@ -58,9 +58,10 @@ node --test web-intelligence/*.test.js
 - Only credential-free HTTP and HTTPS URLs are accepted.
 - Page text is stored as inert text. It is never interpreted as code or instructions.
 - No cookies, authorization headers, full HTML, or browser storage are collected.
-- Single-record and batch writes use a temporary file and atomic rename; the file is created with owner-only permissions where supported.
-- `addMany()` validates the complete batch first and commits it with one atomic replacement, preventing partial batches on validation or write failure. Batch size is capped at 100.
-- Corrupt or unknown-version stores fail closed and are not overwritten.
+- Single-record and batch writes use a temporary file and atomic rename. The temporary file is created exclusively with owner-only permissions and is fsynced before replacement.
+- `addMany()` validates the complete batch before the first write, deduplicates within the batch, and uses one atomic replacement. Batch size is capped at 100 and cannot exceed the configured retention limit.
+- Reads reject symlink/non-regular-file targets and validate stored evidence shape, canonical fields, unique IDs, and evidence hashes. Invalid or unknown-version stores fail closed and are not overwritten.
+- The SHA-256 fingerprint detects accidental or unsophisticated record changes; it is not a keyed signature or proof against an attacker who can rewrite both data and hash.
 - Local storage permissions are not encryption. Device-level encryption and backups remain the operator's responsibility.
 - Supplier data is unverified by default. Price comparisons are meaningful only within the same currency and comparable product/quantity/terms.
 
@@ -82,7 +83,8 @@ The isolated provider layer lives in `provider-registry.js` and `evidence-pipeli
 - Calls receive an AbortSignal and have a bounded timeout.
 - Search/extract results are validated as a complete batch before persistence.
 - The pipeline requires the store's `addMany()` contract and commits each provider result batch in one atomic file replacement.
-- Caller cancellation is propagated to the provider; cancellation/timeout prevents the pipeline from proceeding to persistence.
+- Caller cancellation is checked again after provider completion and immediately before synchronous persistence, closing the late-abort window.
+- Store batch results are checked against the adapter contract before being returned to callers.
 - Captured records retain provider ID and operation provenance; provider-derived records remain `unverified`.
 - No provider is bundled or activated by default. SpecStream credentials, network calls, and billing are not configured.
 
@@ -92,7 +94,7 @@ Run the focused tests with:
 node --test web-intelligence/*.test.js
 ```
 
-The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use. The local JSON store's atomic rename protects against partial file replacement, but does not provide multi-process locking or distributed transaction isolation; concurrent writers can still race. Use a single writer or a transactional database before multi-process deployment.
+The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use. The local JSON store uses a file fsync and atomic rename, but it does not provide cross-process locking, directory-fsync guarantees on every filesystem, or distributed transaction isolation. Concurrent writers can still race. Keep a single writer until a transactional database/coordinator replaces this store.
 
 
 ## SpecStream adapter (opt-in only)
