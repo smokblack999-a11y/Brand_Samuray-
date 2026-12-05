@@ -135,6 +135,16 @@ function createLocalStore(options = {}) {
       fd = null;
       fs.renameSync(tempPath, filePath);
       try { fs.chmodSync(filePath, 0o600); } catch {}
+      // Persist the directory entry where the platform/filesystem supports it.
+      let directoryFd = null;
+      try {
+        directoryFd = fs.openSync(directory, fs.constants.O_RDONLY);
+        fs.fsyncSync(directoryFd);
+      } catch {
+        // Some platforms do not allow fsync on directory descriptors.
+      } finally {
+        if (directoryFd !== null) fs.closeSync(directoryFd);
+      }
     } finally {
       if (fd !== null) fs.closeSync(fd);
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
@@ -198,7 +208,18 @@ function createLocalStore(options = {}) {
       if (stat.isSymbolicLink() || !stat.isFile()) {
         throw storeError("STORE_LOCK_UNSAFE", "Evidence writer lock path is not a regular file");
       }
-      owner = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      const noFollow = typeof fs.constants.O_NOFOLLOW === "number"
+        ? fs.constants.O_NOFOLLOW
+        : 0;
+      const fd = fs.openSync(lockPath, fs.constants.O_RDONLY | noFollow);
+      try {
+        if (!fs.fstatSync(fd).isFile()) {
+          throw storeError("STORE_LOCK_UNSAFE", "Evidence writer lock must be a regular file");
+        }
+        owner = JSON.parse(fs.readFileSync(fd, "utf8"));
+      } finally {
+        fs.closeSync(fd);
+      }
     } catch (error) {
       if (error && error.code && error.code.startsWith("STORE_")) throw error;
       throw storeError("STORE_LOCK_RELEASE_FAILED", "Could not verify evidence writer lock ownership");
