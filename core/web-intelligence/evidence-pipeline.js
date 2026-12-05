@@ -20,8 +20,9 @@ function createEvidencePipeline({registry,store,maxResults=25}={}) {
     const raw=await registry.run(providerId,operation,input,runOptions);
     if(!Array.isArray(raw)) throw err("INVALID_PROVIDER_RESPONSE","Provider must return an array");
     if(raw.length>limit) throw err("RESULT_LIMIT_EXCEEDED","Provider exceeded the result limit");
-    const prepared=raw.map(item=>prepare(item,providerId,operation)); // validate entire batch before writes
-    const results=store.addMany(prepared);\n    if(!Array.isArray(results)||results.length!==prepared.length) throw err("STORE_BATCH_CONTRACT_VIOLATION","Store addMany() must return one result per input record");
+    const prepared=raw.map(item=>prepare(item,providerId,operation));
+    const results=store.addMany(prepared);
+    if(!Array.isArray(results)||results.length!==prepared.length) throw err("STORE_BATCH_CONTRACT_VIOLATION","Store addMany() must return one result per input record");
     return {providerId,operation,received:raw.length,stored:results.filter(x=>!x.duplicate).length,duplicates:results.filter(x=>x.duplicate).length,count:store.count(),evidence:results.map(x=>x.record)};
   }
   return Object.freeze({
