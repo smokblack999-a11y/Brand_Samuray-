@@ -30,7 +30,7 @@ Verified CI run:
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | TEMPLATE EXISTS / NOT DEPLOYED | Optional Caddy overlay with automatic HTTPS, WebSocket proxying, security headers, persistent certificate state, and API health dependency. DNS, firewall, certificate issuance, and external scan remain unverified |
-| Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
+| Backup/restore, load/soak, multi-node failover, and isolated staging are not verified | RELEASE BLOCKERS | LOCAL RESTORE REHEARSAL SCRIPT / CI PENDING | Custom-format backup plus checksum and isolated temporary-database restore script added; off-host restore, encryption, retention, and separate-host recovery remain unverified |
 
 ## Operational note: existing PostgreSQL volumes
 
@@ -98,3 +98,8 @@ All changes remain isolated to `fix/hamylion-reliability-v3`. Status remains CI 
 ## TLS edge preparation
 
 An optional Caddy 2.9.1 overlay and Caddyfile now provide automatic HTTPS, reverse proxying (including WebSocket upgrades), baseline security headers, and persistent certificate/configuration volumes. It is deliberately separate from the default Compose stack. API healthcheck gates Caddy startup. The overlay has not been exposed to a public host; DNS, inbound firewall, ACME issuance, external TLS scan, and browser end-to-end tests remain BLOCKED pending a controlled staging environment and domain configuration.
+
+
+## Backup/restore tooling
+
+Added `scripts/backup-postgres.sh` (custom-format pg_dump, restrictive file permissions, SHA-256 sidecar) and `scripts/verify-postgres-restore.sh` (restore into a newly created temporary database and verify required tables/counts; cleanup targets only that temporary database). The CI Compose job runs both against a disposable database. This is not an offsite disaster-recovery proof: encryption, remote storage, retention policy, and restore on a separate host remain unconfigured.
