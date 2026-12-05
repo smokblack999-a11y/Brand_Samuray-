@@ -1,6 +1,6 @@
 # SAMURAI Web Intelligence — local MVP
 
-Status: isolated foundation; not connected to SAMURAI Core or a browser yet.
+Status: Core API integration implemented behind API-key authentication and an explicitly configured tenant context. No browser automation or provider is enabled by default.
 
 ## Scope
 
@@ -71,7 +71,7 @@ node --test web-intelligence/*.test.js
 
 - ScriptCat userscript (browser not selected/verified).
 - AI extraction or autonomous browsing.
-- SAMURAI Core routes or CRM writes.
+- Automatic CRM writes or browser automation.
 - Cryptographic signatures or immutable external ledger.
 - Automatic supplier outreach or form submission.
 
@@ -134,3 +134,32 @@ registry.enable("specstream");
 The adapter requires `allowPaid: true`, a finite `maxCostUsd` (0 < value <= 100), an estimator, and an authorization callback. Each search is estimated as one unit; extraction is estimated by the number of validated URLs. The request is rejected before network access if any gate is missing, the estimate is invalid/over the ceiling, the owner denies it, or the request is aborted during approval.
 
 The estimator is caller-supplied and is not an independent billing meter. Do not treat this per-call ceiling as a substitute for an owner-controlled hard spend cap in the SpecStream account. Do not enable live calls until pricing, account balance, provider limits, and the approval path have been verified by the owner.
+
+
+## Tenant-scoped storage and Core API
+
+```bash
+# Required to enable the Core API tenant context. Use a stable, owner-controlled tenant identifier.
+SAMURAI_WEB_INTELLIGENCE_TENANT_ID=customer-001
+# Optional; defaults to core/data/web-intelligence
+SAMURAI_WEB_INTELLIGENCE_DATA_DIR=/absolute/path/to/samurai-data/web-intelligence
+# Optional; defaults to 20 requests per minute
+WEB_INTELLIGENCE_RATE_LIMIT_MAX=20
+```
+
+Core mounts authenticated endpoints under `/api/web-intelligence` and applies the existing `X-API-Key` middleware plus a dedicated rate limiter. The server resolves the tenant from the owner-controlled `SAMURAI_WEB_INTELLIGENCE_TENANT_ID` environment setting; clients cannot select a tenant with a request header or body. If the tenant setting is absent or invalid, the router fails closed with `TENANT_CONTEXT_UNAVAILABLE`.
+
+Each tenant's evidence is stored below a SHA-256-derived directory name, so raw tenant identifiers are never used as path components. Separate tenants receive separate local stores and cannot read each other's evidence through the tenant-store API. This is tenant data partitioning, not a full multi-user identity/authorization system: the current Core deployment maps its single API key to one configured tenant. Per-customer API keys, tenant membership, roles, and OIDC are not implemented.
+
+Endpoints:
+- `GET /api/web-intelligence/health` — tenant and provider availability (no secrets).
+- `GET /api/web-intelligence/evidence?limit=50` — list this tenant's captured evidence.
+- `POST /api/web-intelligence/evidence` — manually capture a user-selected evidence record; duplicate content is deduplicated.
+- `GET /api/web-intelligence/evidence/:id` — retrieve one tenant-owned record.
+- `GET /api/web-intelligence/offers` — compare captured offers; records remain unverified.
+- `GET /api/web-intelligence/integrity` — validated store digest and record count.
+- `POST /api/web-intelligence/search` and `POST /api/web-intelligence/extract` — invoke only explicitly registered and enabled providers.
+
+The shared registry in `runtime.js` starts empty. Providers remain disabled by default; no SpecStream calls, credentials, or paid activity are configured. Request bodies are capped at 32 KiB by the router, provider results remain bounded by the evidence pipeline, and caller disconnects propagate cancellation. The Core API integration is covered by HTTP-level tests using a local test server and a mock provider.
+
+The local filesystem backend is intended for a single Core host. It is not a distributed database, and local tenant directory isolation does not replace OS account isolation, encryption at rest, backups, or a production identity provider.
