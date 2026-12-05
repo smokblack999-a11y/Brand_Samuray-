@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+import time
 import uuid
 from datetime import datetime, timedelta
 
@@ -11,10 +12,34 @@ from .auth import ensure_bootstrap_project, validate_api_key
 from .config import settings
 from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
+from . import queue
+from .security import RequestBodyLimitMiddleware
 from .schemas import EventRequest, EventResponse
 from .websocket import manager
 
-app = FastAPI(title="HAMYLION Core", version="3.1.0")
+app = FastAPI(title="HAMYLION Core", version="3.2.0")
+app.add_middleware(
+    RequestBodyLimitMiddleware,
+    max_bytes=settings.MAX_REQUEST_BODY_BYTES,
+)
+
+
+async def _enforce_rate_limit(project_id: str, action: str, limit: int) -> None:
+    window = int(time.time()) // settings.RATE_LIMIT_WINDOW_SECONDS
+    key = f"rate:{action}:{project_id}:{window}"
+    try:
+        count = await queue.redis_client.incr(key)
+        if count == 1:
+            await queue.redis_client.expire(key, settings.RATE_LIMIT_WINDOW_SECONDS + 1)
+    except Exception as exc:
+        # Fail closed: don't silently disable abuse controls during a Redis outage.
+        raise HTTPException(status_code=503, detail="Rate limiter unavailable") from exc
+    if count > limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded",
+            headers={"Retry-After": str(settings.RATE_LIMIT_WINDOW_SECONDS)},
+        )
 
 
 @app.on_event("startup")
@@ -53,6 +78,7 @@ def _event_payload(event: Event) -> dict:
 
 @app.post("/v1/events", response_model=EventResponse)
 async def create_event(request: EventRequest, project_id: str = Depends(validate_api_key)):
+    await _enforce_rate_limit(project_id, "events", settings.EVENTS_PER_WINDOW)
     # Canonical JSON serialization makes the fallback key stable for nested payloads.
     canonical = __import__("json").dumps(
         {"type": request.type, "payload": request.payload},
@@ -138,6 +164,7 @@ async def ack_event(event_id: str, project_id: str = Depends(validate_api_key)):
 
 @app.post("/v1/events/{event_id}/replay")
 async def replay_event(event_id: str, project_id: str = Depends(validate_api_key)):
+    await _enforce_rate_limit(project_id, "replay", settings.EVENTS_PER_WINDOW)
     async with SessionLocal() as session:
         async with session.begin():
             result = await session.execute(
@@ -193,6 +220,7 @@ async def list_events(
 
 @app.post("/v1/ws-ticket")
 async def create_websocket_ticket(project_id: str = Depends(validate_api_key)):
+    await _enforce_rate_limit(project_id, "ws-ticket", settings.WS_TICKETS_PER_WINDOW)
     raw_ticket = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_ticket.encode("utf-8")).hexdigest()
     now = datetime.utcnow()
@@ -209,6 +237,10 @@ async def create_websocket_ticket(project_id: str = Depends(validate_api_key)):
 
 @app.websocket("/v1/ws")
 async def websocket_endpoint(websocket: WebSocket, ticket: str = Query(...)):
+    origin = websocket.headers.get("origin")
+    if origin and origin.rstrip("/") not in settings.WS_ALLOWED_ORIGINS:
+        await websocket.close(code=1008)
+        return
     token_hash = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
     now = datetime.utcnow()
     async with SessionLocal() as session:
