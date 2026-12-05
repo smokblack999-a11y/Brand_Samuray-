@@ -70,3 +70,52 @@ node --test web-intelligence/*.test.js
 - SAMURAI Core routes or CRM writes.
 - Cryptographic signatures or immutable external ledger.
 - Automatic supplier outreach or form submission.
+
+
+## Provider registry and evidence pipeline
+
+The isolated provider layer lives in `provider-registry.js` and `evidence-pipeline.js`.
+
+- Providers must declare supported capabilities and implement the matching methods.
+- Providers register disabled by default; enabling one is an explicit operator action.
+- Calls receive an AbortSignal and have a bounded timeout.
+- Search/extract results are validated as a complete batch before persistence.
+- Captured records retain provider ID and operation provenance; provider-derived records remain `unverified`.
+- No provider is bundled or activated by default. SpecStream credentials, network calls, and billing are not configured.
+
+Run the focused tests with:
+
+```bash
+node --test web-intelligence/*.test.js
+```
+
+The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use.
+
+
+## SpecStream adapter (opt-in only)
+
+`specstream-adapter.js` implements the documented SpecStream REST Search API and Extract API. It is registered as a normal provider; the registry still keeps it disabled by default.
+
+- Search uses `GET /v1/web-search` with `speed=fast`; extract uses `POST /v1/extract`.
+- Authentication is read from `SPECSTREAM_API_KEY`; the key is sent only to the fixed `https://api.specstream.ai` origin.
+- The adapter refuses all calls unless constructed with `allowPaid: true`. No automatic top-up, quote approval, or spend-limit change is performed.
+- Search and extract are billed by SpecStream. Its published rates currently state $1 per 1,000 fast searches and $0.80 per 1,000 extracted pages; the account's actual billing/limits must be checked before enabling.
+- Extract rejects non-HTTP(S), credential-bearing, local, IP-literal, and DNS-resolved non-public targets. DNS validation is a best-effort client-side guard, not a guarantee about the provider's own resolver, redirects, or infrastructure. Confirm the provider's SSRF controls before production use.
+- Redirects from the fixed API origin are rejected; response bodies are bounded; errors do not echo response bodies or credentials.
+- Tests use injected fetch/DNS functions. They do not call SpecStream and do not incur charges.
+
+Example (explicit paid opt-in required):
+
+```js
+const { ProviderRegistry } = require("./provider-registry");
+const { createSpecStreamProvider } = require("./specstream-adapter");
+
+const registry = new ProviderRegistry();
+registry.register(createSpecStreamProvider({
+  allowPaid: process.env.SAMURAI_ALLOW_PAID_SPECSTREAM === "true"
+}));
+// A separate operator action is still required:
+registry.enable("specstream");
+```
+
+Do not set `SAMURAI_ALLOW_PAID_SPECSTREAM=true` until the owner explicitly approves paid calls and verifies the SpecStream account's balance and spend limits.

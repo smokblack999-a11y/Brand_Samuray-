@@ -1,0 +1,39 @@
+"use strict";
+const ID = /^[a-z][a-z0-9_-]{1,63}$/;
+const ALLOWED = new Set(["search", "extract"]);
+function err(code, message) { const e = new Error(message); e.code = code; return e; }
+
+class ProviderRegistry {
+  #entries = new Map();
+  register(provider, { enabled = false } = {}) {
+    if (!provider || typeof provider !== "object" || Array.isArray(provider)) throw err("INVALID_PROVIDER", "Provider must be an object");
+    const id = String(provider.id || "");
+    if (!ID.test(id)) throw err("INVALID_PROVIDER_ID", "Provider id is invalid");
+    if (this.#entries.has(id)) throw err("PROVIDER_EXISTS", "Provider is already registered");
+    const capabilities = Array.isArray(provider.capabilities) ? [...new Set(provider.capabilities)] : [];
+    if (!capabilities.length || capabilities.some(x => !ALLOWED.has(x))) throw err("INVALID_PROVIDER_CAPABILITIES", "Declare search and/or extract capabilities");
+    for (const capability of capabilities) if (typeof provider[capability] !== "function") throw err("PROVIDER_METHOD_MISSING", "Missing " + capability + "()");
+    this.#entries.set(id, { provider, capabilities, enabled: enabled === true });
+    return this.describe(id);
+  }
+  enable(id) { const e=this.#entries.get(id); if(!e) throw err("PROVIDER_NOT_FOUND","Provider not found"); e.enabled=true; return this.describe(id); }
+  disable(id) { const e=this.#entries.get(id); if(!e) throw err("PROVIDER_NOT_FOUND","Provider not found"); e.enabled=false; return this.describe(id); }
+  describe(id) { const e=this.#entries.get(id); return e ? Object.freeze({id,capabilities:[...e.capabilities],enabled:e.enabled}) : null; }
+  list() { return [...this.#entries.keys()].map(id=>this.describe(id)); }
+  async run(id, operation, input, options = {}) {
+    const e=this.#entries.get(id);
+    if(!e) throw err("PROVIDER_NOT_FOUND","Provider not found");
+    if(!e.enabled) throw err("PROVIDER_DISABLED","Provider is disabled");
+    if(!e.capabilities.includes(operation)) throw err("CAPABILITY_UNSUPPORTED","Unsupported provider capability");
+    const timeoutMs=Number.isSafeInteger(options.timeoutMs)&&options.timeoutMs>0?Math.min(options.timeoutMs,120000):20000;
+    const controller=new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(()=>e.provider[operation](input,{signal:controller.signal,requestId:options.requestId||null})),
+        new Promise((_,reject)=>{ timer=setTimeout(()=>{const failure=err("PROVIDER_TIMEOUT","Provider request timed out");controller.abort(failure);reject(failure);},timeoutMs); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
+}
+module.exports={ProviderRegistry};

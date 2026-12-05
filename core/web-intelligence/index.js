@@ -79,8 +79,16 @@ function normalizeEvidence(input, options = {}) {
   if (!Number.isFinite(Date.parse(capturedAt))) fail("INVALID_CAPTURE_TIME", "capturedAt must be a valid date");
 
   const offer = normalizeOffer(input.offer);
+  const provider = input.provider == null ? null : (() => {
+    if (!input.provider || typeof input.provider !== "object" || Array.isArray(input.provider)) fail("INVALID_PROVIDER_METADATA", "provider must be an object");
+    const id = cleanText(String(input.provider.id || ""), 64, "provider id");
+    if (!/^[a-z][a-z0-9_-]{1,63}$/.test(id)) fail("INVALID_PROVIDER_METADATA", "provider id is invalid");
+    const operation = String(input.provider.operation || "");
+    if (!["search", "extract", "manual"].includes(operation)) fail("INVALID_PROVIDER_METADATA", "provider operation is invalid");
+    return { id, operation };
+  })();
   const evidenceHash = crypto.createHash("sha256")
-    .update(sourceUrl + String.fromCharCode(10) + selectedText, "utf8")
+    .update(JSON.stringify({ sourceUrl, selectedText, offer, provider }), "utf8")
     .digest("hex");
 
   return {
@@ -92,7 +100,8 @@ function normalizeEvidence(input, options = {}) {
     status: "captured",
     sourceTrust: "unverified",
     evidenceHash,
-    offer
+    offer,
+    provider
   };
 }
 
