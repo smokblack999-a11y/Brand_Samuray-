@@ -91,12 +91,6 @@ object EngineApiClient {
         return JSONArray(request("$endpoint/api/tasks/$id/events", token))
     }
 
-    fun getTaskAudit(endpointRaw: String, token: String, taskId: String): JSONObject {
-        val endpoint = validateEndpoint(endpointRaw)
-        val id = validateTaskId(taskId)
-        return JSONObject(request("$endpoint/api/tasks/$id/audit", token))
-    }
-
     fun createDraftTask(
         endpointRaw: String,
         token: String,
