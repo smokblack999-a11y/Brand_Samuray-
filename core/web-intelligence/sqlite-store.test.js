@@ -176,7 +176,7 @@ test("schema v1 migrates only after validating its legacy audit chain", t => {
   const filePath = temporaryDatabase(t);
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(filePath);
-  db.exec(\`
+  db.exec(`
     CREATE TABLE evidence_records (
       id TEXT PRIMARY KEY NOT NULL,
       evidence_hash TEXT NOT NULL UNIQUE,
@@ -197,7 +197,7 @@ test("schema v1 migrates only after validating its legacy audit chain", t => {
     CREATE TRIGGER evidence_audit_no_delete BEFORE DELETE ON audit_events
       BEGIN SELECT RAISE(ABORT, 'AUDIT_APPEND_ONLY'); END;
     PRAGMA user_version = 1;
-  \`);
+  `);
   const record = normalizeEvidence(candidate("legacy-v1"));
   const payloadJson = JSON.stringify(record);
   const occurredAt = new Date().toISOString();
@@ -213,8 +213,8 @@ test("schema v1 migrates only after validating its legacy audit chain", t => {
   const eventHash = hashAuditEvent(event);
   db.prepare("INSERT INTO evidence_records(id, evidence_hash, payload_json, created_at) VALUES (?, ?, ?, ?)")
     .run(record.id, record.evidenceHash, payloadJson, occurredAt);
-  db.prepare(\`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
-    VALUES (?, ?, ?, ?, ?, ?)\`)
+  db.prepare(`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
+    VALUES (?, ?, ?, ?, ?, ?)`)
     .run(event.action, event.evidenceId, event.evidenceHash, occurredAt, previousHash, eventHash);
   db.close();
 
@@ -229,7 +229,7 @@ test("schema v1 with a broken legacy audit chain is not migrated", t => {
   const filePath = temporaryDatabase(t);
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(filePath);
-  db.exec(\`
+  db.exec(`
     CREATE TABLE evidence_records (
       id TEXT PRIMARY KEY NOT NULL,
       evidence_hash TEXT NOT NULL UNIQUE,
@@ -246,13 +246,13 @@ test("schema v1 with a broken legacy audit chain is not migrated", t => {
       event_hash TEXT NOT NULL UNIQUE
     );
     PRAGMA user_version = 1;
-  \`);
+  `);
   const record = normalizeEvidence(candidate("broken-legacy"));
   const occurredAt = new Date().toISOString();
   db.prepare("INSERT INTO evidence_records(id, evidence_hash, payload_json, created_at) VALUES (?, ?, ?, ?)")
     .run(record.id, record.evidenceHash, JSON.stringify(record), occurredAt);
-  db.prepare(\`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
-    VALUES (?, ?, ?, ?, ?, ?)\`)
+  db.prepare(`INSERT INTO audit_events(action, evidence_id, evidence_hash, occurred_at, previous_hash, event_hash)
+    VALUES (?, ?, ?, ?, ?, ?)`)
     .run("evidence.created", record.id, record.evidenceHash, occurredAt, "0".repeat(64), "f".repeat(64));
   db.close();
   assert.throws(() => createSqliteStore({ filePath }), { code: "AUDIT_CHAIN_INVALID" });
