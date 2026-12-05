@@ -17,22 +17,19 @@ fi
 
 RESTORE_DB="hamylion_restore_$(date -u +%Y%m%d%H%M%S)_$$"
 cleanup() {
-  docker compose exec -T postgres dropdb --if-exists -U "$POSTGRES_USER" "$RESTORE_DB" >/dev/null 2>&1 || true
+  docker compose exec -T postgres sh -ec 'dropdb --if-exists -U "$POSTGRES_USER" "$1"' sh "$RESTORE_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker compose exec -T postgres createdb -U "$POSTGRES_USER" "$RESTORE_DB"
-docker compose exec -T postgres pg_restore \
-  --exit-on-error --no-owner --no-privileges \
-  -U "$POSTGRES_USER" -d "$RESTORE_DB" < "$BACKUP_FILE"
+docker compose exec -T postgres sh -ec 'createdb -U "$POSTGRES_USER" "$1"' sh "$RESTORE_DB"
+docker compose exec -T postgres sh -ec 'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$1"' sh "$RESTORE_DB" < "$BACKUP_FILE"
 
-TABLES_OK="$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$RESTORE_DB" -Atc \
-  "SELECT (to_regclass('public.projects') IS NOT NULL AND to_regclass('public.events') IS NOT NULL AND to_regclass('public.outbox') IS NOT NULL AND to_regclass('public.websocket_tickets') IS NOT NULL)")"
+TABLES_OK="$(docker compose exec -T postgres sh -ec 'psql -U "$POSTGRES_USER" -d "$1" -Atc "$2"' sh "$RESTORE_DB" "SELECT (to_regclass('public.projects') IS NOT NULL AND to_regclass('public.events') IS NOT NULL AND to_regclass('public.outbox') IS NOT NULL AND to_regclass('public.websocket_tickets') IS NOT NULL)")"
 if [[ "$TABLES_OK" != "t" ]]; then
   echo "Restore verification failed: required HAMYLION tables are missing" >&2
   exit 1
 fi
 
-EVENT_COUNT="$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$RESTORE_DB" -Atc "SELECT count(*) FROM events")"
-OUTBOX_COUNT="$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$RESTORE_DB" -Atc "SELECT count(*) FROM outbox")"
+EVENT_COUNT="$(docker compose exec -T postgres sh -ec 'psql -U "$POSTGRES_USER" -d "$1" -Atc "SELECT count(*) FROM events"' sh "$RESTORE_DB")"
+OUTBOX_COUNT="$(docker compose exec -T postgres sh -ec 'psql -U "$POSTGRES_USER" -d "$1" -Atc "SELECT count(*) FROM outbox"' sh "$RESTORE_DB")"
 printf 'Restore rehearsal PASS: events=%s outbox=%s database=%s\n' "$EVENT_COUNT" "$OUTBOX_COUNT" "$RESTORE_DB"
