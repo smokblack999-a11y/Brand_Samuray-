@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, case, or_, select, update
+from sqlalchemy import and_, case, delete, or_, select, update
 
 from app.config import settings
 from app.db import SessionLocal
@@ -221,7 +221,7 @@ async def cleanup_websocket_tickets():
     retention_cutoff = now - timedelta(days=1)
     async with SessionLocal() as session:
         await session.execute(
-            __import__("sqlalchemy").delete(WebSocketTicket).where(
+            delete(WebSocketTicket).where(
                 (WebSocketTicket.expires_at < now)
                 | (WebSocketTicket.used_at.is_not(None) & (WebSocketTicket.used_at < retention_cutoff))
             )
