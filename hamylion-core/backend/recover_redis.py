@@ -1,9 +1,11 @@
 import argparse
 import asyncio
-from datetime import datetime
+import hashlib
 import json
+import uuid
+from datetime import datetime
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
 from app.config import settings
 from app.db import SessionLocal
@@ -16,28 +18,16 @@ RECOVERABLE_STATUSES = ("queued", "queue_error", "processing", "dispatched", "de
 ACTIVE_STATUSES = ("queued", "queue_error", "processing", "dispatched")
 
 
-async def _assert_redis_streams_empty() -> None:
-    """Refuse a rebuild if either stream still contains entries or pending deliveries."""
-    for stream_name in (settings.STREAM, DEAD_LETTER_STREAM):
-        length = await redis_client.xlen(stream_name)
-        if length:
-            raise RuntimeError(
-                f"Redis stream {stream_name!r} contains {length} entries; "
-                "refusing rebuild to avoid duplicating a partially surviving queue"
-            )
-        try:
-            groups = await redis_client.xinfo_groups(stream_name)
-        except Exception as exc:
-            if "no such key" in str(exc).lower():
-                continue
-            raise
-        for group in groups:
-            pending = int(group.get("pending", 0))
-            if pending:
-                raise RuntimeError(
-                    f"Redis stream {stream_name!r} group {group.get('name')!r} "
-                    f"has {pending} pending deliveries; refusing rebuild"
-                )
+def _keys() -> dict[str, str]:
+    suffix = hashlib.sha256(settings.STREAM.encode("utf-8")).hexdigest()[:16]
+    prefix = f"hamylion:dr:redis-rebuild:v1:{suffix}"
+    return {
+        "stage_events": prefix + ":stage:events",
+        "stage_deadletters": prefix + ":stage:deadletters",
+        "inventory_events": prefix + ":inventory:events",
+        "inventory_deadletters": prefix + ":inventory:deadletters",
+        "complete": prefix + ":complete",
+    }
 
 
 def _event_payload(event: Event) -> dict:
@@ -49,30 +39,66 @@ def _event_payload(event: Event) -> dict:
     }
 
 
-async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
-    """
-    Reconstruct empty Redis Streams from PostgreSQL's durable Event + Outbox records.
+async def _stream_ids(stream_name: str) -> set[str]:
+    entries = await redis_client.xrange(stream_name, min="-", max="+")
+    found = set()
+    for _message_id, fields in entries:
+        event = json.loads(fields["event"])
+        found.add(event["id"])
+    return found
 
-    This is an operator-triggered recovery for confirmed Redis data loss, not a
-    periodic reconciler. It intentionally refuses non-empty streams.
-    """
-    if not confirmed:
+
+async def _verify_completed(marker: str, keys: dict[str, str]) -> dict:
+    metadata = json.loads(marker)
+    if metadata.get("version") != 1:
+        raise RuntimeError("Unknown Redis rebuild completion marker version")
+    if metadata.get("primary_stream") != settings.STREAM:
+        raise RuntimeError("Redis rebuild marker belongs to a different primary stream")
+    if metadata.get("deadletter_stream") != DEAD_LETTER_STREAM:
+        raise RuntimeError("Redis rebuild marker belongs to a different dead-letter stream")
+
+    expected_events = set(await redis_client.smembers(keys["inventory_events"]))
+    expected_deadletters = set(await redis_client.smembers(keys["inventory_deadletters"]))
+    actual_events = await _stream_ids(settings.STREAM) if expected_events else set()
+    actual_deadletters = await _stream_ids(DEAD_LETTER_STREAM) if expected_deadletters else set()
+
+    missing_events = expected_events - actual_events
+    missing_deadletters = expected_deadletters - actual_deadletters
+    if missing_events or missing_deadletters:
         raise RuntimeError(
-            "Explicit confirmation required: pass --confirm-redis-data-loss "
-            "only after verifying Redis stream data was lost"
+            "Redis rebuild marker exists but inventory verification found missing entries; "
+            "do not rerun automatically, investigate partial Redis data loss"
         )
 
-    await redis_client.ping()
-    await _assert_redis_streams_empty()
+    await ensure_group()
+    return {
+        "status": "already_recovered",
+        "verified_events": len(expected_events),
+        "verified_deadletters": len(expected_deadletters),
+        "primary_stream": settings.STREAM,
+        "deadletter_stream": DEAD_LETTER_STREAM,
+    }
 
+
+async def _assert_target_streams_absent() -> None:
+    for stream_name in (settings.STREAM, DEAD_LETTER_STREAM):
+        if await redis_client.exists(stream_name):
+            raise RuntimeError(
+                f"Target Redis stream {stream_name!r} already exists without a recovery marker; "
+                "refusing to mix rebuilt entries with possibly surviving queue data"
+            )
+
+
+async def _prepare_database(keys: dict[str, str]) -> tuple[int, int, int]:
     now = datetime.utcnow()
     recovered_events = 0
     recovered_deadletters = 0
     created_outbox = 0
+    event_ids: list[str] = []
+    deadletter_ids: list[str] = []
 
     async with SessionLocal() as session:
         async with session.begin():
-            # Outbox rows without a corresponding Event indicate database corruption.
             orphan_outbox = await session.scalar(
                 select(func.count())
                 .select_from(Outbox)
@@ -84,12 +110,12 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
                     f"Found {orphan_outbox} orphan Outbox rows; refusing Redis rebuild"
                 )
 
-            unknown_statuses = await session.execute(
+            unknown_result = await session.execute(
                 select(Event.status)
                 .where(~Event.status.in_((*RECOVERABLE_STATUSES, "delivered")))
                 .distinct()
             )
-            unknown = unknown_statuses.scalars().all()
+            unknown = unknown_result.scalars().all()
             if unknown:
                 raise RuntimeError(
                     "Unknown Event statuses require manual review: " + ", ".join(unknown)
@@ -105,11 +131,14 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
 
             for event in events:
                 is_deadletter = event.status == "deadletter"
-                target_stream = DEAD_LETTER_STREAM if is_deadletter else settings.STREAM
+                target_stream = keys["stage_deadletters"] if is_deadletter else keys["stage_events"]
                 payload = _event_payload(event)
                 if is_deadletter:
                     payload["error"] = event.last_error or "Previously dead-lettered"
                     payload["attempts"] = event.attempts
+                    deadletter_ids.append(event.id)
+                else:
+                    event_ids.append(event.id)
 
                 outbox_result = await session.execute(
                     select(Outbox)
@@ -119,7 +148,7 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
                 outbox = outbox_result.scalar_one_or_none()
                 if outbox is None:
                     outbox = Outbox(
-                        id=f"obx_rebuild_{event.id}",
+                        id=f"obx_{uuid.uuid4().hex}",
                         event_id=event.id,
                         project_id=event.project_id,
                         event_payload=payload,
@@ -136,22 +165,62 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
                     outbox.locked_until = None
                     outbox.lock_token = None
                     outbox.last_error = None
+                    outbox.attempts = 0
 
-                if not is_deadletter:
+                if is_deadletter:
+                    recovered_deadletters += 1
+                else:
                     event.status = "queued"
                     event.next_attempt_at = now
                     event.processing_started_at = None
                     event.processing_owner = None
                     recovered_events += 1
-                else:
-                    recovered_deadletters += 1
 
-    # The database transaction above is the recovery source of truth. If this
-    # process stops during publication, rerun after confirming the streams remain
-    # empty; published rows are already represented in Redis and must not be reset.
-    await ensure_group()
-    published_total = 0
+    # Inventory keys are private to this recovery workflow and are used to
+    # verify that the final streams still contain every event after recovery.
+    if event_ids:
+        await redis_client.sadd(keys["inventory_events"], *event_ids)
+    if deadletter_ids:
+        await redis_client.sadd(keys["inventory_deadletters"], *deadletter_ids)
+
+    return recovered_events, recovered_deadletters, created_outbox
+
+
+async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
+    """
+    Rebuild lost Redis Streams using PostgreSQL Event/Outbox as the durable source.
+
+    Recovery is staged and atomically switched into the live stream names. A
+    rerun after an interrupted staging phase clears only private staging keys
+    and rebuilds from PostgreSQL. Existing live streams are never overwritten.
+    """
+    if not confirmed:
+        raise RuntimeError(
+            "Explicit confirmation required: pass --confirm-redis-data-loss "
+            "only after verifying Redis stream data loss"
+        )
+
+    await redis_client.ping()
+    keys = _keys()
+    marker = await redis_client.get(keys["complete"])
+    if marker:
+        return await _verify_completed(marker, keys)
+
+    await _assert_target_streams_absent()
+
+    # A previous interrupted attempt may have left only private staging keys.
+    # The live streams are still absent and the completion marker is not set.
+    await redis_client.delete(
+        keys["stage_events"],
+        keys["stage_deadletters"],
+        keys["inventory_events"],
+        keys["inventory_deadletters"],
+    )
+
+    recovered_events, recovered_deadletters, created_outbox = await _prepare_database(keys)
+
     max_batches = 10000
+    published_total = 0
     for _ in range(max_batches):
         published = await publish_batch()
         published_total += published
@@ -166,30 +235,84 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
             .select_from(Outbox)
             .where(
                 Outbox.published_at.is_(None),
-                Outbox.stream_name.in_((settings.STREAM, DEAD_LETTER_STREAM)),
+                Outbox.stream_name.in_((keys["stage_events"], keys["stage_deadletters"])),
             )
         )
-
     if remaining:
         raise RuntimeError(
-            f"Redis rebuild incomplete: {remaining} Outbox rows remain unpublished; "
+            f"Redis staging incomplete: {remaining} Outbox rows remain unpublished; "
             "inspect Redis connectivity and Outbox.last_error before retrying"
         )
 
-    return {
+    stage_events_count = await redis_client.xlen(keys["stage_events"])
+    stage_deadletters_count = await redis_client.xlen(keys["stage_deadletters"])
+    if stage_events_count != recovered_events:
+        raise RuntimeError(
+            f"Primary staging count mismatch: expected {recovered_events}, got {stage_events_count}"
+        )
+    if stage_deadletters_count != recovered_deadletters:
+        raise RuntimeError(
+            f"Dead-letter staging count mismatch: expected {recovered_deadletters}, got {stage_deadletters_count}"
+        )
+
+    # Move both streams and publish the completion marker atomically. The
+    # target keys were verified absent above; Lua prevents a half-switched pair.
+    metadata = json.dumps({
+        "version": 1,
+        "primary_stream": settings.STREAM,
+        "deadletter_stream": DEAD_LETTER_STREAM,
+        "events": recovered_events,
+        "deadletters": recovered_deadletters,
+        "completed_at": now_iso(),
+    }, sort_keys=True, separators=(",", ":"))
+    switch_script = """
+    if redis.call('EXISTS', KEYS[3]) == 1 then
+      return redis.error_reply('target primary stream already exists')
+    end
+    if redis.call('EXISTS', KEYS[4]) == 1 then
+      return redis.error_reply('target dead-letter stream already exists')
+    end
+    if redis.call('EXISTS', KEYS[1]) == 1 then
+      redis.call('RENAME', KEYS[1], KEYS[3])
+    end
+    if redis.call('EXISTS', KEYS[2]) == 1 then
+      redis.call('RENAME', KEYS[2], KEYS[4])
+    end
+    redis.call('SET', KEYS[5], ARGV[1])
+    return 1
+    """
+    await redis_client.eval(
+        switch_script,
+        5,
+        keys["stage_events"],
+        keys["stage_deadletters"],
+        settings.STREAM,
+        DEAD_LETTER_STREAM,
+        keys["complete"],
+        metadata,
+    )
+    await ensure_group()
+
+    # Verify every expected event id is present after the atomic switch.
+    result = await _verify_completed(metadata, keys)
+    result.update({
         "status": "recovered",
         "requeued_events": recovered_events,
         "restored_deadletters": recovered_deadletters,
         "created_outbox_rows": created_outbox,
         "published_stream_entries": published_total,
-        "streams": [settings.STREAM, DEAD_LETTER_STREAM],
         "delivery_semantics": "at-least-once; clients must deduplicate by event_id",
-    }
+    })
+    return result
+
+
+def now_iso() -> str:
+    return datetime.utcnow().isoformat(timespec="seconds") + "Z"
 
 
 async def _main() -> None:
     parser = argparse.ArgumentParser(
-        description="Rebuild empty HAMYLION Redis Streams from PostgreSQL Event/Outbox"
+        description="Rebuild lost HAMYLION Redis Streams from PostgreSQL Event/Outbox"
     )
     parser.add_argument(
         "--confirm-redis-data-loss",
