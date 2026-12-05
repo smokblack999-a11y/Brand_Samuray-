@@ -3,13 +3,47 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+import redis.asyncio as redis
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
+import app.db as db_module
 import app.outbox as outbox_module
+import app.queue as queue_module
 import recover_redis as recovery_module
 from app.config import settings
-from app.models import Event, Outbox
+from app.models import Base, Event, Outbox
 from app.queue import DEAD_LETTER_STREAM
+
+
+@pytest.fixture
+async def isolated_services(monkeypatch):
+    test_engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    test_redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
+
+    monkeypatch.setattr(db_module, "engine", test_engine)
+    monkeypatch.setattr(db_module, "SessionLocal", sessions)
+    monkeypatch.setattr(outbox_module, "SessionLocal", sessions)
+    monkeypatch.setattr(outbox_module, "redis_client", test_redis)
+    monkeypatch.setattr(queue_module, "redis_client", test_redis)
+    monkeypatch.setattr(recovery_module, "SessionLocal", sessions)
+    monkeypatch.setattr(recovery_module, "redis_client", test_redis)
+
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    await test_redis.flushdb()
+
+    yield {"engine": test_engine, "sessions": sessions, "redis": test_redis}
+
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.execute(text("DROP TABLE IF EXISTS schema_migrations CASCADE"))
+    await test_redis.flushdb()
+    await test_redis.aclose()
+    await test_engine.dispose()
 
 
 @pytest.mark.asyncio
