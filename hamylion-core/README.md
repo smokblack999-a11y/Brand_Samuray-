@@ -57,6 +57,13 @@ docker compose up --build
 
 The API is bound to `127.0.0.1:8000` by default. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled so WebSocket ticket query values are not written by its default access logger; reverse-proxy logging must also redact the ticket parameter.
 
+## Security controls
+
+- HTTP request bodies are capped at 1 MiB by default (configurable).
+- Event writes, manual replay, and WebSocket ticket creation use per-project Redis rate limits; the API fails closed if Redis is unavailable.
+- Browser WebSocket Origin values must match the exact `HAMYLION_WS_ALLOWED_ORIGINS` allowlist.
+- WebSocket tickets remain in the query string; reverse proxies and observability systems must redact the `ticket` parameter. See [Security Audit v1](SECURITY-AUDIT-V1.md) for release gates.
+
 ## WebSocket client flow
 
 1. Call `POST /v1/ws-ticket` with the project API key in the `X-API-Key` header.
