@@ -1,10 +1,13 @@
 import hashlib
 import hmac
+import time
 from fastapi import Header, HTTPException
 from sqlalchemy import select
 from .config import settings
+from .config import settings
 from .db import SessionLocal
 from .models import Project
+from . import queue
 
 def _hash_key(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
@@ -29,5 +32,21 @@ async def authenticate_api_key(value: str | None) -> str:
         raise HTTPException(status_code=401, detail="Invalid API key")
     return project.id
 
+async def enforce_project_rate_limit(project_id: str) -> None:
+    bucket = int(time.time() // 60)
+    key = f"hamylion:rate:{project_id}:{bucket}"
+    try:
+        count = await queue.redis_client.incr(key)
+        if count == 1:
+            await queue.redis_client.expire(key, 70)
+    except Exception as exc:
+        # Fail closed: API writes must not bypass abuse controls during Redis outages.
+        raise HTTPException(status_code=503, detail="Rate limit service unavailable") from exc
+    if count > settings.PROJECT_RATE_LIMIT_PER_MINUTE:
+        raise HTTPException(status_code=429, detail="Project request rate limit exceeded")
+
+
 async def validate_api_key(x_api_key: str | None = Header(default=None)) -> str:
-    return await authenticate_api_key(x_api_key)
+    project_id = await authenticate_api_key(x_api_key)
+    await enforce_project_rate_limit(project_id)
+    return project_id
