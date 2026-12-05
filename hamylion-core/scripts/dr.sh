@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-BACKUP_DIR="\${HAMYLION_BACKUP_DIR:-/backups}"
+BACKUP_DIR="${HAMYLION_BACKUP_DIR:-/backups}"
 
 fail() {
   printf 'ERROR: %s\n' "$*" >&2
@@ -12,17 +12,17 @@ require_tools() {
   for tool in pg_dump pg_restore psql createdb sha256sum awk sed date chown; do
     command -v "$tool" >/dev/null 2>&1 || fail "Required tool is missing: $tool"
   done
-  : "\${PGHOST:?Set PGHOST}"
-  : "\${PGPORT:?Set PGPORT}"
-  : "\${PGDATABASE:?Set PGDATABASE}"
-  : "\${PGUSER:?Set PGUSER}"
+  : "${PGHOST:?Set PGHOST}"
+  : "${PGPORT:?Set PGPORT}"
+  : "${PGDATABASE:?Set PGDATABASE}"
+  : "${PGUSER:?Set PGUSER}"
 }
 
 valid_database_name() {
   case "$1" in
     ''|*[!a-z0-9_]*|[0-9]*) return 1 ;;
   esac
-  [ "\${#1}" -le 63 ]
+  [ "${#1}" -le 63 ]
 }
 
 integrity_metrics() {
@@ -60,14 +60,14 @@ backup() {
   umask 077
   mkdir -p "$BACKUP_DIR"
   chmod 700 "$BACKUP_DIR"
-  uid="\${HAMYLION_BACKUP_UID:-}"
-  gid="\${HAMYLION_BACKUP_GID:-}"
+  uid="${HAMYLION_BACKUP_UID:-}"
+  gid="${HAMYLION_BACKUP_GID:-}"
   if [ -n "$uid" ] || [ -n "$gid" ]; then
     case "$uid:$gid" in *[!0-9:]*|:*) fail "HAMYLION_BACKUP_UID and HAMYLION_BACKUP_GID must both be numeric" ;; esac
     chown "$uid:$gid" "$BACKUP_DIR"
   fi
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  archive="$BACKUP_DIR/hamylion_\${stamp}_$$.dump"
+  archive="$BACKUP_DIR/hamylion_${stamp}_$$.dump"
   tmp="$archive.tmp"
   tmp_hash="$archive.sha256.tmp"
   tmp_meta="$archive.meta.tmp"
@@ -88,7 +88,7 @@ backup() {
   mv "$tmp_meta" "$archive.meta"
   printf 'complete\n' > "$archive.complete"
   chmod 600 "$archive.complete"
-  if [ -n "\${uid:-}" ] && [ -n "\${gid:-}" ]; then
+  if [ -n "${uid:-}" ] && [ -n "${gid:-}" ]; then
     chown "$uid:$gid" "$archive" "$archive.sha256" "$archive.meta" "$archive.complete"
   fi
   trap - EXIT HUP INT TERM
