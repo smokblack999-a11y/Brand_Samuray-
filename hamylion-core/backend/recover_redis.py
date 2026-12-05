@@ -226,7 +226,7 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
     max_batches = 10000
     published_total = 0
     for _ in range(max_batches):
-        published = await publish_batch()
+        published = await publish_batch(stream_names=(keys["stage_events"], keys["stage_deadletters"]))
         published_total += published
         if published == 0:
             break
