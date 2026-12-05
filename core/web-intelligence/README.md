@@ -104,7 +104,7 @@ The registry is an integration boundary, not a browser or network crawler. Provi
 - Redirects from the fixed API origin are rejected; response bodies are bounded; errors do not echo response bodies or credentials.
 - Tests use injected fetch/DNS functions. They do not call SpecStream and do not incur charges.
 
-Example (explicit paid opt-in required):
+Example (paid calls remain blocked unless every gate is explicitly configured):
 
 ```js
 const { ProviderRegistry } = require("./provider-registry");
@@ -112,10 +112,18 @@ const { createSpecStreamProvider } = require("./specstream-adapter");
 
 const registry = new ProviderRegistry();
 registry.register(createSpecStreamProvider({
-  allowPaid: process.env.SAMURAI_ALLOW_PAID_SPECSTREAM === "true"
+  allowPaid: process.env.SAMURAI_ALLOW_PAID_SPECSTREAM === "true",
+  maxCostUsd: Number(process.env.SAMURAI_SPECSTREAM_MAX_CALL_USD),
+  // Implement against current, owner-verified provider pricing.
+  estimateCostUsd: async ({ operation, units }) =>
+    ownerVerifiedPricing.estimateUsd({ operation, units }),
+  // Must return true only after explicit owner approval for this request.
+  authorize: async (quote) => ownerApproval.request(quote)
 }));
-// A separate operator action is still required:
+// ProviderRegistry is independently disabled until an operator enables it.
 registry.enable("specstream");
 ```
 
-Do not set `SAMURAI_ALLOW_PAID_SPECSTREAM=true` until the owner explicitly approves paid calls and verifies the SpecStream account's balance and spend limits.
+The adapter requires `allowPaid: true`, a finite `maxCostUsd` (0 < value <= 100), an estimator, and an authorization callback. Each search is estimated as one unit; extraction is estimated by the number of validated URLs. The request is rejected before network access if any gate is missing, the estimate is invalid/over the ceiling, the owner denies it, or the request is aborted during approval.
+
+The estimator is caller-supplied and is not an independent billing meter. Do not treat this per-call ceiling as a substitute for an owner-controlled hard spend cap in the SpecStream account. Do not enable live calls until pricing, account balance, provider limits, and the approval path have been verified by the owner.
