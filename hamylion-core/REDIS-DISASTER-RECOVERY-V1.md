@@ -81,3 +81,16 @@ The Redis recovery integration suite uses isolated PostgreSQL and Redis services
 - restarting after an interrupted staging phase without touching live Stream keys.
 
 A passing CI run proves the tested reconstruction behavior in an isolated environment. It does not prove production Redis persistence, host-level disaster recovery or RPO/RTO.
+
+
+## Verified CI evidence
+
+The reconstruction workflow passed in [GitHub Actions run 47576956435](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47576956435), on implementation commit \`4195a2793347aa6f42c24f3121ee253d9db7195a\`.
+
+- Static validation: PASS.
+- PostgreSQL 16 + Redis 7 integration suite: **19 passed, 0 failed**.
+- PostgreSQL backup/restore job: PASS.
+- Full Compose build/startup, migration completion and API health: PASS.
+- The recovery tests use isolated CI PostgreSQL and Redis services. No production data or user volumes were touched.
+
+This evidence validates the tested reconstruction code path. It does not establish Redis AOF backup, off-host recovery, production RPO/RTO or behavior under multi-node/host failure.
