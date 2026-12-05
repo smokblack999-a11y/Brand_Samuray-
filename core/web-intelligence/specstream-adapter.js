@@ -85,14 +85,41 @@ async function readBounded(response, maxBytes) {
 function createSpecStreamProvider(options={}) {
   const apiKey=String(options.apiKey || process.env.SPECSTREAM_API_KEY || "").trim();
   const allowPaid=options.allowPaid===true;
+  const authorize=options.authorize;
+  const estimateCostUsd=options.estimateCostUsd;
+  const maxCostUsd=Number(options.maxCostUsd);
   const fetchImpl=options.fetchImpl || global.fetch;
   const lookup=options.lookup || dns.lookup;
   const maxResponseBytes=Number.isSafeInteger(options.maxResponseBytes)&&options.maxResponseBytes>0
     ? Math.min(options.maxResponseBytes,MAX_RESPONSE_BYTES) : MAX_RESPONSE_BYTES;
 
-  async function request(path, init, context) {
+  async function authorizePaidCall(operation, units, context) {
     if (!allowPaid) throw error("BILLING_DISABLED","SpecStream paid calls are disabled; explicit billing opt-in is required");
     if (!apiKey) throw error("SPECSTREAM_API_KEY_MISSING","Set SPECSTREAM_API_KEY on the server");
+    if (typeof authorize!=="function" || typeof estimateCostUsd!=="function" ||
+        !Number.isFinite(maxCostUsd) || maxCostUsd<=0 || maxCostUsd>100) {
+      throw error("BILLING_GATE_NOT_CONFIGURED","Paid calls require an owner authorization callback, a cost estimator, and maxCostUsd between 0 and 100");
+    }
+    if (context.signal && context.signal.aborted) throw error("REQUEST_ABORTED","SpecStream request was aborted before authorization");
+    let estimate;
+    try { estimate=await estimateCostUsd({operation,units,requestId:context.requestId||null}); }
+    catch { throw error("COST_ESTIMATE_FAILED","Could not estimate SpecStream request cost"); }
+    if (context.signal && context.signal.aborted) throw error("REQUEST_ABORTED","SpecStream request was aborted during cost estimation");
+    if (!Number.isFinite(estimate) || estimate<0) throw error("INVALID_COST_ESTIMATE","Cost estimate must be a non-negative finite USD amount");
+    if (estimate>maxCostUsd) throw error("COST_LIMIT_EXCEEDED","Estimated SpecStream cost exceeds the configured per-call ceiling");
+    let approved=false;
+    try {
+      approved=await authorize({operation,units,estimatedCostUsd:estimate,maxCostUsd,requestId:context.requestId||null});
+    } catch {
+      throw error("BILLING_AUTHORIZATION_FAILED","Owner authorization callback failed");
+    }
+    if (context.signal && context.signal.aborted) throw error("REQUEST_ABORTED","SpecStream request was aborted during owner authorization");
+    if (approved!==true) throw error("BILLING_NOT_AUTHORIZED","Owner did not approve this paid SpecStream request");
+    return estimate;
+  }
+
+  async function request(path, init, context) {
+    await authorizePaidCall(context.operation,context.units,context);
     if (typeof fetchImpl!=="function") throw error("FETCH_UNAVAILABLE","Node.js fetch is unavailable");
     const response=await fetchImpl(API_BASE+path,{
       ...init,
@@ -124,7 +151,7 @@ function createSpecStreamProvider(options={}) {
         throw error("INVALID_QUERY","Search query must contain 1 to 2,000 characters");
       }
       const params=new URLSearchParams({q:query.trim(),speed:"fast"});
-      const data=await request("/v1/web-search?"+params.toString(),{method:"GET"},{signal,requestId});
+      const data=await request("/v1/web-search?"+params.toString(),{method:"GET"},{signal,requestId,operation:"search",units:1});
       const sources=Array.isArray(data.sources)?data.sources:[];
       const rows=Array.isArray(data.rows)?data.rows:[];
       const candidates=sources.filter(item=>item&&item.url).map(item=>({
@@ -150,7 +177,7 @@ function createSpecStreamProvider(options={}) {
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({urls:safeUrls,format:"markdown"})
-      },{signal,requestId});
+      },{signal,requestId,operation:"extract",units:safeUrls.length});
       if (!Array.isArray(data.results)) throw error("INVALID_PROVIDER_RESPONSE","SpecStream extract response has no results array");
       return data.results.filter(item=>item&&item.status==="ok"&&typeof item.text==="string"&&item.text.trim()).map(item=>({
         title:item.title || item.url || "Extracted page",
