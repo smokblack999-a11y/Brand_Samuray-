@@ -39,7 +39,7 @@ jobs:
           assert "MAX_REQUEST_BODY_BYTES" in api_env
           with open("hamylion-core/docker-compose.edge.yml", encoding="utf-8") as f:
               edge = yaml.safe_load(f)
-          assert edge["services"]["caddy"]["image"] == "caddy:2.9.1-alpine"
+          assert edge["services"]["caddy"]["image"] == "caddy:2.11.9-alpine"
           assert "443:443" in edge["services"]["caddy"]["ports"]
           assert edge["services"]["caddy"]["depends_on"]["api"]["condition"] == "service_healthy"
           assert "healthcheck" in compose["services"]["api"]
@@ -51,7 +51,7 @@ jobs:
             -e HAMYLION_DOMAIN=api.example.test \
             -e ACME_EMAIL=ops@example.test \
             -v "$GITHUB_WORKSPACE/hamylion-core/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2.9.1-alpine \
+            caddy:2.11.9-alpine \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Validate backup and restore scripts
         run: bash -n hamylion-core/scripts/backup-postgres.sh hamylion-core/scripts/verify-postgres-restore.sh
