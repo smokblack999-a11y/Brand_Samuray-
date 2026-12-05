@@ -91,6 +91,25 @@ object EngineApiClient {
         return JSONArray(request("$endpoint/api/tasks/$id/events", token))
     }
 
+    fun createTaskPlan(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        return JSONObject(request("$endpoint/api/tasks/$id/plan", token, "POST"))
+    }
+
+    fun runDryRun(endpointRaw: String, token: String, taskId: String): JSONObject {
+        val endpoint = validateEndpoint(endpointRaw)
+        val id = validateTaskId(taskId)
+        val task = getTaskDetail(endpoint, token, id)
+        require(task.optString("run_mode") == "dry_run") {
+            "Launcher permits only dry_run tasks; live execution is blocked"
+        }
+        require(task.optJSONObject("plan") != null && task.optString("status") == "planned") {
+            "Сначала сформируй план и проверь его"
+        }
+        return JSONObject(request("$endpoint/api/tasks/$id/run", token, "POST"))
+    }
+
     fun createDraftTask(
         endpointRaw: String,
         token: String,
