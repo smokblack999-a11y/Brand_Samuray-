@@ -27,6 +27,15 @@ function createTenantStore({ rootDir, tenantId, maxRecords = 200, lockTimeoutMs 
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw tenantError("TENANT_STORE_ROOT_UNSAFE", "Tenant storage root must be a real directory");
   }
+  if (typeof process.getuid === "function" && rootStat.uid !== process.getuid()) {
+    throw tenantError("TENANT_STORE_ROOT_OWNER", "Tenant storage root must be owned by the Core process user");
+  }
+  if (process.platform !== "win32") {
+    fs.chmodSync(root, 0o700);
+    if ((fs.statSync(root).mode & 0o077) !== 0) {
+      throw tenantError("TENANT_STORE_ROOT_PERMISSIONS", "Tenant storage root permissions must be 0700");
+    }
+  }
 
   // Never place caller-controlled tenant text in a filesystem path.
   const tenantKey = crypto.createHash("sha256").update(tenantId, "utf8").digest("hex");
@@ -36,7 +45,15 @@ function createTenantStore({ rootDir, tenantId, maxRecords = 200, lockTimeoutMs 
   if (tenantStat.isSymbolicLink() || !tenantStat.isDirectory()) {
     throw tenantError("TENANT_STORE_PATH_UNSAFE", "Tenant storage path must be a real directory");
   }
-  try { fs.chmodSync(tenantDir, 0o700); } catch {}
+  if (typeof process.getuid === "function" && tenantStat.uid !== process.getuid()) {
+    throw tenantError("TENANT_STORE_PATH_OWNER", "Tenant storage directory must be owned by the Core process user");
+  }
+  if (process.platform !== "win32") {
+    fs.chmodSync(tenantDir, 0o700);
+    if ((fs.statSync(tenantDir).mode & 0o077) !== 0) {
+      throw tenantError("TENANT_STORE_PATH_PERMISSIONS", "Tenant storage directory permissions must be 0700");
+    }
+  }
 
   const store = createLocalStore({
     filePath: path.join(tenantDir, "evidence.json"),
