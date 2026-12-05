@@ -90,7 +90,12 @@ const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(proces
 const webIntelligenceRateLimit = createRateLimiter({
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
   max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000),
-  keyGenerator: req => String(req.auth?.clientId || "anonymous") + ":" + String(req.ip || "unknown")
+  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
+});
+const webIntelligenceProviderRateLimit = createRateLimiter({
+  windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100),
+  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
 });
 const webIntelligenceAuth = createWebIntelligenceAuthenticator({
   clientsJson: WEB_INTELLIGENCE_CLIENTS_JSON,
@@ -106,7 +111,15 @@ const webIntelligenceRouter = createWebIntelligenceRouter({
   maxRequestBytes: 32768
 });
 // /api/v1 is the versioned contract; the unversioned path remains a compatibility alias.
-app.use(["/api/v1/web-intelligence", "/api/web-intelligence"], webIntelligenceAuth.authenticate, webIntelligenceRateLimit, webIntelligenceRouter);
+app.use(
+  ["/api/v1/web-intelligence", "/api/web-intelligence"],
+  webIntelligenceAuth.authenticate,
+  webIntelligenceRateLimit,
+  (req, res, next) => /^\\/(search|extract)\\/?$/.test(req.path)
+    ? webIntelligenceProviderRateLimit(req, res, next)
+    : next(),
+  webIntelligenceRouter
+);
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
