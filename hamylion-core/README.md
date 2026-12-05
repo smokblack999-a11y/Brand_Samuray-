@@ -56,7 +56,7 @@ The branch's CI completed successfully against PostgreSQL 16 and Redis 7, includ
 
 Static CI also passed Python compilation, Compose YAML structure checks, and `git diff --check`. A separate CI job built and started the full Docker Compose stack, verified the migration container exited successfully, and received a successful `/health` response from the API.
 
-Not yet verified: production reverse-proxy log redaction, backup/restore, load testing, multi-node failover, and isolated staging. The crash windows covered by the integration tests are deterministic fault-injection tests, not power-loss or host-level kill tests. The branch is not production-ready.
+Not yet verified: production reverse-proxy log redaction, off-host/encrypted backup recovery, load testing, multi-node failover, and isolated staging. The crash windows covered by the integration tests are deterministic fault-injection tests, not power-loss or host-level kill tests. The branch is not production-ready.
 
 ## Local configuration
 
@@ -107,7 +107,7 @@ Before enabling it:
 4. Allow inbound TCP 80/443 and UDP 443 if HTTP/3 is desired.
 5. Start with `docker compose -f docker-compose.yml -f docker-compose.edge.yml up --build -d`.
 
-Caddy obtains and renews public certificates automatically and proxies HTTP plus WebSocket upgrades to the internal API service. Persistent Caddy certificate/configuration state is stored in named volumes. The edge overlay must first pass CI syntax validation; a real certificate, DNS, firewall, external TLS scan, and end-to-end browser WebSocket test still require a controlled staging host.
+Caddy obtains and renews public certificates automatically and proxies HTTP plus WebSocket upgrades to the internal API service. Persistent Caddy certificate/configuration state is stored in named volumes. The edge overlay's Caddyfile and merged Compose configuration pass CI validation; a real certificate, DNS, firewall, external TLS scan, and end-to-end browser WebSocket test still require a controlled staging host.
 
 Do not enable this overlay on production until DNS ownership, origin allowlist, secret handling, firewall rules, and staging checks have been reviewed. No domain, certificate, or public service has been configured by this change.
 
@@ -122,4 +122,4 @@ Do not enable this overlay on production until DNS ownership, origin allowlist, 
 
 ## Release gate
 
-Compose startup and deterministic crash-recovery integration checks have passed in CI. The current security branch also contains tests for WebSocket origin enforcement, single-use handshake/replay rejection, rate limits, request-body caps, and JavaScript SDK ticket transport; verify the latest branch CI run before relying on those changes. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until those checks pass, and reverse-proxy log review, backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
+Compose startup and deterministic crash-recovery integration checks have passed in CI. The current security branch also contains tests for WebSocket origin enforcement, single-use handshake/replay rejection, rate limits, request-body caps, and JavaScript SDK ticket transport; verify the latest branch CI run before relying on those changes. The security changes that split database roles, demote a legacy superuser runtime role, restrict schema privileges, and enable Redis authentication passed GitHub Actions CI. Do not merge or deploy to production until reverse-proxy log review, off-host encrypted backup/restore rehearsal, load/soak testing, multi-node failure testing, and isolated staging checks have passed. The existing working branch is intentionally untouched.
