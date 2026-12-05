@@ -25,8 +25,15 @@ function createRateLimiter({
       if (!bucket && buckets.size >= safeMaxBuckets) {
         cleanup(now);
         if (buckets.size >= safeMaxBuckets) {
-          const oldestKey = buckets.keys().next().value;
-          if (oldestKey !== undefined) buckets.delete(oldestKey);
+          res.setHeader("Retry-After", String(Math.max(1, Math.ceil(windowMs / 1000))));
+          return res.status(503).json({
+            ok: false,
+            error: {
+              code: "RATE_LIMIT_CAPACITY",
+              message: "Rate limiter capacity reached; retry after the active window",
+              requestId: req.requestId
+            }
+          });
         }
       }
       buckets.set(key, { startedAt: now, count: 1 });
