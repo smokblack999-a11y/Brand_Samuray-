@@ -46,3 +46,6 @@ Thumbs.db
 
 # Generated reports
 **/build/reports/
+
+# HAMYLION database backup archives (never commit operational data)
+hamylion-core/backups/
