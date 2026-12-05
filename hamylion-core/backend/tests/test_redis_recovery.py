@@ -56,7 +56,7 @@ async def test_rebuild_redis_from_postgres_and_verify_idempotent_rerun(isolated_
                         "payload": event.payload,
                     },
                     stream_name=DEAD_LETTER_STREAM if status == "deadletter" else settings.STREAM,
-                    published_at=datetime.utcnow() - timedelta(minutes=5),
+                    published_at=None if status == "delivered" else datetime.utcnow() - timedelta(minutes=5),
                     next_attempt_at=datetime.utcnow() - timedelta(minutes=5),
                 ))
         await session.commit()
@@ -94,6 +94,10 @@ async def test_rebuild_redis_from_postgres_and_verify_idempotent_rerun(isolated_
         ).scalar_one()
         assert recovered_outbox.published_at is not None
         assert recovered_outbox.stream_name == settings.STREAM
+        delivered_outbox = (
+            await session.execute(select(Outbox).where(Outbox.event_id == event_ids["delivered"]))
+        ).scalar_one()
+        assert delivered_outbox.published_at is None
 
     # A second invocation verifies the durable inventory and does not publish duplicates.
     second = await recovery_module.rebuild_redis_streams(confirmed=True)
