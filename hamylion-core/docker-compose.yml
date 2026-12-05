@@ -2,13 +2,13 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
-      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      POSTGRES_DB: \${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: \${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in .env}
+      POSTGRES_PASSWORD: \${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U \${POSTGRES_ADMIN_USER} -d \${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -17,9 +17,9 @@ services:
 
   redis:
     image: redis:7
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "\${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDIS_PASSWORD: \${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
     volumes:
       - redisdata:/data
     healthcheck:
@@ -33,11 +33,11 @@ services:
     build: ./backend
     command: python migrate.py
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
-      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL in .env}
-      HAMYLION_APP_DB_USER: ${HAMYLION_APP_DB_USER:?set HAMYLION_APP_DB_USER in .env}
-      HAMYLION_APP_DB_PASSWORD: ${HAMYLION_APP_DB_PASSWORD:?set HAMYLION_APP_DB_PASSWORD in .env}
-      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      DATABASE_URL: \${DATABASE_URL:?set DATABASE_URL in .env}
+      MIGRATION_DATABASE_URL: \${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL in .env}
+      HAMYLION_APP_DB_USER: \${HAMYLION_APP_DB_USER:?set HAMYLION_APP_DB_USER in .env}
+      HAMYLION_APP_DB_PASSWORD: \${HAMYLION_APP_DB_PASSWORD:?set HAMYLION_APP_DB_PASSWORD in .env}
+      REDIS_URL: \${REDIS_URL:?set REDIS_URL in .env}
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,14 +47,14 @@ services:
     build: ./backend
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
-      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
-      HAMYLION_API_KEY: ${HAMYLION_API_KEY:?set HAMYLION_API_KEY in .env}
-      HAMYLION_MAX_REQUEST_BODY_BYTES: ${HAMYLION_MAX_REQUEST_BODY_BYTES:-1048576}
-      HAMYLION_RATE_LIMIT_WINDOW_SECONDS: ${HAMYLION_RATE_LIMIT_WINDOW_SECONDS:-60}
-      HAMYLION_EVENTS_PER_WINDOW: ${HAMYLION_EVENTS_PER_WINDOW:-120}
-      HAMYLION_WS_TICKETS_PER_WINDOW: ${HAMYLION_WS_TICKETS_PER_WINDOW:-30}
-      HAMYLION_WS_ALLOWED_ORIGINS: ${HAMYLION_WS_ALLOWED_ORIGINS:-}
+      DATABASE_URL: \${DATABASE_URL:?set DATABASE_URL in .env}
+      REDIS_URL: \${REDIS_URL:?set REDIS_URL in .env}
+      HAMYLION_API_KEY: \${HAMYLION_API_KEY:?set HAMYLION_API_KEY in .env}
+      HAMYLION_MAX_REQUEST_BODY_BYTES: \${HAMYLION_MAX_REQUEST_BODY_BYTES:-1048576}
+      HAMYLION_RATE_LIMIT_WINDOW_SECONDS: \${HAMYLION_RATE_LIMIT_WINDOW_SECONDS:-60}
+      HAMYLION_EVENTS_PER_WINDOW: \${HAMYLION_EVENTS_PER_WINDOW:-120}
+      HAMYLION_WS_TICKETS_PER_WINDOW: \${HAMYLION_WS_TICKETS_PER_WINDOW:-30}
+      HAMYLION_WS_ALLOWED_ORIGINS: \${HAMYLION_WS_ALLOWED_ORIGINS:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -70,8 +70,8 @@ services:
     build: ./backend
     command: python worker.py
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
-      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      DATABASE_URL: \${DATABASE_URL:?set DATABASE_URL in .env}
+      REDIS_URL: \${REDIS_URL:?set REDIS_URL in .env}
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,6 +80,29 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  # On-demand maintenance only. No backup container starts in the normal stack.
+  backup:
+    image: postgres:16
+    profiles: ["maintenance"]
+    user: "0:0"
+    entrypoint: ["sh", "/usr/local/bin/hamylion-dr"]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: \${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PGUSER: \${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in .env}
+      PGPASSWORD: \${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      HAMYLION_BACKUP_DIR: /backups
+      HAMYLION_BACKUP_UID: \${HAMYLION_BACKUP_UID:-1000}
+      HAMYLION_BACKUP_GID: \${HAMYLION_BACKUP_GID:-1000}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/dr.sh:/usr/local/bin/hamylion-dr:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
 
 volumes:
   pgdata:
