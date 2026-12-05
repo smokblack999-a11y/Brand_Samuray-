@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.db import SessionLocal
@@ -247,6 +247,21 @@ async def rebuild_redis_streams(*, confirmed: bool = False) -> dict:
             f"Redis staging incomplete: {remaining} Outbox rows remain unpublished; "
             "inspect Redis connectivity and Outbox.last_error before retrying"
         )
+
+    # Restore canonical stream names before the atomic Redis switch. If the
+    # process stops before the switch, a retry resets these rows to staging.
+    async with SessionLocal() as session:
+        async with session.begin():
+            await session.execute(
+                update(Outbox)
+                .where(Outbox.stream_name == keys["stage_events"])
+                .values(stream_name=settings.STREAM)
+            )
+            await session.execute(
+                update(Outbox)
+                .where(Outbox.stream_name == keys["stage_deadletters"])
+                .values(stream_name=DEAD_LETTER_STREAM)
+            )
 
     stage_events_count = await redis_client.xlen(keys["stage_events"])
     stage_deadletters_count = await redis_client.xlen(keys["stage_deadletters"])
