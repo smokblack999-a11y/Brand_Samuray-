@@ -68,7 +68,7 @@ From this directory:
 docker compose up --build
 ```
 
-The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, `MAX_REQUEST_BODY_BYTES`, and WebSocket connection quota/lease settings are passed into the API container. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
+The API `/health` endpoint reports ready only after the Redis WebSocket delivery listener has subscribed and Redis responds to `PING`. The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `PROJECT_RATE_LIMIT_PER_MINUTE`, `MAX_REQUEST_BODY_BYTES`, and WebSocket connection quota/lease settings are passed into the API container. Put it behind a TLS-terminating reverse proxy before exposing it remotely. Uvicorn access logging is disabled. Tickets are not placed in URLs; configure proxy logging to avoid sensitive request metadata.
 
 ## WebSocket client flow
 
