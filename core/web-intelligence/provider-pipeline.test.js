@@ -37,3 +37,9 @@ test("pipeline rejects malformed and oversized provider responses",async()=>{
  r.register({id:"too_many",capabilities:["search"],search:async()=>[candidate(),candidate({sourceUrl:"https://supplier.example/2"})]});r.enable("too_many");
  await assert.rejects(p.search("too_many","x"),{code:"RESULT_LIMIT_EXCEEDED"});
 });
+
+test("evidence fingerprint changes when normalized commercial terms change",()=>{
+ const original=normalizeEvidence(candidate());
+ const changed=normalizeEvidence(candidate({offer:{supplier:"Example",product:"Fasteners",price:13,currency:"USD"}}));
+ assert.notEqual(original.evidenceHash,changed.evidenceHash);
+});
