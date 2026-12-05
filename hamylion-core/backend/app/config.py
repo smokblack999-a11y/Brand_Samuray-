@@ -23,6 +23,7 @@ class Settings:
         max(5, int(os.getenv("WEBSOCKET_CONNECTION_RENEW_SECONDS", "20"))),
         max(5, WEBSOCKET_CONNECTION_LEASE_SECONDS // 3),
     )
+    WEBSOCKET_BROADCAST_ACK_TIMEOUT_SECONDS = max(1, int(os.getenv("WEBSOCKET_BROADCAST_ACK_TIMEOUT_SECONDS", "5")))
     STREAM = os.getenv("HAMYLION_STREAM", "hamylion.events")
     GROUP = os.getenv("HAMYLION_GROUP", "hamylion-workers")
 
