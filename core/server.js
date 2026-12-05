@@ -10,6 +10,7 @@ const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
+const { processBusinessUpdate } = require("./telegram-webhook");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
@@ -337,32 +338,24 @@ app.post("/api/telegram/send-photo", requireApiKey, async (req, res) => {
 });
 
 app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
-  res.sendStatus(200);
   try {
-    const update = req.body || {};
-    if (update.business_connection) {
-      console.log(JSON.stringify({ event: "business_connection", id: update.business_connection.id, requestId: req.requestId }));
-      return;
+    const result = await processBusinessUpdate({
+      update: req.body || {},
+      claimEvent,
+      analyze: message => analyze(message, process.env.BUSINESS_NAME),
+      updateLead,
+      sendBusinessMessage,
+      autoReply: String(process.env.AUTO_REPLY).toLowerCase() === "true",
+    });
+    if (result.duplicate) {
+      console.log(JSON.stringify({ event: "duplicate_telegram_event", leadId: result.leadId, requestId: req.requestId }));
+    } else if (result.processed) {
+      console.log(JSON.stringify({ event: "lead", id: result.leadId, requestId: req.requestId }));
     }
-    const message = update.business_message;
-    if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) return;
-    const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
-    const claim = claimEvent(eventKey, { source: "telegram_business", businessConnectionId: message.business_connection_id, chatId: message.chat.id, messageId: message.message_id, customer: message.from?.id || null, message: message.text });
-    if (!claim.claimed) {
-      console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId }));
-      return;
-    }
-    try {
-      const result = await analyze(message.text, process.env.BUSINESS_NAME);
-      const saved = updateLead(claim.item.id, { ...result.lead, reply: result.reply, status: "completed" });
-      console.log(JSON.stringify({ event: "lead", id: saved.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
-      if (result.reply && String(process.env.AUTO_REPLY).toLowerCase() === "true") await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
-    } catch (error) {
-      updateLead(claim.item.id, { status: "failed", error: error.message });
-      throw error;
-    }
+    return res.status(200).json({ ok: true, ...result, requestId: req.requestId });
   } catch (error) {
-    console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, error: error.message }));
+    console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, code: error.code || "PROCESSING_FAILED" }));
+    return res.status(503).json(errorBody("WEBHOOK_PROCESSING_FAILED", "Webhook processing failed; retry delivery", req.requestId));
   }
 });
 
