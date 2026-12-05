@@ -1,6 +1,12 @@
 "use strict";
 
-function createRateLimiter({ windowMs = 60_000, max = 30, keyGenerator = (req) => req.ip || "unknown" } = {}) {
+function createRateLimiter({
+  windowMs = 60_000,
+  max = 30,
+  keyGenerator = (req) => req.ip || "unknown",
+  maxBuckets = 10000
+} = {}) {
+  const safeMaxBuckets = Number.isSafeInteger(maxBuckets) && maxBuckets > 0 ? Math.min(maxBuckets, 100000) : 10000;
   const buckets = new Map();
 
   function cleanup(now) {
@@ -16,6 +22,13 @@ function createRateLimiter({ windowMs = 60_000, max = 30, keyGenerator = (req) =
     const bucket = buckets.get(key);
 
     if (!bucket || now - bucket.startedAt >= windowMs) {
+      if (!bucket && buckets.size >= safeMaxBuckets) {
+        cleanup(now);
+        if (buckets.size >= safeMaxBuckets) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey !== undefined) buckets.delete(oldestKey);
+        }
+      }
       buckets.set(key, { startedAt: now, count: 1 });
       res.setHeader("X-RateLimit-Limit", String(max));
       res.setHeader("X-RateLimit-Remaining", String(Math.max(0, max - 1)));
