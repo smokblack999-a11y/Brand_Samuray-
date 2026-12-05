@@ -1,54 +1,81 @@
-# HAMYLION Security Audit v1
+# HAMYLION Security and Recovery Audit v1
 
 Date: 2026-12-05
 
 ## Scope
 
-Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request schemas, PostgreSQL/Redis configuration, Docker Compose exposure, and CI. Remediation is isolated on `security/hamylion-hardening-v1`.
+Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request schemas, PostgreSQL/Redis configuration, Docker Compose exposure, reliability CI, and the PostgreSQL disaster-recovery rehearsal. Security hardening is inherited from \`security/hamylion-hardening-v1\`; this branch adds the PostgreSQL-only DR v1 work.
 
-## Findings
+## Findings and status
 
 | Finding | Severity | Status | Evidence / impact |
 |---|---|---|---|
-| Runtime API/Worker DB role previously inherited privileged Postgres identity | CRITICAL | FIXED / VERIFIED IN PRIOR CI | Separate migration/runtime credentials, role demotion and DML-only grants |
-| Redis previously accepted unauthenticated connections | HIGH | FIXED / VERIFIED IN PRIOR CI | Redis password required; no host port published |
-| Unbounded HTTP request body | HIGH | FIXED / VERIFIED — CI PASS | 1 MiB default ASGI cap; handles Content-Length and chunked requests |
-| No application-level write throttling | MEDIUM | CODE EXISTS — CI PENDING | Redis Lua fixed-window limits for event writes, replay and ticket minting; fail-closed |
-| WebSocket browser Origin not checked | MEDIUM | CODE EXISTS — CI PENDING | Exact allowlist; browser Origin rejected if not configured |
-| WebSocket ticket is a query parameter | HIGH | BLOCKED | Ticket may leak into proxy/ingress/tracing logs. Uvicorn access log is disabled; no proxy config exists here |
+| Runtime API/Worker DB role previously inherited privileged Postgres identity | CRITICAL | FIXED / VERIFIED IN CI | Separate migration/runtime credentials, role demotion and DML-only grants; prior CI run 47539902168 |
+| Redis previously accepted unauthenticated connections | HIGH | FIXED / VERIFIED IN CI | Redis password required; no host port published; prior CI run 47539902168 |
+| Unbounded HTTP request body | HIGH | FIXED / VERIFIED IN CI | 1 MiB default ASGI cap; oversized request returns 413; prior CI run 47539902168 |
+| No application-level write throttling | MEDIUM | FIXED / VERIFIED IN CI | Redis Lua fixed-window limits for event writes, replay and ticket minting; fail-closed; prior CI run 47539902168 |
+| WebSocket browser Origin not checked | MEDIUM | FIXED / VERIFIED IN CI | Exact allowlist; browser Origin rejected if not configured; prior CI run 47539902168 |
+| WebSocket ticket is a query parameter | HIGH | BLOCKED FOR REMOTE EXPOSURE | Ticket may leak into proxy/ingress/tracing logs. Uvicorn access log is disabled; no proxy config exists here |
 | No TLS/reverse-proxy configuration | HIGH for remote exposure | NOT IMPLEMENTED | Compose binds API to loopback; remote TLS remains deployment work |
 | Used/expired ticket rows are not purged | LOW | NOT IMPLEMENTED | Potential unbounded table growth |
 | API key hashes use SHA-256 | LOW / CONDITIONAL | ACCEPTED WITH REQUIREMENT | Safe only for high-entropy random API keys; do not use human-selected secrets |
-| Backup/restore, load/soak, multi-node failover, isolated staging | RELEASE BLOCKERS | NOT VERIFIED | No production/staging execution performed |
+| PostgreSQL logical backup/restore rehearsal | RELEASE GATE | VERIFIED IN CI — POSTGRESQL 16 ONLY | Backup, checksum, restore into a fresh empty DB, Event/Outbox integrity and refusal safeguards passed in run 47553430268 |
+| Redis AOF/Streams disaster recovery and delivery reconstruction | RELEASE GATE | NOT IMPLEMENTED / NOT VERIFIED | PostgreSQL restore does not restore Redis AOF, consumer groups or pending messages |
+| RPO/RTO, encrypted off-host copy, scheduling, retention and alerting | RELEASE GATE | NOT IMPLEMENTED / NOT MEASURED | No operational policy or production rehearsal |
 
-## Implemented hardening in this branch
+## Implemented security hardening
 
 - HTTP request bodies capped at 1 MiB by default (configurable); oversized requests return 413.
 - Redis Lua script atomically increments and expires fixed-window rate counters.
 - Defaults: 120 event writes per project per 60 seconds and 30 WebSocket tickets per project per 60 seconds.
 - Event creation, manual replay and ticket minting are throttled.
 - Rate limiting fails closed with HTTP 503 if Redis is unavailable.
-- Browser WebSocket Origin must exactly match `HAMYLION_WS_ALLOWED_ORIGINS`; empty allowlist rejects browser-origin connections.
-- Compose passes all settings; `.env.example` documents the configuration.
+- Browser WebSocket Origin must exactly match \`HAMYLION_WS_ALLOWED_ORIGINS\`; empty allowlist rejects browser-origin connections.
+- Compose passes all settings; \`.env.example\` documents the configuration.
 
-## Configuration and operational caveats
+## Implemented PostgreSQL DR v1
 
-Set `HAMYLION_WS_ALLOWED_ORIGINS` to exact comma-separated trusted origins, for example `https://console.example.com,https://admin.example.com`. Do not use wildcards. Browser clients will be denied if the list is empty; non-browser clients without an Origin header remain supported.
+- Opt-in Compose maintenance service; it does not start with the normal application profile.
+- Custom-format logical backup with \`pg_dump\`, \`pg_restore --list\`, SHA-256 sidecar, metadata and completion marker.
+- Backup refuses Event/Outbox orphan or active-event-without-Outbox inconsistencies.
+- Restore only accepts a separate \`restore_*\` database, checks archive checksum/structure, refuses non-empty targets and restores in one transaction.
+- Post-restore integrity check verifies Event/Outbox relationships and migration table presence.
+- Backup files are mode 0600 and the local backup directory mode 0700; backup directory is excluded from Git.
+- CI runs matched PostgreSQL 16 client tools against an ephemeral PostgreSQL 16 service.
 
-The 1 MiB body cap and rate defaults are initial guardrails, not measured capacity claims. Tune only after measuring actual payloads and expected traffic.
+## Verified CI evidence
 
-The WebSocket ticket remains in the query string. Before remote exposure, verify that the actual reverse proxy and all observability layers redact the `ticket` parameter. Prefer a transport that does not place credentials in the URL if client compatibility allows.
+### Security hardening
 
-## Verified CI evidence\n\n- [GitHub Actions run 47539902168](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47539902168)\n- Tested commit: `da9ee734363fc7656403f749baa8a360701b5783`\n- PostgreSQL 16 + Redis 7 integration suite: **13 passed, 0 failed**\n- Python compile, Compose YAML validation, and `git diff --check`: PASS\n- Full Docker Compose build/startup: PASS\n- Migration container exit code: 0; API `/health`: PASS\n- Runtime DB role privilege assertions and Compose cleanup: PASS\n\n## Verification still required
+- [GitHub Actions run 47539902168](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47539902168)
+- Tested code commit: \`da9ee734363fc7656403f749baa8a360701b5783\`
+- PostgreSQL 16 + Redis 7 integration suite: **13 passed, 0 failed**
+- Full Docker Compose build/startup, migration, API health and runtime DB role privilege assertions: PASS.
 
-- Run this branch's static validation, PostgreSQL/Redis integration suite and full Compose startup.
-- Add cleanup/retention for expired and consumed tickets.
-- Verify proxy/ingress log redaction and TLS policy.
-- Add API-key rotation/revocation and audit trail before external tenant onboarding.
-- Run dependency and secret scans.
-- Test rate limiting under concurrent API instances and Redis failover.
-- Perform backup/restore, load/soak, multi-node failure and isolated staging tests.
+### Reliability + DR v1
+
+- [GitHub Actions run 47553430268](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47553430268)
+- Tested code/workflow commit: \`fa73808ae658949617d16990c515357b8cbcfa4a\`
+- Static validation: PASS (Python compile, Compose YAML, \`sh -n\`, \`git diff --check\`).
+- PostgreSQL 16 + Redis 7 reliability integration tests: PASS.
+- PostgreSQL 16 backup/restore rehearsal: PASS.
+- Corrupted archive checksum rejection: PASS.
+- Populated restore target refusal: PASS.
+- Full Docker Compose build/startup, migration completion and API \`/health\`: PASS.
+- Test DB and service containers were ephemeral CI resources. No production database or user volume was used.
+
+## Verification still required
+
+- Redis AOF/Streams persistence backup, consumer-group recovery and a tested method to reconstruct pending delivery from PostgreSQL Outbox after Redis loss.
+- Re-provisioning and verification of database roles/grants after restoring a logical dump; dump uses \`--no-owner --no-acl\`.
+- Encrypted off-host backup copy, restore access control, key management, scheduled backups, retention policy and alerting.
+- Define and measure RPO/RTO with timed restore rehearsals and representative database sizes.
+- Production reverse-proxy ticket redaction, TLS policy and remote exposure review.
+- API-key rotation/revocation and audit trail before external tenant onboarding.
+- Cleanup/retention for expired and consumed WebSocket ticket rows.
+- Dependency and secret scans; rate-limit concurrency, multi-node API and Redis-failover tests.
+- Load/soak, multi-node failure and isolated staging checks.
 
 ## Release decision
 
-**NOT PRODUCTION READY.** This is targeted hardening, not a complete penetration test or production security sign-off. No merge, production deployment, paid service, or modification of the original working branch was performed.
+**NOT PRODUCTION READY.** PostgreSQL logical backup/restore is verified in a controlled CI environment, but full disaster recovery is incomplete. No merge, PR, production deployment, paid service, or modification of the original working branch was performed.
