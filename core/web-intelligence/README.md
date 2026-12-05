@@ -60,8 +60,10 @@ node --test web-intelligence/*.test.js
 - No cookies, authorization headers, full HTML, or browser storage are collected.
 - Single-record and batch writes use a temporary file and atomic rename. The temporary file is created exclusively with owner-only permissions and is fsynced before replacement.
 - `addMany()` validates the complete batch before the first write, deduplicates within the batch, and uses one atomic replacement. Batch size is capped at 100 and cannot exceed the configured retention limit.
-- Reads reject symlink/non-regular-file targets and validate stored evidence shape, canonical fields, unique IDs, and evidence hashes. Invalid or unknown-version stores fail closed and are not overwritten.
-- The SHA-256 fingerprint detects accidental or unsophisticated record changes; it is not a keyed signature or proof against an attacker who can rewrite both data and hash.
+- Reads reject symlink/non-regular-file targets and validate stored evidence shape, canonical fields, unique IDs, and evidence hashes.
+- All `add()`/`addMany()` read-modify-write transactions acquire an exclusive cross-process lock file (`.lock`) before reading existing state. Lock acquisition is bounded (default 5 seconds), ownership is checked on release, and a busy/unknown lock fails closed. A process crash can leave a stale lock; the store deliberately does not auto-delete it. An operator must confirm no writer is alive before removing a stale `.lock` file. Invalid or unknown-version stores fail closed and are not overwritten.
+- `integritySnapshot()` returns a deterministic SHA-256 digest, record count, and check timestamp after full record validation. It is useful for change detection and diagnostics, not proof of authenticity.
+- The per-record SHA-256 fingerprint detects accidental or unsophisticated record changes; it is not a keyed signature or proof against an attacker who can rewrite both data and hash.
 - Local storage permissions are not encryption. Device-level encryption and backups remain the operator's responsibility.
 - Supplier data is unverified by default. Price comparisons are meaningful only within the same currency and comparable product/quantity/terms.
 
@@ -94,7 +96,7 @@ Run the focused tests with:
 node --test web-intelligence/*.test.js
 ```
 
-The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use. The local JSON store uses a file fsync and atomic rename, but it does not provide cross-process locking, directory-fsync guarantees on every filesystem, or distributed transaction isolation. Concurrent writers can still race. Keep a single writer until a transactional database/coordinator replaces this store.
+The registry is an integration boundary, not a browser or network crawler. Provider implementations must separately enforce SSRF protections, redirect validation, response-size limits, and secret redaction before production use. The local JSON store serializes writers across processes on a shared local filesystem using an exclusive lock file and atomic replacement. Lock semantics on network filesystems are not guaranteed; stale locks require operator recovery. Directory fsync is best-effort and platform-dependent. This is not distributed transaction isolation or a substitute for a transactional database in a multi-host deployment.
 
 
 ## SpecStream adapter (opt-in only)
