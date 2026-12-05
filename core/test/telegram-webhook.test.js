@@ -63,7 +63,7 @@ test("does not process a duplicate event twice", async () => {
   let analyzed = false;
   const result = await processBusinessUpdate({
     update,
-    claimEvent: () => ({ claimed: false, item: { id: "lead-existing" } }),
+    claimEvent: () => ({ claimed: false, item: { id: "lead-existing", status: "completed" } }),
     analyze: async () => { analyzed = true; return {}; },
     updateLead: () => { throw new Error("must not update"); },
     sendBusinessMessage: async () => { throw new Error("must not send"); },
@@ -83,4 +83,14 @@ test("marks a claimed lead failed when analysis fails and propagates the error",
   }), /AI unavailable/);
   assert.equal(failurePatch.id, "lead-failed");
   assert.equal(failurePatch.status, "failed");
+});
+
+test("keeps an in-flight event retryable instead of acknowledging it as complete", async () => {
+  await assert.rejects(() => processBusinessUpdate({
+    update,
+    claimEvent: () => ({ claimed: false, item: { id: "lead-processing", status: "processing" } }),
+    analyze: async () => { throw new Error("must not analyze"); },
+    updateLead: () => { throw new Error("must not update"); },
+    sendBusinessMessage: async () => { throw new Error("must not send"); },
+  }), error => error.code === "EVENT_IN_PROGRESS");
 });
