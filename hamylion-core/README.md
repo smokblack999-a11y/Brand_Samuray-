@@ -92,3 +92,6 @@ Compose startup and deterministic crash-recovery integration checks have passed 
 An opt-in PostgreSQL backup/restore rehearsal is available through the \`maintenance\` Compose profile. It writes checksummed custom-format archives outside Git, refuses inconsistent Event/Outbox state and restores only into a new, empty database prefixed with \`restore_\`. It never drops or replaces a database.
 
 See [DISASTER-RECOVERY-V1.md](DISASTER-RECOVERY-V1.md) for the operator commands and limitations. This is PostgreSQL-only: Redis AOF/Streams recovery, runtime-role recreation, encrypted off-host copies, scheduling, RPO and RTO remain open release gates.
+
+
+The PostgreSQL 16 backup/restore rehearsal passed in [GitHub Actions run 47553430268](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47553430268): fresh-database restore, fixture verification, corrupted-archive rejection and populated-target refusal. This does not cover Redis AOF/Streams recovery or production RPO/RTO.
