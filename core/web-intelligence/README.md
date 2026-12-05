@@ -1,6 +1,6 @@
 # SAMURAI Web Intelligence — local MVP
 
-Status: isolated foundation; not connected to SAMURAI Core or a browser yet.
+Status: Core-connected, opt-in manual evidence inbox. Browser capture and autonomous crawling are not included.
 
 ## Scope
 
@@ -63,6 +63,34 @@ node --test web-intelligence/*.test.js
 - Corrupt or unknown-version stores fail closed and are not overwritten.
 - Local storage permissions are not encryption. Device-level encryption and backups remain the operator's responsibility.
 - Supplier data is unverified by default. Price comparisons are meaningful only within the same currency and comparable product/quantity/terms.
+
+## Core Evidence API and transactional storage
+
+The Core API can expose this inbox when explicitly enabled. It accepts manual, owner-supplied evidence only; it does not fetch a URL or trust caller-supplied provenance.
+
+Runtime requirements:
+- Node.js 22.5 or newer for the built-in `node:sqlite` module.
+- Set `WEB_INTELLIGENCE_ENABLED=true`; the feature is off by default.
+- Set `WEB_INTELLIGENCE_DB_PATH` to a persistent local file. The default is `core/data/web-intelligence/evidence.sqlite`.
+- Keep the database on persistent storage and include it in a backup policy. It is excluded from the Docker build context.
+
+Authenticated endpoints (all require the existing Core `X-API-Key`):
+- `GET /api/web-intelligence/health`
+- `POST /api/web-intelligence/evidence`
+- `POST /api/web-intelligence/evidence/batch` with JSON `{"items":[...]}` (maximum 100 entries)
+- `GET /api/web-intelligence/evidence?limit=100`
+- `GET /api/web-intelligence/evidence/:id`
+- `GET /api/web-intelligence/offers/compare`
+- `GET /api/web-intelligence/audit?limit=100`
+- `GET /api/web-intelligence/audit/verify`
+
+An evidence input contains only `title`, `sourceUrl`, `selectedText`, optional `capturedAt`, and optional `offer`. Caller-supplied `provider`, `sourceTrust`, status, IDs, and hashes are rejected. The API marks these records as `manual_import` and `unverified`; it does not let an API caller promote its own evidence to verified.
+
+The SQLite store uses WAL, a busy timeout, foreign-key enforcement, `synchronous=FULL`, and `BEGIN IMMEDIATE` writes. Each batch validates before writing, deduplicates by evidence hash, checks the capacity bound, and stores evidence plus audit events in one transaction. The database stores a separate SHA-256 digest for the complete serialized evidence payload; that digest is included in the audit event hash chain and rechecked against the stored payload on startup and through `/audit/verify`. SQLite triggers make evidence and audit rows append-only through the application connection. A schema-v1 migration first verifies the legacy audit chain and row relationships before adding payload digests; a broken legacy chain is rejected without advancing the schema version. Capacity overflow is rejected; old evidence is never silently deleted.
+
+The hash chain is tamper-evident, not an external WORM ledger: an administrator able to modify the database file and schema can remove triggers or rewrite the database and recompute hashes. The verifier detects changed payloads, changed audit events, missing rows, duplicate audit references, and sequence gaps when the expected chain remains intact. For stronger evidentiary guarantees, add independently held signatures or external immutable storage. SQLite's local transactions serialize concurrent writers on a shared database file; they do not provide tenant isolation across the existing single shared Core API key.
+
+The legacy JSON store remains useful for isolated single-writer local workflows. It is not the Core multi-process backend and still has no cross-process locking.
 
 ## Not included yet
 
