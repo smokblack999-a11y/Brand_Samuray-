@@ -12,7 +12,7 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 |---|---|---|---|
 | Runtime API/Worker DB role previously inherited privileged Postgres identity | CRITICAL | FIXED / VERIFIED IN PRIOR CI | Separate migration/runtime credentials, role demotion and DML-only grants |
 | Redis previously accepted unauthenticated connections | HIGH | FIXED / VERIFIED IN PRIOR CI | Redis password required; no host port published |
-| Unbounded HTTP request body | HIGH | CODE EXISTS — CI PENDING | 1 MiB default ASGI cap; handles Content-Length and chunked requests |
+| Unbounded HTTP request body | HIGH | FIXED / VERIFIED — CI PASS | 1 MiB default ASGI cap; handles Content-Length and chunked requests |
 | No application-level write throttling | MEDIUM | CODE EXISTS — CI PENDING | Redis Lua fixed-window limits for event writes, replay and ticket minting; fail-closed |
 | WebSocket browser Origin not checked | MEDIUM | CODE EXISTS — CI PENDING | Exact allowlist; browser Origin rejected if not configured |
 | WebSocket ticket is a query parameter | HIGH | BLOCKED | Ticket may leak into proxy/ingress/tracing logs. Uvicorn access log is disabled; no proxy config exists here |
@@ -39,7 +39,7 @@ The 1 MiB body cap and rate defaults are initial guardrails, not measured capaci
 
 The WebSocket ticket remains in the query string. Before remote exposure, verify that the actual reverse proxy and all observability layers redact the `ticket` parameter. Prefer a transport that does not place credentials in the URL if client compatibility allows.
 
-## Verification still required
+## Verified CI evidence\n\n- [GitHub Actions run 47539902168](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47539902168)\n- Tested commit: `da9ee734363fc7656403f749baa8a360701b5783`\n- PostgreSQL 16 + Redis 7 integration suite: **13 passed, 0 failed**\n- Python compile, Compose YAML validation, and `git diff --check`: PASS\n- Full Docker Compose build/startup: PASS\n- Migration container exit code: 0; API `/health`: PASS\n- Runtime DB role privilege assertions and Compose cleanup: PASS\n\n## Verification still required
 
 - Run this branch's static validation, PostgreSQL/Redis integration suite and full Compose startup.
 - Add cleanup/retention for expired and consumed tickets.
