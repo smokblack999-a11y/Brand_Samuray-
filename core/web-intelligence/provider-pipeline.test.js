@@ -409,3 +409,35 @@ test("async store writes serialize independent callers without blocking lock wai
   fs.rmSync(directory,{recursive:true,force:true});
  }
 });
+
+
+test("writer lock diagnostics distinguish active, stale-candidate and malformed locks without deleting them", () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-lock-inspect-"));
+ try {
+  const filePath=path.join(directory,"evidence.json");
+  const store=createLocalStore({filePath});
+  assert.deepEqual(store.inspectLock(),{locked:false,state:"unlocked",recoveryAllowed:false});
+  const lockPath=filePath+".lock";
+  fs.writeFileSync(lockPath,JSON.stringify({
+   version:1,pid:process.pid,hostname:os.hostname(),token:"private-token",acquiredAt:new Date().toISOString()
+  }),{mode:0o600});
+  const active=store.inspectLock();
+  assert.equal(active.locked,true);
+  assert.equal(active.state,"active");
+  assert.equal(active.owner.processState,"alive");
+  assert.equal("token" in active.owner,false);
+  assert.equal(active.recoveryAllowed,false);
+  fs.writeFileSync(lockPath,JSON.stringify({
+   version:1,pid:2147483647,hostname:os.hostname(),token:"private-token",acquiredAt:new Date().toISOString()
+  }),{mode:0o600});
+  const stale=store.inspectLock();
+  assert.equal(stale.state,"stale-candidate");
+  assert.equal(stale.recoveryAllowed,false);
+  assert.equal(fs.existsSync(lockPath),true);
+  fs.writeFileSync(lockPath,"not-json",{mode:0o600});
+  assert.equal(store.inspectLock().state,"invalid");
+  assert.equal(fs.existsSync(lockPath),true);
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
