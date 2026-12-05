@@ -26,7 +26,7 @@ Verified CI run:
 | Redis accepted unauthenticated connections inside the Compose network | HIGH | FIXED / VERIFIED | Redis `requirepass`, authenticated `REDIS_URL`, healthcheck authenticated; no host port published |
 | WebSocket ticket is carried in the URL query string | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Server accepts the ticket only in the first WebSocket frame; JavaScript SDK fetches it over authenticated HTTP and refuses query/fragment/credential-bearing socket URLs |
 | No WebSocket Origin allowlist | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Exact allowlist is checked before accept; Compose now passes WEBSOCKET_ALLOWED_ORIGINS to API. Origin-less native clients still rely on ticket authentication |
-| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI VERIFIED | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no separate WebSocket connection quota or plan-level monthly quota yet |
+| No endpoint rate limits or per-project quotas | HIGH | PARTIALLY FIXED / CI VERIFIED | Atomic Redis token bucket now applies per project to authenticated HTTP endpoints; no plan-level monthly quota yet |
 | Expired/used WebSocket ticket rows are not periodically purged | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | Worker deletes expired tickets and used tickets older than one day every ten minutes |
 | No explicit request-body size limit in the application | MEDIUM | INTEGRATION + COMPOSE CI VERIFIED | ASGI middleware rejects declared or streamed HTTP bodies above configurable 1 MiB default; ingress-level limits still required for defense in depth |
 | No TLS/reverse-proxy configuration in this Compose stack | HIGH for remote exposure | TEMPLATE EXISTS / NOT DEPLOYED | Optional Caddy overlay with automatic HTTPS, WebSocket proxying, security headers, persistent certificate state, and API health dependency. DNS, firewall, certificate issuance, and external scan remain unverified |
@@ -103,3 +103,8 @@ An optional Caddy 2.9.1 overlay and Caddyfile now provide automatic HTTPS, rever
 ## Backup/restore tooling
 
 Added `scripts/backup-postgres.sh` (custom-format pg_dump, restrictive file permissions, SHA-256 sidecar) and `scripts/verify-postgres-restore.sh` (restore into a newly created temporary database and verify required tables/counts; cleanup targets only that temporary database). The CI Compose job runs both against a disposable database. This is not an offsite disaster-recovery proof: encryption, remote storage, retention policy, and restore on a separate host remain unconfigured.
+
+
+## WebSocket connection quota
+
+Added a Redis sorted-set lease per project to enforce a distributed concurrent WebSocket cap (default 20). Leases are renewed every 20 seconds with a 60-second expiry, released on disconnect, and stale entries are pruned atomically during acquisition. If Redis cannot grant or renew a lease, the WebSocket is closed with 1013 rather than bypassing the cap. Integration tests cover per-project isolation, capacity rejection, renewal/release, and stale-lease reclamation. Plan-level monthly usage quotas remain unimplemented.
