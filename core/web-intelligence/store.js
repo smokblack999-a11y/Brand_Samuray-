@@ -49,7 +49,6 @@ function createLocalStore(options = {}) {
     }
   }
 
-  return Object.freeze({
     add(input) {
       return this.addMany([input])[0];
     },
@@ -80,7 +79,8 @@ function createLocalStore(options = {}) {
       }
       return results.map(result => ({ ...result, count: state.records.length }));
     },
-    list(limit = maxRecords) {
+  return Object.freeze({
+    add(input) { return addMany([input])[0]; },\n    addMany,\n    list(limit = maxRecords) {
       const safeLimit = Number.isSafeInteger(Number(limit)) && Number(limit) > 0
         ? Math.min(Number(limit), maxRecords)
         : maxRecords;
