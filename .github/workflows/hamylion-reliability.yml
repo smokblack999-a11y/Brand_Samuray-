@@ -37,8 +37,20 @@ jobs:
           assert "WEBSOCKET_ALLOWED_ORIGINS" in api_env
           assert "PROJECT_RATE_LIMIT_PER_MINUTE" in api_env
           assert "MAX_REQUEST_BODY_BYTES" in api_env
+          with open("hamylion-core/docker-compose.edge.yml", encoding="utf-8") as f:
+              edge = yaml.safe_load(f)
+          assert edge["services"]["caddy"]["image"] == "caddy:2.9.1-alpine"
+          assert "443:443" in edge["services"]["caddy"]["ports"]
           print("Compose structure and security environment: PASS")
           PY
+      - name: Validate Caddy TLS reverse-proxy configuration
+        run: |
+          docker run --rm \
+            -e HAMYLION_DOMAIN=api.example.test \
+            -e ACME_EMAIL=ops@example.test \
+            -v "$GITHUB_WORKSPACE/hamylion-core/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.9.1-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Whitespace validation
         run: git diff --check
 
