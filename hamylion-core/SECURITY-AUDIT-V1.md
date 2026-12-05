@@ -108,3 +108,8 @@ Added `scripts/backup-postgres.sh` (custom-format pg_dump, restrictive file perm
 ## WebSocket connection quota
 
 Added a Redis sorted-set lease per project to enforce a distributed concurrent WebSocket cap (default 20). Leases are renewed every 20 seconds with a 60-second expiry, released on disconnect, and stale entries are pruned atomically during acquisition. If Redis cannot grant or renew a lease, the WebSocket is closed with 1013 rather than bypassing the cap. Integration tests cover per-project isolation, capacity rejection, renewal/release, and stale-lease reclamation. Plan-level monthly usage quotas remain unimplemented.
+
+
+## Cross-process WebSocket delivery
+
+The API and Worker are separate Compose services, so an in-memory-only connection manager cannot deliver Worker events to API-owned sockets. Replaced the worker-side local broadcast assumption with Redis Pub/Sub request/ack transport. Every API process subscribes to the delivery channel, fans out to its local sockets, and publishes a per-request acknowledgement with the number of successful socket sends. Worker waits for API acknowledgements and treats zero successful sends as no destination, preserving retry behavior. Integration tests exercise this Redis path and verify the no-client case. This is still at-least-once delivery: process failure after a socket send but before the worker commits state can cause a duplicate; clients should deduplicate by event_id.
