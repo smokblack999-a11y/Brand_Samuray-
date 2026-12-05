@@ -115,7 +115,7 @@ app.use(
   ["/api/v1/web-intelligence", "/api/web-intelligence"],
   webIntelligenceAuth.authenticate,
   webIntelligenceRateLimit,
-  (req, res, next) => /^\\/(search|extract)\\/?$/.test(req.path)
+  (req, res, next) => (req.path === "/search" || req.path === "/extract")
     ? webIntelligenceProviderRateLimit(req, res, next)
     : next(),
   webIntelligenceRouter
