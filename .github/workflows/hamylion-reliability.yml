@@ -180,7 +180,7 @@ jobs:
       - name: Run isolated PostgreSQL backup and restore rehearsal
         run: |
           backup_output="$(bash ./scripts/backup-postgres.sh)"
-          backup_file="$(printf '%s\\n' "$backup_output" | sed -n 's/^Backup created: //p')"
+          backup_file="$(printf '%s\n' "$backup_output" | sed -n 's/^Backup created: //p')"
           test -n "$backup_file"
           bash ./scripts/verify-postgres-restore.sh "$backup_file"
       - name: Stop Compose stack
