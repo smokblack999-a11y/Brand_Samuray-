@@ -55,3 +55,20 @@ The verification command checks the marker, metadata, SHA-256 and archive struct
 The \`backup-restore\` job uses an ephemeral PostgreSQL 16 service, runs the repository migration runner, inserts one Event and matching Outbox row, creates a backup, restores it into a new database and checks the fixture. It also verifies that a corrupted archive and an already-populated restore target are rejected.
 
 A passing CI run establishes only that this controlled database round-trip works. It does not make HAMYLION production-ready.
+
+
+## Verified evidence
+
+The controlled PostgreSQL 16 rehearsal passed in [GitHub Actions run 47553430268](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47553430268), on code/workflow commit \`fa73808ae658949617d16990c515357b8cbcfa4a\`.
+
+Verified in that run:
+- the repository migration runner created the schema;
+- one test Event and its matching Outbox row were seeded;
+- the backup archive was created and validated;
+- archive was restored into a new empty \`restore_hamylion_ci\` database;
+- the fixture Event was present after restore;
+- a tampered archive was rejected by SHA-256 verification;
+- restore into an already-populated target was refused;
+- static checks, existing PostgreSQL/Redis reliability tests and full Compose startup also passed.
+
+This is a reproducible CI rehearsal, not an operational backup of the user's data, and not proof of Redis recovery or a production RPO/RTO.
