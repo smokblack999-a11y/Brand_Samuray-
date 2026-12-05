@@ -58,7 +58,8 @@ node --test web-intelligence/*.test.js
 - Only credential-free HTTP and HTTPS URLs are accepted.
 - Page text is stored as inert text. It is never interpreted as code or instructions.
 - No cookies, authorization headers, full HTML, or browser storage are collected.
-- Single-record and batch writes use a temporary file and atomic rename; the file is created with owner-only permissions where supported.\n- `addMany()` validates the complete batch first and commits it with one atomic replacement, preventing partial batches on validation or write failure. Batch size is capped at 100.
+- Single-record and batch writes use a temporary file and atomic rename; the file is created with owner-only permissions where supported.
+- `addMany()` validates the complete batch first and commits it with one atomic replacement, preventing partial batches on validation or write failure. Batch size is capped at 100.
 - Corrupt or unknown-version stores fail closed and are not overwritten.
 - Local storage permissions are not encryption. Device-level encryption and backups remain the operator's responsibility.
 - Supplier data is unverified by default. Price comparisons are meaningful only within the same currency and comparable product/quantity/terms.
@@ -79,7 +80,9 @@ The isolated provider layer lives in `provider-registry.js` and `evidence-pipeli
 - Providers must declare supported capabilities and implement the matching methods.
 - Providers register disabled by default; enabling one is an explicit operator action.
 - Calls receive an AbortSignal and have a bounded timeout.
-- Search/extract results are validated as a complete batch before persistence.\n- The pipeline requires the store's `addMany()` contract and commits each provider result batch in one atomic file replacement.\n- Caller cancellation is propagated to the provider; cancellation/timeout prevents the pipeline from proceeding to persistence.
+- Search/extract results are validated as a complete batch before persistence.
+- The pipeline requires the store's `addMany()` contract and commits each provider result batch in one atomic file replacement.
+- Caller cancellation is propagated to the provider; cancellation/timeout prevents the pipeline from proceeding to persistence.
 - Captured records retain provider ID and operation provenance; provider-derived records remain `unverified`.
 - No provider is bundled or activated by default. SpecStream credentials, network calls, and billing are not configured.
 
