@@ -306,7 +306,6 @@ test("local store serializes concurrent writers across separate Node processes",
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-evidence-lock-"));
  try {
   const filePath=path.join(directory,"evidence.json");
-  const storeModule=require.resolve("./store");
   const childSource=[
    'const {createLocalStore}=require('+JSON.stringify(require.resolve("./store"))+');',
    'const store=createLocalStore({filePath:process.argv[1],lockTimeoutMs:10000});',
