@@ -77,3 +77,8 @@ Limitations:
 - Reverse-proxy body limits and TLS remain required.
 
 Verification: code and tests committed; CI result must be checked before marking VERIFIED.
+
+
+## SDK compatibility note
+
+The JavaScript SDK `connect()` method has been updated to fetch a one-time ticket over authenticated HTTP and send it in the first WebSocket frame. It no longer puts the API key or ticket in the WebSocket URL. External clients not using this SDK must adopt the same handshake. This SDK change is CODE EXISTS pending automated verification.
