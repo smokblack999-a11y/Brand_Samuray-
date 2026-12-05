@@ -35,8 +35,8 @@ class ProviderRegistry {
     const aborted=new Promise((_,reject)=>{ rejectAbort=reject; });
     const onAbort=()=>{
       const failure=err("REQUEST_ABORTED","Provider request was aborted by the caller");
-      controller.abort(failure);
       rejectAbort(failure);
+      controller.abort(failure);
     };
     if (externalSignal) externalSignal.addEventListener("abort",onAbort,{once:true});
     try {
