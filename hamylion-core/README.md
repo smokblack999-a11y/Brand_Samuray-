@@ -76,6 +76,22 @@ The API is bound to `127.0.0.1:8000` by default. `WEBSOCKET_ALLOWED_ORIGINS`, `P
 
 The JavaScript SDK `connect()` method is asynchronous and retrieves/sends the ticket automatically.
 
+## PostgreSQL backup and isolated restore rehearsal
+
+Create a local custom-format backup with owner-only permissions and a SHA-256 sidecar:
+
+```sh
+bash scripts/backup-postgres.sh
+```
+
+Verify a backup by restoring it into a newly created temporary database (the script drops only that temporary database on exit):
+
+```sh
+bash scripts/verify-postgres-restore.sh backups/hamylion-YYYYMMDDTHHMMSSZ.dump
+```
+
+The CI Compose job runs this backup/restore rehearsal against its disposable PostgreSQL instance. This validates the script and a same-instance restore path; it does not prove off-host disaster recovery. Backups can contain customer and business data: keep them outside Git, restrict access, encrypt them before off-host transfer, and test restore onto a separate host before production. No remote backup provider, paid storage, or automated retention/deletion is configured.
+
 ## Optional TLS edge (prepared, not deployed)
 
 The default Compose stack keeps the API bound to host loopback. An optional Caddy overlay is provided; it is not enabled by the default command and has not been exposed to the public internet.
