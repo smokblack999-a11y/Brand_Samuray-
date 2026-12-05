@@ -25,15 +25,37 @@ class ProviderRegistry {
     if(!e) throw err("PROVIDER_NOT_FOUND","Provider not found");
     if(!e.enabled) throw err("PROVIDER_DISABLED","Provider is disabled");
     if(!e.capabilities.includes(operation)) throw err("CAPABILITY_UNSUPPORTED","Unsupported provider capability");
+    const externalSignal=options.signal;
+    if (externalSignal && typeof externalSignal.addEventListener!=="function") throw err("INVALID_ABORT_SIGNAL","signal must be an AbortSignal");
+    if (externalSignal?.aborted) throw err("REQUEST_ABORTED","Provider request was aborted before dispatch");
     const timeoutMs=Number.isSafeInteger(options.timeoutMs)&&options.timeoutMs>0?Math.min(options.timeoutMs,120000):20000;
     const controller=new AbortController();
     let timer;
+    let rejectAbort;
+    const aborted=new Promise((_,reject)=>{ rejectAbort=reject; });
+    const onAbort=()=>{
+      const failure=err("REQUEST_ABORTED","Provider request was aborted by the caller");
+      controller.abort(failure);
+      rejectAbort(failure);
+    };
+    if (externalSignal) externalSignal.addEventListener("abort",onAbort,{once:true});
     try {
-      return await Promise.race([
-        Promise.resolve().then(()=>e.provider[operation](input,{signal:controller.signal,requestId:options.requestId||null})),
-        new Promise((_,reject)=>{ timer=setTimeout(()=>{const failure=err("PROVIDER_TIMEOUT","Provider request timed out");controller.abort(failure);reject(failure);},timeoutMs); })
-      ]);
-    } finally { clearTimeout(timer); }
+      const timedOut=new Promise((_,reject)=>{
+        timer=setTimeout(()=>{
+          const failure=err("PROVIDER_TIMEOUT","Provider request timed out");
+          controller.abort(failure);
+          reject(failure);
+        },timeoutMs);
+      });
+      const operationResult=Promise.resolve().then(()=>{
+        if (controller.signal.aborted) throw controller.signal.reason || err("REQUEST_ABORTED","Provider request was aborted");
+        return e.provider[operation](input,{signal:controller.signal,requestId:options.requestId||null});
+      });
+      return await Promise.race([operationResult,timedOut,aborted]);
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener("abort",onAbort);
+    }
   }
 }
 module.exports={ProviderRegistry};
