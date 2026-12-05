@@ -176,6 +176,49 @@ async def test_two_workers_cannot_claim_same_event(isolated_services):
     assert sum(result is not None for result in results) == 1
 
 
+def test_websocket_origin_allowlist_is_exact():
+    from app.main import websocket_origin_allowed
+
+    allowed = {"https://console.example.com", "https://admin.example.com"}
+    assert websocket_origin_allowed("https://console.example.com", allowed)
+    assert not websocket_origin_allowed("https://console.example.com.evil.test", allowed)
+    assert not websocket_origin_allowed("http://console.example.com", allowed)
+    assert websocket_origin_allowed(None, allowed)
+    assert not websocket_origin_allowed("https://console.example.com", set())
+
+
+@pytest.mark.asyncio
+async def test_websocket_ticket_cleanup_removes_expired_and_old_used_rows(isolated_services):
+    sessions = isolated_services["sessions"]
+    now = datetime.utcnow()
+    async with sessions() as session:
+        session.add_all([
+            WebSocketTicket(
+                token_hash=hashlib.sha256(uuid4().hex.encode()).hexdigest(),
+                project_id="integration-project",
+                expires_at=now - timedelta(seconds=1),
+            ),
+            WebSocketTicket(
+                token_hash=hashlib.sha256(uuid4().hex.encode()).hexdigest(),
+                project_id="integration-project",
+                expires_at=now + timedelta(days=1),
+                used_at=now - timedelta(days=2),
+            ),
+            WebSocketTicket(
+                token_hash=hashlib.sha256(uuid4().hex.encode()).hexdigest(),
+                project_id="integration-project",
+                expires_at=now + timedelta(seconds=45),
+            ),
+        ])
+        await session.commit()
+
+    await worker_module.cleanup_websocket_tickets()
+
+    async with sessions() as session:
+        remaining = await session.scalar(select(func.count()).select_from(WebSocketTicket))
+    assert remaining == 1
+
+
 @pytest.mark.asyncio
 async def test_websocket_ticket_is_single_use_under_concurrency(isolated_services):
     sessions = isolated_services["sessions"]
