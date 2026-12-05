@@ -14,7 +14,7 @@ from .config import settings
 from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
-from .websocket import manager
+from .websocket import manager, websocket_pubsub_listener
 from .websocket_limits import acquire as acquire_websocket_lease, release as release_websocket_lease, renew as renew_websocket_lease
 from .security import RequestBodyLimitMiddleware
 
@@ -32,6 +32,15 @@ app.add_middleware(RequestBodyLimitMiddleware, max_bytes=settings.MAX_REQUEST_BO
 async def startup():
     # Schema is provisioned by the one-shot migration service before API startup.
     await ensure_bootstrap_project()
+    app.state.websocket_pubsub_task = asyncio.create_task(websocket_pubsub_listener())
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    task = getattr(app.state, "websocket_pubsub_task", None)
+    if task is not None:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @app.get("/health")
