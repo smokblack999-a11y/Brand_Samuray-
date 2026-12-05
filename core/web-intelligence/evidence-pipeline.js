@@ -100,8 +100,8 @@ function createEvidencePipeline({ registry, store, maxResults = 25 } = {}) {
 
   return Object.freeze({
     search(providerId, query, runOptions) {
-      if (typeof query !== "string" || !query.trim()) {
-        throw err("INVALID_QUERY", "Query must not be empty");
+      if (typeof query !== "string" || !query.trim() || query.trim().length > 2000) {
+        throw err("INVALID_QUERY", "Query must contain 1-2000 characters");
       }
       return capture(providerId, "search", query.trim(), runOptions);
     },
