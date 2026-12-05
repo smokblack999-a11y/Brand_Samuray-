@@ -13,7 +13,7 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
-const { ProviderRegistry } = require("./web-intelligence/provider-registry");
+const webIntelligenceRegistry = require("./web-intelligence/runtime");
 const { createWebIntelligenceRouter } = require("./web-intelligence/core-router");
 
 const app = express();
@@ -82,7 +82,6 @@ const webIntelligenceRateLimit = createRateLimiter({
   windowMs: Math.max(1000, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS || 60000)),
   max: Math.max(1, Number(process.env.WEB_INTELLIGENCE_RATE_LIMIT_MAX || 20))
 });
-const webIntelligenceRegistry = new ProviderRegistry();
 const webIntelligenceRouter = createWebIntelligenceRouter({
   rootDir: WEB_INTELLIGENCE_DATA_DIR,
   registry: webIntelligenceRegistry,
