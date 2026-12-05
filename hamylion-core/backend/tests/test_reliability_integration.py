@@ -20,7 +20,7 @@ from app.auth import validate_api_key
 from app.config import settings
 from app.main import app
 from app.models import Base, Event, Outbox, WebSocketTicket
-from app.websocket import manager, websocket_pubsub_listener
+from app.websocket import listener_ready, manager, websocket_pubsub_listener
 from app.outbox import publish_batch
 from app.queue import DEAD_LETTER_STREAM
 
@@ -295,6 +295,7 @@ async def test_worker_websocket_broadcast_reaches_api_process_via_redis(isolated
                 break
             await asyncio.sleep(0.05)
         assert subscribed, "API listener did not subscribe to Redis delivery channel"
+        assert listener_ready.is_set()
 
         delivered = await manager.broadcast(
             "pubsub-project",
@@ -305,7 +306,18 @@ async def test_worker_websocket_broadcast_reaches_api_process_via_redis(isolated
     finally:
         listener.cancel()
         await asyncio.gather(listener, return_exceptions=True)
+        assert not listener_ready.is_set()
         await manager.disconnect("pubsub-project", socket)
+
+
+@pytest.mark.asyncio
+async def test_health_returns_503_until_redis_delivery_listener_is_ready(isolated_services):
+    from fastapi import HTTPException
+
+    listener_ready.clear()
+    with pytest.raises(HTTPException) as exc:
+        await main_module.health()
+    assert exc.value.status_code == 503
 
 
 @pytest.mark.asyncio
