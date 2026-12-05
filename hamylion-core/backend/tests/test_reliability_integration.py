@@ -102,6 +102,15 @@ async def test_outbox_survives_redis_failure_and_publishes_after_recovery(isolat
     test_redis = isolated_services["redis"]
     event_id = "evt_" + uuid4().hex
     async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="test",
+            payload={},
+            status="queued",
+            attempts=0,
+            idempotency_key=uuid4().hex,
+        ))
         session.add(Outbox(
             id="obx_" + uuid4().hex,
             event_id=event_id,
@@ -356,6 +365,15 @@ async def test_outbox_crash_after_xadd_recovers_with_documented_duplicate(isolat
     test_redis = isolated_services["redis"]
     event_id = "evt_" + uuid4().hex
     async with sessions() as session:
+        session.add(Event(
+            id=event_id,
+            project_id="integration-project",
+            event_type="crash_test",
+            payload={},
+            status="queued",
+            attempts=0,
+            idempotency_key=uuid4().hex,
+        ))
         session.add(Outbox(
             id="obx_" + uuid4().hex,
             event_id=event_id,
