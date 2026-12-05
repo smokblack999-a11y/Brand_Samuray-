@@ -9,12 +9,13 @@ from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocket
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from . import queue
 from .auth import ensure_bootstrap_project, validate_api_key
 from .config import settings
 from .db import SessionLocal
 from .models import Event, Outbox, WebSocketTicket
 from .schemas import EventRequest, EventResponse
-from .websocket import manager, websocket_pubsub_listener
+from .websocket import listener_ready, manager, websocket_pubsub_listener
 from .websocket_limits import acquire as acquire_websocket_lease, release as release_websocket_lease, renew as renew_websocket_lease
 from .security import RequestBodyLimitMiddleware
 
@@ -45,7 +46,13 @@ async def shutdown():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "hamylion-core", "version": "3.1.0"}
+    if not listener_ready.is_set():
+        raise HTTPException(status_code=503, detail="WebSocket delivery listener is not ready")
+    try:
+        await queue.redis_client.ping()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Redis is unavailable") from exc
+    return {"status": "ok", "service": "hamylion-core", "version": "3.1.0", "websocket_delivery": "ready"}
 
 
 def _event_dict(event: Event) -> dict:
