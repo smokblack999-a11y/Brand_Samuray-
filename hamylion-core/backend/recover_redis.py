@@ -59,6 +59,10 @@ async def _verify_completed(marker: str, keys: dict[str, str]) -> dict:
 
     expected_events = set(await redis_client.smembers(keys["inventory_events"]))
     expected_deadletters = set(await redis_client.smembers(keys["inventory_deadletters"]))
+    if len(expected_events) != int(metadata.get("events", -1)):
+        raise RuntimeError("Redis rebuild event inventory is missing or inconsistent")
+    if len(expected_deadletters) != int(metadata.get("deadletters", -1)):
+        raise RuntimeError("Redis rebuild dead-letter inventory is missing or inconsistent")
     actual_events = await _stream_ids(settings.STREAM) if expected_events else set()
     actual_deadletters = await _stream_ids(DEAD_LETTER_STREAM) if expected_deadletters else set()
 
