@@ -115,7 +115,8 @@ function verifyEvidenceFiles(input, reportPath) {
 
 function main(argv = process.argv) {
   if (argv.length !== 3) {
-    process.stderr.write("Usage: npm run quality-gate -- <report.json>\n");
+    process.stderr.write("Usage: npm run quality-gate -- <report.json>
+");
     return EXIT.INVALID;
   }
   try {
@@ -126,7 +127,25 @@ function main(argv = process.argv) {
       error.code = "QUALITY_REPORT_FIELD_UNKNOWN";
       throw error;
     }
-    if (input.schemaVersion !== undefined && input.schemaVersion !== 1) {\n      const error = new Error("Unsupported report schemaVersion");\n      error.code = "QUALITY_REPORT_SCHEMA_INVALID";\n      throw error;\n    }\n    if (input.measurement !== undefined) {\n      const meta = input.measurement;\n      const required = ["method", "baselineCapturedAt", "candidateCapturedAt", "baselineSourceRef", "candidateSourceRef", "baselineSnapshotSha256", "candidateSnapshotSha256"];\n      if (!meta || typeof meta !== "object" || Array.isArray(meta) || Object.keys(meta).length !== required.length ||\n          required.some(key => !Object.hasOwn(meta, key)) || meta.method !== "median-of-raw-samples" ||\n          !/^[a-f0-9]{64}$/.test(meta.baselineSnapshotSha256) || !/^[a-f0-9]{64}$/.test(meta.candidateSnapshotSha256) ||\n          typeof meta.baselineSourceRef !== "string" || typeof meta.candidateSourceRef !== "string" ||\n          !Number.isFinite(Date.parse(meta.baselineCapturedAt)) || !Number.isFinite(Date.parse(meta.candidateCapturedAt))) {\n        const error = new Error("Measurement metadata is invalid");\n        error.code = "QUALITY_MEASUREMENT_METADATA_INVALID";\n        throw error;\n      }\n    }\n    const evaluated = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
+    if (input.schemaVersion !== undefined && input.schemaVersion !== 1) {
+      const error = new Error("Unsupported report schemaVersion");
+      error.code = "QUALITY_REPORT_SCHEMA_INVALID";
+      throw error;
+    }
+    if (input.measurement !== undefined) {
+      const meta = input.measurement;
+      const required = ["method", "baselineCapturedAt", "candidateCapturedAt", "baselineSourceRef", "candidateSourceRef", "baselineSnapshotSha256", "candidateSnapshotSha256"];
+      if (!meta || typeof meta !== "object" || Array.isArray(meta) || Object.keys(meta).length !== required.length ||
+          required.some(key => !Object.hasOwn(meta, key)) || meta.method !== "median-of-raw-samples" ||
+          !/^[a-f0-9]{64}$/.test(meta.baselineSnapshotSha256) || !/^[a-f0-9]{64}$/.test(meta.candidateSnapshotSha256) ||
+          typeof meta.baselineSourceRef !== "string" || typeof meta.candidateSourceRef !== "string" ||
+          !Number.isFinite(Date.parse(meta.baselineCapturedAt)) || !Number.isFinite(Date.parse(meta.candidateCapturedAt))) {
+        const error = new Error("Measurement metadata is invalid");
+        error.code = "QUALITY_MEASUREMENT_METADATA_INVALID";
+        throw error;
+      }
+    }
+    const evaluated = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
     verifyEvidenceFiles(input, argv[2]);
     const report = {
       ...evaluated,
@@ -136,12 +155,14 @@ function main(argv = process.argv) {
         verifiedArtifactCount: input.metrics.length
       }
     };
-    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(report, null, 2) + "
+");
     if (report.decision === "ACCEPT") return EXIT.ACCEPT;
     if (report.decision === "HOLD") return EXIT.HOLD;
     return EXIT.REJECT;
   } catch (error) {
-    process.stderr.write((error.code || "QUALITY_GATE_ERROR") + ": " + error.message + "\n");
+    process.stderr.write((error.code || "QUALITY_GATE_ERROR") + ": " + error.message + "
+");
     return EXIT.INVALID;
   }
 }
