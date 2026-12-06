@@ -106,6 +106,7 @@ The analyzer currently counts three deterministic heuristic rules: deferred-work
 Local invocation from `core/`:
 
 ```bash
+mkdir -p ./private && chmod 700 ./private
 npm run quality-maintainability -- --root . --out ./private/maintainability.json --commit <40-char-commit-sha> --source-ref static-analysis://local/run/<run-id>
 ```
 
@@ -122,7 +123,7 @@ The importer accepts a normalized, privacy-filtered JSON export. It does not con
   "asOf": "<UTC timestamp after every included attribution window has closed>",
   "records": [
     {
-      "leadKey": "<opaque pseudonymous key, 8-128 characters>",
+      "leadKey": "<64-character hexadecimal HMAC-SHA-256 pseudonym>",
       "qualifiedAt": "<UTC qualification timestamp>",
       "revenueKzt": 0
     }
@@ -130,11 +131,12 @@ The importer accepts a normalized, privacy-filtered JSON export. It does not con
 }
 ```
 
-This is a schema illustration, not real commercial evidence. Each record represents one qualified lead; `revenueKzt` is the sum actually attributed to that lead inside the stated window. A zero is retained for a qualified lead with no realized revenue. Duplicate keys, PII-like keys, extra fields, non-KZT amounts, negative/fractional amounts, malformed dates and leads whose attribution window has not fully elapsed are rejected. The importer outputs per-lead revenue samples but does not retain lead keys or other customer identifiers. The input must already be pseudonymized and contain no names, email addresses, phone numbers or free-text notes.
+This is a schema illustration, not real commercial evidence. Each record represents one qualified lead; `revenueKzt` is the sum actually attributed to that lead inside the stated window. A zero is retained for a qualified lead with no realized revenue. Duplicate keys, PII-like keys, extra fields, non-KZT amounts, negative/fractional amounts, malformed dates and leads whose attribution window has not fully elapsed are rejected. The importer outputs per-lead revenue samples but does not retain lead keys or other customer identifiers. Lead keys must be generated as HMAC-SHA-256 pseudonyms using a secret kept outside the export; a plain unsalted hash of a phone number or email is not sufficient. The input must contain no names, email addresses, phone numbers or free-text notes.
 
 Run from `core/`:
 
 ```bash
+mkdir -p ./private && chmod 700 ./private
 npm run quality-commercial-import -- --input ./private/crm-export.json --out ./private/commercial.json
 ```
 
