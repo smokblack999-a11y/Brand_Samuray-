@@ -441,3 +441,29 @@ test("writer lock diagnostics distinguish active, stale-candidate and malformed 
   fs.rmSync(directory,{recursive:true,force:true});
  }
 });
+
+
+test("writer lock diagnostics detect PID reuse using process start identity", () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-lock-pid-reuse-"));
+ try {
+  const filePath=path.join(directory,"evidence.json");
+  const store=createLocalStore({filePath});
+  const lockPath=filePath+".lock";
+  fs.writeFileSync(lockPath,JSON.stringify({
+   version:2,pid:process.pid,hostname:os.hostname(),processStartToken:"0",
+   token:"01234567-89ab-cdef-0123-456789abcdef",acquiredAt:new Date().toISOString()
+  }),{mode:0o600});
+  const result=store.inspectLock();
+  assert.equal(result.state,"stale-candidate");
+  assert.equal(result.owner.processState,"not-running");
+  assert.equal(result.recoveryAllowed,false);
+  assert.equal(fs.existsSync(lockPath),true);
+  fs.writeFileSync(lockPath,JSON.stringify({
+   version:2,pid:process.pid,hostname:os.hostname(),processStartToken:null,
+   token:"01234567-89ab-cdef-0123-456789abcdef",acquiredAt:"not-a-date"
+  }),{mode:0o600});
+  assert.equal(store.inspectLock().state,"invalid");
+ } finally {
+  fs.rmSync(directory,{recursive:true,force:true});
+ }
+});
