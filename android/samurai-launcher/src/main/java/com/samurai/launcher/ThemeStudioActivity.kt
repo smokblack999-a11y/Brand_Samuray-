@@ -160,6 +160,18 @@ class ThemeStudioActivity : Activity() {
             val targetText = color(textInput, current.text)
             val targetMuted = color(mutedInput, current.muted)
             previewAnimator?.cancel()
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                preview.background = panel(targetSurface, targetBorder, radius.progress + 4)
+                previewLabel.setTextColor(targetAccent)
+                previewTitle.setTextColor(targetText)
+                previewCaption.setTextColor(targetMuted)
+                previewSurfaceColor = targetSurface
+                previewBorderColor = targetBorder
+                previewAccentColor = targetAccent
+                previewTextColor = targetText
+                previewMutedColor = targetMuted
+                return
+            }
             previewAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 220L
                 addUpdateListener { animation ->
