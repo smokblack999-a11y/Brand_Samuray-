@@ -110,6 +110,7 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
   const grouped = new Map(DIMENSIONS.map(dimension => [dimension, []]));
   for (const metric of validated) grouped.get(metric.dimension).push(metric);
 
+  const rawUplifts = new Map();
   const dimensions = DIMENSIONS.map(dimension => {
     const items = grouped.get(dimension);
     if (items.length === 0) {
@@ -117,10 +118,11 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
     }
     const totalWeight = items.reduce((sum, metric) => sum + metric.weight, 0);
     const uplift = items.reduce((sum, metric) => sum + metricUplift(metric) * metric.weight, 0) / totalWeight;
+    rawUplifts.set(dimension, uplift);
     const regressedMetrics = items.filter(metric => metricUplift(metric) < 0).map(metric => metric.id);
     return {
       dimension,
-      status: uplift < 0 ? "REGRESSION" : uplift >= targetUplift ? "TARGET_MET" : "BELOW_TARGET",
+      status: uplift < 0 ? "REGRESSION" : uplift + 1e-12 >= targetUplift ? "TARGET_MET" : "BELOW_TARGET",
       uplift: round(uplift),
       metricCount: items.length,
       sampleCount: items.reduce((sum, metric) => sum + metric.sampleCount, 0),
@@ -130,10 +132,10 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
 
   const complete = dimensions.every(item => item.uplift !== null);
   const overallUplift = complete
-    ? dimensions.reduce((sum, item) => sum + item.uplift, 0) / dimensions.length
+    ? [...rawUplifts.values()].reduce((sum, value) => sum + value, 0) / dimensions.length
     : null;
-  const regressions = dimensions.filter(item => item.uplift !== null && item.uplift < 0);
-  const targetMet = complete && dimensions.every(item => item.uplift >= targetUplift);
+  const regressions = dimensions.filter(item => item.uplift !== null && rawUplifts.get(item.dimension) < 0);
+  const targetMet = complete && dimensions.every(item => rawUplifts.get(item.dimension) + 1e-12 >= targetUplift);
   const decision = regressions.length > 0 ? "REJECT" : targetMet ? "ACCEPT" : "HOLD";
 
   return deepFreeze({
