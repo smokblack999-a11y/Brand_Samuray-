@@ -117,15 +117,15 @@ function main(argv = process.argv, env = process.env) {
       runId: env.GITHUB_RUN_ID,
       runAttempt: env.GITHUB_RUN_ATTEMPT
     });
-    const output = path.join(process.env.RUNNER_TEMP || path.dirname(path.resolve(argv[3])), "samurai-x18-provenance.json");
+    const output = path.join(env.RUNNER_TEMP || path.dirname(path.resolve(argv[3])), "samurai-x18-provenance.json");
     const temporary = output + ".tmp-" + crypto.randomBytes(8).toString("hex");
     const fd = fs.openSync(temporary, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, 0o600);
     try {
       fs.writeFileSync(fd, JSON.stringify(manifest, null, 2) + "\n");
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
-    fs.linkSync(temporary, output);
-    fs.unlinkSync(temporary);
+    try { fs.linkSync(temporary, output); }
+    finally { try { fs.unlinkSync(temporary); } catch {} }
     process.stdout.write(JSON.stringify({ output, decision: manifest.decision, artifacts: manifest.artifacts.length, reportSha256: manifest.report.sha256 }) + "\n");
     return 0;
   } catch (error) {
