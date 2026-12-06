@@ -303,14 +303,14 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
     });
     await pool.query(`
       CREATE OR REPLACE FUNCTION x33_test_fail_settlement_ledger() RETURNS trigger
-      LANGUAGE plpgsql AS $
+      LANGUAGE plpgsql AS $x33$
       BEGIN
         IF NEW.tenant_id LIKE 'x33_fault_injection_%' AND NEW.operation::text = 'SETTLE' THEN
           RAISE EXCEPTION 'injected X33 settlement ledger failure';
         END IF;
         RETURN NEW;
       END;
-      $;
+      $x33$;
       DROP TRIGGER IF EXISTS x33_test_fail_settlement_ledger_trigger ON economic_ledger;
       CREATE TRIGGER x33_test_fail_settlement_ledger_trigger
       BEFORE INSERT ON economic_ledger
