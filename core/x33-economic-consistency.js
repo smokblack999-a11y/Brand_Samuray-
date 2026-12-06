@@ -104,7 +104,10 @@ class X33EconomicConsistency{
       if(String(row.tenant_id)!==String(tenantId))return this.tripAndThrow(client,tenantId,"RESERVATION_TENANT_MISMATCH",Err.INVARIANT_VIOLATION);
       if([STATUS.SETTLED,STATUS.SETTLED_WITH_OVERAGE,STATUS.SETTLED_AFTER_EXPIRY,STATUS.OVERFLOW_REJECTED].includes(String(row.status))){
         if(row.actual_amount_micro!=null && BigInt(row.actual_amount_micro)!==actual)throw codeError(Err.IDEMPOTENCY_CONFLICT,"settlement replay used a different actual amount");
-        await client.query("COMMIT");return rowResult(row,true);
+        const prior=await client.query("SELECT delta_spent_micro,delta_unbudgeted_micro FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation IN ('SETTLE','SETTLE_OVERAGE','SETTLE_AFTER_EXPIRY') ORDER BY ledger_id DESC LIMIT 1",[tenantId,reservationId]);
+        if(!prior.rowCount)return this.tripAndThrow(client,tenantId,"SETTLED_RESERVATION_LEDGER_MISSING",Err.INVARIANT_VIOLATION);
+        await client.query("COMMIT");
+        return {reservationId:String(reservationId),tenantId:String(tenantId),eventId:String(row.event_id),status:String(row.status),actualAmountMicro:String(row.actual_amount_micro),authorizedAmountMicro:String(prior.rows[0].delta_spent_micro),overageMicro:String(row.overage_micro==null?"0":row.overage_micro),unbudgetedMicro:String(prior.rows[0].delta_unbudgeted_micro),idempotentReplay:true};
       }
       const allocation=allocateSettlement({limit:budget.budget_limit_micro_kzt,spent:budget.spent_micro_kzt,committed:budget.committed_micro_kzt,reserved:row.reserved_amount_micro,actual,wasExpired:String(row.status)===STATUS.EXPIRED,expiredByTime:Boolean(row.expired_by_time)});
       const previousSpent=BigInt(budget.spent_micro_kzt),previousCommitted=BigInt(budget.committed_micro_kzt),previousUnbudgeted=BigInt(budget.unbudgeted_actual_micro_kzt),newUnbudgeted=previousUnbudgeted+allocation.unbudgetedDelta;

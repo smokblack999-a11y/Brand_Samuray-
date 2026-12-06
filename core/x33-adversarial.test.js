@@ -84,6 +84,32 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
     assert.equal(lateBeforeSweep.authorizedAmountMicro, "0");
     assert.equal(lateBeforeSweep.unbudgetedMicro, "900000");
 
+    const lateReplay = await engine.settle({}, exp.reservationId, "900000");
+    assert.deepEqual({
+      status: lateReplay.status,
+      actualAmountMicro: lateReplay.actualAmountMicro,
+      authorizedAmountMicro: lateReplay.authorizedAmountMicro,
+      overageMicro: lateReplay.overageMicro,
+      unbudgetedMicro: lateReplay.unbudgetedMicro,
+      idempotentReplay: lateReplay.idempotentReplay
+    }, {
+      status: lateBeforeSweep.status,
+      actualAmountMicro: lateBeforeSweep.actualAmountMicro,
+      authorizedAmountMicro: lateBeforeSweep.authorizedAmountMicro,
+      overageMicro: lateBeforeSweep.overageMicro,
+      unbudgetedMicro: lateBeforeSweep.unbudgetedMicro,
+      idempotentReplay: true
+    });
+    await assert.rejects(
+      () => engine.settle({}, exp.reservationId, "900001"),
+      error => error && error.code === Err.IDEMPOTENCY_CONFLICT
+    );
+    const lateLedgerCount = await pool.query(
+      "SELECT count(*)::int AS count FROM economic_ledger WHERE tenant_id=$1 AND reservation_id=$2 AND operation IN ('SETTLE','SETTLE_OVERAGE','SETTLE_AFTER_EXPIRY')",
+      [tenant, exp.reservationId]
+    );
+    assert.equal(lateLedgerCount.rows[0].count, 1);
+
     const directBudget = await pool.query(
       "SELECT spent_micro_kzt,committed_micro_kzt,unbudgeted_actual_micro_kzt FROM tenant_budgets WHERE tenant_id=$1",
       [tenant]
