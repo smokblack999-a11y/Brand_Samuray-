@@ -2,6 +2,7 @@ package com.samurai.launcher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SamuraiThemeColorsTest {
@@ -69,6 +70,37 @@ class SamuraiThemeColorsTest {
         assertEquals("graphite", applied.paletteId)
         assertEquals("normal", applied.toneMode)
         assertEquals(SamuraiTheme().accent, applied.accent)
+    }
+
+    @Test
+    fun allBuiltInPalettesMeetTextAndAccentContrastTargets() {
+        SamuraiThemePresets.all.forEach { palette ->
+            listOf(palette.normal, palette.deep).forEach { theme ->
+                assertTrue("Primary text contrast too low for ${palette.id}",
+                    contrastRatio(theme.text, theme.surface) >= 4.5)
+                assertTrue("Muted text contrast too low for ${palette.id}",
+                    contrastRatio(theme.muted, theme.surface) >= 4.5)
+                assertTrue("Accent contrast too low for ${palette.id}",
+                    contrastRatio(theme.accent, theme.background) >= 4.5)
+            }
+        }
+    }
+
+    private fun contrastRatio(first: Int, second: Int): Double {
+        val a = relativeLuminance(first)
+        val b = relativeLuminance(second)
+        val lighter = maxOf(a, b)
+        val darker = minOf(a, b)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    private fun relativeLuminance(color: Int): Double {
+        fun channel(shift: Int): Double {
+            val value = ((color shr shift) and 0xFF) / 255.0
+            return if (value <= 0.04045) value / 12.92
+                else Math.pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
     }
 
 }
