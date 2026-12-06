@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 const MAX_RECORDS = 10000;
 const MAX_REVENUE_KZT = 1000000000000;
-const LEAD_KEY = /^[A-Za-z0-9_-]{8,128}$/;
+const LEAD_KEY = /^[a-f0-9]{64}$/i;
 const SOURCE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[A-Za-z0-9._:/-]{1,500}$/;
 
 function fail(code, message) {
@@ -78,7 +78,8 @@ function normalizeExport(input, bytes, { capturedAt = new Date().toISOString() }
 
   const windowDays = positiveInteger(input.attributionWindowDays, "attributionWindowDays");
   const asOf = isoUtc(input.asOf, "asOf");
-  isoUtc(capturedAt, "capturedAt");
+  const captured = isoUtc(capturedAt, "capturedAt");
+  if (asOf > captured) fail("X18_COMMERCIAL_AS_OF_FUTURE", "asOf cannot be later than the evidence capture time");
 
   if (!Array.isArray(input.records) || input.records.length < 1 || input.records.length > MAX_RECORDS) {
     fail("X18_COMMERCIAL_RECORDS_INVALID", "Export must contain 1..10000 qualified lead records");
@@ -89,7 +90,7 @@ function normalizeExport(input, bytes, { capturedAt = new Date().toISOString() }
   for (const [index, record] of input.records.entries()) {
     exactKeys(record, ["leadKey", "qualifiedAt", "revenueKzt"], "records[" + index + "]");
     if (typeof record.leadKey !== "string" || !LEAD_KEY.test(record.leadKey)) {
-      fail("X18_COMMERCIAL_LEAD_KEY_INVALID", "Lead keys must be opaque pseudonymous identifiers, not names, emails or phone numbers");
+      fail("X18_COMMERCIAL_LEAD_KEY_INVALID", "Lead keys must be 64-character hexadecimal HMAC-SHA-256 pseudonyms, not raw identifiers");
     }
     const normalizedKey = record.leadKey.toLowerCase();
     if (seen.has(normalizedKey)) fail("X18_COMMERCIAL_DUPLICATE_LEAD", "Duplicate qualified lead key at record " + index);
@@ -119,10 +120,10 @@ function normalizeExport(input, bytes, { capturedAt = new Date().toISOString() }
   };
 }
 
-function writeReport({ input, output, capturedAt }) {
+function writeReport({ input, output }) {
   if (typeof output !== "string" || !output.trim()) fail("X18_COMMERCIAL_OUTPUT_REQUIRED", "Output path is required");
   const loaded = readInput(input);
-  const report = normalizeExport(loaded.value, loaded.bytes, { capturedAt });
+  const report = normalizeExport(loaded.value, loaded.bytes);
   const target = path.resolve(output);
   const parent = path.dirname(target);
   if (fs.realpathSync(parent) !== parent) fail("X18_COMMERCIAL_OUTPUT_UNSAFE", "Output parent contains symlink components");
@@ -148,7 +149,7 @@ function writeReport({ input, output, capturedAt }) {
 
 function parseArgs(argv) {
   const args = {};
-  const allowed = new Set(["--input", "--out", "--captured-at"]);
+  const allowed = new Set(["--input", "--out"]);
   for (let index = 2; index < argv.length; index += 2) {
     const key = argv[index], value = argv[index + 1];
     if (!value || !allowed.has(key) || Object.hasOwn(args, key)) {
@@ -166,7 +167,6 @@ function main(argv = process.argv) {
     const result = writeReport({
       input: args["--input"],
       output: args["--out"],
-      capturedAt: args["--captured-at"]
     });
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     return 0;
