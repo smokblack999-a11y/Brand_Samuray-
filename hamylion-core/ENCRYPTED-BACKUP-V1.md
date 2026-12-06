@@ -6,8 +6,15 @@ The maintenance-only backup image includes `age`. PostgreSQL custom-format outpu
 
 ## Key handling
 
-1. Generate an age key pair on a trusted admin device using `age-keygen`.
-2. Put only the public `age1...` recipient in the private server `.env` as `HAMYLION_BACKUP_AGE_RECIPIENT`.
+1. Generate an age key pair on a trusted admin device. From `hamylion-core/`:
+   ```sh
+   mkdir -p secrets
+   docker build -f backup/Dockerfile -t hamylion-backup .
+   docker run --rm -v "$PWD/secrets:/keys" --entrypoint age-keygen hamylion-backup -o /keys/age-identity
+   docker run --rm -v "$PWD/secrets:/keys:ro" --entrypoint age-keygen hamylion-backup -y /keys/age-identity
+   ```
+   The final command prints the public recipient. Store the private `secrets/age-identity` file in an independently protected/offline location.
+2. Put only the public `age1...` recipient in the private server `.env` as `HAMYLION_BACKUP_AGE_RECIPIENT`. The `.gitignore` and build-context `.dockerignore` exclude `secrets/`, `backups/`, and `.env`.
 3. Keep the private identity file offline or in a separately protected secret store. Never commit it, upload it to the backup volume, or expose it in CI logs.
 4. Build the maintenance image: `docker compose --profile maintenance build backup`.
 5. Create an encrypted backup: `docker compose --profile maintenance run --rm backup backup`.
