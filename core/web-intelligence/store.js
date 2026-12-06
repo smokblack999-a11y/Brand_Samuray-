@@ -318,9 +318,10 @@ function createLocalStore(options = {}) {
     if (!owner || ![1, 2].includes(owner.version) || !Number.isSafeInteger(owner.pid) ||
         owner.pid <= 0 || typeof owner.hostname !== "string" ||
         typeof owner.acquiredAt !== "string" || !Number.isFinite(Date.parse(owner.acquiredAt)) ||
-        typeof owner.token !== "string" || !/^[a-f0-9-]{36}$/i.test(owner.token) ||
+        typeof owner.token !== "string" ||
+        (owner.version === 2 && !/^[a-f0-9-]{36}$/i.test(owner.token)) ||
         (owner.version === 2 && owner.processStartToken !== null &&
-          typeof owner.processStartToken !== "string")) {
+          (typeof owner.processStartToken !== "string" || !/^\\d+$/.test(owner.processStartToken)))) {
       return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
     }
     let processState = "unknown";
@@ -328,9 +329,9 @@ function createLocalStore(options = {}) {
       try {
         process.kill(owner.pid, 0);
         const currentStartToken = readProcessStartToken(owner.pid);
-        if (owner.version === 2 && owner.processStartToken !== null &&
-            currentStartToken !== null && currentStartToken !== owner.processStartToken) {
-          processState = "not-running";
+        if (owner.version === 2 && owner.processStartToken !== null) {
+          processState = currentStartToken === null ? "unknown" :
+            currentStartToken !== owner.processStartToken ? "not-running" : "alive";
         } else {
           processState = "alive";
         }
