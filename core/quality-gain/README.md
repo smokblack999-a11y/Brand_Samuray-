@@ -18,7 +18,7 @@ It does not claim that a release has improved until the caller supplies measurem
 
 - `ACCEPT`: every dimension is at or above the configured target and no dimension regresses.
 - `HOLD`: evidence is incomplete or one or more dimensions are below target without a measured regression.
-- `REJECT`: at least one dimension regresses.
+- `REJECT`: any individual metric regresses, even if another metric in the same dimension could hide it in the weighted average.
 
 Each metric declares its direction (`higher` or `lower`), baseline, candidate, weight, sample count, unit, evidence reference, SHA-256 digest and UTC observation timestamp. Metrics are weighted only within their own dimension; the seven dimensions are weighted equally so one easy-to-improve area cannot hide a weak one.
 
