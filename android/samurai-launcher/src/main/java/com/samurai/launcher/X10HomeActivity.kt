@@ -42,6 +42,7 @@ class X10HomeActivity : Activity() {
     private lateinit var appGrid: GridLayout
     private lateinit var favoriteRow: LinearLayout
     private var wallpaperActive = false
+    private var renderedThemeSnapshot: SamuraiTheme? = null
     private var apps: List<AppEntry> = emptyList()
     private var liveCore: X10LiveCore? = null
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
@@ -70,7 +71,7 @@ class X10HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::root.isInitialized) {
-            buildHome()
+            if (renderedThemeSnapshot != theme) buildHome()
             refreshApps()
             startLiveCore()
         }
@@ -143,7 +144,7 @@ class X10HomeActivity : Activity() {
         rowOne.addView(featureCard("COMMAND CENTER", "СИСТЕМНЫЕ ПАНЕЛИ", t) {
             startActivity(Intent(this, X10ControlCenterActivity::class.java))
         }, weighted())
-        rowOne.addView(featureCard("AI COMMAND", "ЛОКАЛЬНЫЕ КОМАНДЫ", t) {
+        rowOne.addView(featureCard("X10 COMMAND", "ЛОКАЛЬНЫЕ КОМАНДЫ", t) {
             startActivity(Intent(this, X10CommandActivity::class.java))
         }, weighted(left = 8))
         content.addView(rowOne, fullWidth(bottom = 8))
@@ -193,6 +194,7 @@ class X10HomeActivity : Activity() {
         content.addView(search, fullWidth(top = 8, bottom = 10))
         appGrid = GridLayout(this).apply { columnCount = 4; useDefaultMargins = false }
         content.addView(appGrid, fullWidth())
+        renderedThemeSnapshot = t
         content.addView(label("LOCAL-FIRST  ·  NO TELEMETRY  ·  ENGINE OPTIONAL", 9f, t.muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.08f
