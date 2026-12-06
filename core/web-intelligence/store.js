@@ -26,6 +26,21 @@ function storeError(code, message) {
   return error;
 }
 
+function readProcessStartToken(pid) {
+  // Linux /proc stat field 22 distinguishes a live PID from a reused PID.
+  // On platforms without procfs, return null and retain conservative diagnostics.
+  try {
+    const stat = fs.readFileSync("/proc/" + String(pid) + "/stat", "utf8");
+    const close = stat.lastIndexOf(")");
+    if (close < 0) return null;
+    const fields = stat.slice(close + 1).trim().split(/\\s+/);
+    const startTime = fields[19];
+    return /^\\d+$/.test(startTime || "") ? startTime : null;
+  } catch {
+    return null;
+  }
+}
+
 function createLocalStore(options = {}) {
   if (!options.filePath || typeof options.filePath !== "string") {
     throw storeError("STORE_PATH_REQUIRED", "An explicit local filePath is required");
@@ -174,9 +189,10 @@ function createLocalStore(options = {}) {
           0o600
         );
         const owner = JSON.stringify({
-          version: 1,
+          version: 2,
           pid: process.pid,
           hostname: require("node:os").hostname(),
+          processStartToken: readProcessStartToken(process.pid),
           token,
           acquiredAt: new Date().toISOString()
         });
@@ -188,7 +204,8 @@ function createLocalStore(options = {}) {
       } catch (error) {
         if (fd !== null) {
           try { fs.closeSync(fd); } catch {}
-          try { fs.unlinkSync(lockPath); } catch {}
+          // Fail closed. A partial lock is diagnosable and must not be removed
+          // through a pathname that could have been replaced by another process.
         }
         if (!error || error.code !== "EEXIST") {
           throw storeError("STORE_LOCK_FAILED", "Could not acquire the evidence writer lock");
@@ -216,9 +233,10 @@ function createLocalStore(options = {}) {
           0o600
         );
         const owner = JSON.stringify({
-          version: 1,
+          version: 2,
           pid: process.pid,
           hostname: require("node:os").hostname(),
+          processStartToken: readProcessStartToken(process.pid),
           token,
           acquiredAt: new Date().toISOString()
         });
@@ -230,7 +248,8 @@ function createLocalStore(options = {}) {
       } catch (error) {
         if (fd !== null) {
           try { fs.closeSync(fd); } catch {}
-          try { fs.unlinkSync(lockPath); } catch {}
+          // Fail closed. A partial lock is diagnosable and must not be removed
+          // through a pathname that could have been replaced by another process.
         }
         if (!error || error.code !== "EEXIST") {
           throw storeError("STORE_LOCK_FAILED", "Could not acquire the evidence writer lock");
@@ -296,15 +315,25 @@ function createLocalStore(options = {}) {
       if (error instanceof SyntaxError) return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
       return Object.freeze({ locked: true, state: "unknown", recoveryAllowed: false });
     }
-    if (!owner || !Number.isSafeInteger(owner.pid) || typeof owner.hostname !== "string" ||
-        typeof owner.acquiredAt !== "string" || typeof owner.token !== "string") {
+    if (!owner || ![1, 2].includes(owner.version) || !Number.isSafeInteger(owner.pid) ||
+        owner.pid <= 0 || typeof owner.hostname !== "string" ||
+        typeof owner.acquiredAt !== "string" || !Number.isFinite(Date.parse(owner.acquiredAt)) ||
+        typeof owner.token !== "string" || !/^[a-f0-9-]{36}$/i.test(owner.token) ||
+        (owner.version === 2 && owner.processStartToken !== null &&
+          typeof owner.processStartToken !== "string")) {
       return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
     }
     let processState = "unknown";
     if (owner.hostname === require("node:os").hostname()) {
       try {
         process.kill(owner.pid, 0);
-        processState = "alive";
+        const currentStartToken = readProcessStartToken(owner.pid);
+        if (owner.version === 2 && owner.processStartToken !== null &&
+            currentStartToken !== null && currentStartToken !== owner.processStartToken) {
+          processState = "not-running";
+        } else {
+          processState = "alive";
+        }
       } catch (error) {
         processState = error && error.code === "ESRCH" ? "not-running" :
           error && error.code === "EPERM" ? "alive" : "unknown";
