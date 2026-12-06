@@ -88,7 +88,7 @@ services:
       dockerfile: backup/Dockerfile
     profiles: ["maintenance"]
     user: "0:0"
-    entrypoint: ["sh", "/usr/local/bin/hamylion-dr"]
+    entrypoint: ["/usr/local/bin/hamylion-dr"]
     environment:
       PGHOST: postgres
       PGPORT: "5432"
