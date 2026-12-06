@@ -65,6 +65,8 @@ jobs:
           node --check dual-ai/store.js
           node --check dual-ai/engine.js
           node --check agent-control.js
+          node --check quality-gain/engine.js
+          node --check quality-gain/cli.js
 
       - name: Unit tests
         run: npm test
