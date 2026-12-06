@@ -109,7 +109,11 @@ class EngineConnectionActivity : Activity() {
                         health.version,
                         if (health.plannerConfigured) tr("yes") else tr("no"),
                         health.maxActions
-                    )
+                    ) + "\nChromium runtime: " + when (health.browserReady) {
+                        true -> "READY · " + health.browserVersion
+                        false -> "NOT READY"
+                        null -> "NOT CHECKED · update Engine to expose /api/diagnostics"
+                    }
                 }.onFailure { error ->
                     tasksButton.isEnabled = false
                     status.text = if (error is ConnectionSaveException) {

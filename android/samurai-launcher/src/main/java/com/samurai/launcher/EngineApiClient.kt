@@ -15,8 +15,23 @@ data class EngineHealth(
     val version: String,
     val plannerConfigured: Boolean,
     val browser: String,
-    val maxActions: Int
+    val maxActions: Int,
+    val browserReady: Boolean?,
+    val browserVersion: String
 )
+
+internal data class EngineRuntimeStatus(val browserReady: Boolean?, val browserVersion: String)
+
+internal fun parseEngineRuntimeStatus(diagnostics: JSONObject?): EngineRuntimeStatus {
+    val browser = diagnostics?.optJSONObject("browser")
+        ?: return EngineRuntimeStatus(null, "NOT CHECKED")
+    if (!browser.has("available")) return EngineRuntimeStatus(null, "UNKNOWN")
+    val available = browser.optBoolean("available")
+    return EngineRuntimeStatus(
+        browserReady = available,
+        browserVersion = if (available) browser.optString("version", "UNKNOWN") else "UNAVAILABLE"
+    )
+}
 
 object EngineApiClient {
     internal const val MAX_RESPONSE_BYTES = 1_048_576
@@ -52,11 +67,17 @@ object EngineApiClient {
         require(health.optBoolean("ok", false)) { "Engine health check вернул ok=false" }
         // Authenticated route confirms the supplied token, not just network reachability.
         request("$endpoint/api/directions", token)
+        val diagnostics = runCatching {
+            JSONObject(request("$endpoint/api/diagnostics", token))
+        }.getOrNull()
+        val runtime = parseEngineRuntimeStatus(diagnostics)
         return EngineHealth(
             version = health.optString("version", "unknown"),
             plannerConfigured = health.optBoolean("planner_configured", false),
             browser = health.optString("browser", "unknown"),
-            maxActions = health.optInt("max_actions", 0)
+            maxActions = health.optInt("max_actions", 0),
+            browserReady = runtime.browserReady,
+            browserVersion = runtime.browserVersion
         )
     }
 

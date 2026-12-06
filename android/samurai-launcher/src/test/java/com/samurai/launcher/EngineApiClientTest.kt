@@ -69,6 +69,27 @@ class EngineApiClientTest {
     }
 
     @Test
+    fun browserDiagnosticsParseReadyRuntime() {
+        val status = parseEngineRuntimeStatus(JSONObject("""{"browser":{"available":true,"version":"Chromium 131"}}"""))
+        assertEquals(true, status.browserReady)
+        assertEquals("Chromium 131", status.browserVersion)
+    }
+
+    @Test
+    fun browserDiagnosticsParseUnavailableRuntime() {
+        val status = parseEngineRuntimeStatus(JSONObject("""{"browser":{"available":false,"error":"BrowserTypeLaunchError"}}"""))
+        assertEquals(false, status.browserReady)
+        assertEquals("UNAVAILABLE", status.browserVersion)
+    }
+
+    @Test
+    fun missingBrowserDiagnosticsRemainUnknownForOlderEngine() {
+        val status = parseEngineRuntimeStatus(null)
+        assertEquals(null, status.browserReady)
+        assertEquals("NOT CHECKED", status.browserVersion)
+    }
+
+    @Test
     fun dryRunDoesNotRequirePageContextConsent() {
         EngineApiClient.validateExecutionConsent("dry_run", false)
     }
