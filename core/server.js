@@ -87,6 +87,13 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+// Invalid credentials must be throttled before authentication; tenant quotas only
+// protect authenticated clients and cannot stop credential-guessing traffic.
+const webIntelligencePreAuthRateLimit = createRateLimiter({
+  windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX", 30, 1, 300),
+  maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX_BUCKETS", 10000, 100, 100000)
+});
 const webIntelligenceRateLimit = createRateLimiter({
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
   max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000),
@@ -113,6 +120,7 @@ const webIntelligenceRouter = createWebIntelligenceRouter({
 // /api/v1 is the versioned contract; the unversioned path remains a compatibility alias.
 app.use(
   ["/api/v1/web-intelligence", "/api/web-intelligence"],
+  webIntelligencePreAuthRateLimit,
   webIntelligenceAuth.authenticate,
   webIntelligenceRateLimit,
   (req, res, next) => (req.path === "/search" || req.path === "/extract")
