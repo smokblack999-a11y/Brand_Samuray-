@@ -92,3 +92,8 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 ## Release decision
 
 **NOT PRODUCTION READY.** PostgreSQL logical backup/restore and PostgreSQL-to-Redis Stream reconstruction are verified in controlled CI environments, but Redis AOF/off-host backup, automated detection, measured RPO/RTO and production recovery drills remain incomplete. No merge, PR, production deployment, paid service, or modification of the original working branch was performed.
+
+
+## Encrypted backup branch delta
+
+`security/hamylion-encrypted-backups-v1` adds age-encrypted PostgreSQL backup output and a separate restore rehearsal requiring an explicitly mounted private identity. It is isolated and not merged. The branch CI is responsible for validating backup creation, restore into a new empty database, and tamper rejection. Off-site replication, private-key escrow/rotation, scheduled drills, and measured RPO/RTO remain NOT IMPLEMENTED / NOT VERIFIED.
