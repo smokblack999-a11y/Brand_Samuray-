@@ -32,4 +32,43 @@ class SamuraiThemeColorsTest {
         assertEquals("#FF6A00", SamuraiThemeColors.toHex(theme.accent))
         assertEquals("#B13900", SamuraiThemeColors.toHex(theme.accentDeep))
     }
+    @Test
+    fun paletteLibraryContainsSixFamilies() {
+        assertEquals(6, SamuraiThemePresets.all.size)
+        assertEquals(
+            listOf("graphite", "ocean", "emerald", "violet", "crimson", "amber"),
+            SamuraiThemePresets.all.map { it.id }
+        )
+    }
+
+    @Test
+    fun everyPaletteHasDistinctNormalAndDeepToneSets() {
+        SamuraiThemePresets.all.forEach { palette ->
+            assertNotEquals(palette.normal.background, palette.deep.background)
+            assertNotEquals(palette.normal.surface, palette.deep.surface)
+            assertNotEquals(palette.normal.accent, palette.deep.accent)
+        }
+    }
+
+    @Test
+    fun applyingPresetPreservesUnrelatedLauncherPreferences() {
+        val base = SamuraiTheme(radiusDp = 21, language = "kk",
+            wallpaperUri = "content://wallpaper", buttonImageUri = "content://button")
+        val applied = SamuraiThemePresets.apply(base, "ocean", "deep")
+        assertEquals(21, applied.radiusDp)
+        assertEquals("kk", applied.language)
+        assertEquals("content://wallpaper", applied.wallpaperUri)
+        assertEquals("content://button", applied.buttonImageUri)
+        assertEquals("ocean", applied.paletteId)
+        assertEquals("deep", applied.toneMode)
+    }
+
+    @Test
+    fun unknownPaletteFallsBackToGraphiteAndNormalizesTone() {
+        val applied = SamuraiThemePresets.apply(SamuraiTheme(), "unknown", "invalid")
+        assertEquals("graphite", applied.paletteId)
+        assertEquals("normal", applied.toneMode)
+        assertEquals(SamuraiTheme().accent, applied.accent)
+    }
+
 }
