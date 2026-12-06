@@ -83,7 +83,9 @@ services:
 
   # On-demand maintenance only. No backup container starts in the normal stack.
   backup:
-    image: postgres:16
+    build:
+      context: .
+      dockerfile: backup/Dockerfile
     profiles: ["maintenance"]
     user: "0:0"
     entrypoint: ["sh", "/usr/local/bin/hamylion-dr"]
@@ -96,9 +98,9 @@ services:
       HAMYLION_BACKUP_DIR: /backups
       HAMYLION_BACKUP_UID: ${HAMYLION_BACKUP_UID:-1000}
       HAMYLION_BACKUP_GID: ${HAMYLION_BACKUP_GID:-1000}
+      HAMYLION_BACKUP_AGE_RECIPIENT: ${HAMYLION_BACKUP_AGE_RECIPIENT:?set HAMYLION_BACKUP_AGE_RECIPIENT in .env}
     volumes:
       - ./backups:/backups
-      - ./scripts/dr.sh:/usr/local/bin/hamylion-dr:ro
     depends_on:
       postgres:
         condition: service_healthy
