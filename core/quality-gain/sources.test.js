@@ -150,6 +150,7 @@ test("commercial adapter preserves zero-revenue observations and rejects negativ
   assert.deepEqual(S.adaptCommercial(base), [0, 2]);
   assert.throws(() => S.adaptCommercial({ ...base, currency: "USD" }), e => e.code === "X18_COMMERCIAL_SCHEMA_INVALID");
   assert.throws(() => S.adaptCommercial({ ...base, revenuePerQualifiedLeadSamples: [-1] }), e => e.code === "X18_SOURCE_SAMPLES_INVALID");
+  assert.throws(() => S.adaptCommercial({ ...base, revenuePerQualifiedLeadSamples: [1.5] }), e => e.code === "X18_COMMERCIAL_REVENUE_INVALID");
 });
 
 test("commercial importer output satisfies the source adapter without leaking lead keys", t => {
@@ -157,13 +158,13 @@ test("commercial importer output satisfies the source adapter without leaking le
     schemaVersion: 1, system: "CRM", currency: "KZT", attributionWindowDays: 30,
     asOf: "2026-12-01T00:00:00.000Z",
     records: [
-      { leadKey: "lead_000001", qualifiedAt: "2026-10-01T00:00:00.000Z", revenueKzt: 0 },
-      { leadKey: "lead_000002", qualifiedAt: "2026-10-15T00:00:00.000Z", revenueKzt: 15000 }
+      { leadKey: "a".repeat(64), qualifiedAt: "2026-10-01T00:00:00.000Z", revenueKzt: 0 },
+      { leadKey: "b".repeat(64), qualifiedAt: "2026-10-15T00:00:00.000Z", revenueKzt: 15000 }
     ]
   };
   const report = I.normalizeExport(input, Buffer.from(JSON.stringify(input)), { capturedAt: "2026-12-07T00:00:00.000Z" });
   assert.deepEqual(S.adaptCommercial(report), [0, 15000]);
-  assert.equal(JSON.stringify(report).includes("lead_000001"), false);
+  assert.equal(JSON.stringify(report).includes("a".repeat(64)), false);
 });
 
 test("benchmark refuses to invent an unpinned commit identity", () => { const previous = process.env.SAMURAI_COMMIT_SHA; delete process.env.SAMURAI_COMMIT_SHA; const original = process.env.GITHUB_SHA; delete process.env.GITHUB_SHA; assert.throws(() => B.runBenchmark(), /real 40-character commit SHA/); if (previous !== undefined) process.env.SAMURAI_COMMIT_SHA = previous; if (original !== undefined) process.env.GITHUB_SHA = original; });
