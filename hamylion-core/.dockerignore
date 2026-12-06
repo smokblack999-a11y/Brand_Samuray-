@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+backups/
+secrets/
+.git/
+**/__pycache__/
+**/*.pyc
