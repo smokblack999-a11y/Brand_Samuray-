@@ -44,9 +44,9 @@ class X10CommandActivity : Activity() {
         }
         root.addView(command, params())
         root.addView(button("ВЫПОЛНИТЬ КОМАНДУ", theme) { executeCommand() }, params())
-        root.addView(button("ПОИСК ПРИЛОЖЕНИЙ", theme) {
-            command.setText("найди ")
-            command.setSelection(command.text.length)
+        root.addView(button("ПОКАЗАТЬ ВСЕ ПРИЛОЖЕНИЯ", theme) {
+            command.setText("")
+            renderMatches("")
         }, params())
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(results, params())
