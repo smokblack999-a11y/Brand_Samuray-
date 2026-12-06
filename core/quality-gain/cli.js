@@ -120,11 +120,29 @@ function main(argv = process.argv) {
   }
   try {
     const input = readReport(argv[2]);
-    const allowed = new Set(["metrics", "targetUplift", "evidenceFiles"]);
+    const allowed = new Set(["schemaVersion", "metrics", "targetUplift", "evidenceFiles", "measurement"]);
     if (Object.keys(input).some(key => !allowed.has(key))) {
       const error = new Error("Unsupported top-level report field");
       error.code = "QUALITY_REPORT_FIELD_UNKNOWN";
       throw error;
+    }
+    if (input.schemaVersion !== undefined && input.schemaVersion !== 1) {
+      const error = new Error("Unsupported report schemaVersion");
+      error.code = "QUALITY_REPORT_SCHEMA_INVALID";
+      throw error;
+    }
+    if (input.measurement !== undefined) {
+      const meta = input.measurement;
+      const required = ["method", "baselineCapturedAt", "candidateCapturedAt", "baselineSourceRef", "candidateSourceRef", "baselineSnapshotSha256", "candidateSnapshotSha256"];
+      if (!meta || typeof meta !== "object" || Array.isArray(meta) || Object.keys(meta).length !== required.length ||
+          required.some(key => !Object.hasOwn(meta, key)) || meta.method !== "median-of-raw-samples" ||
+          !/^[a-f0-9]{64}$/.test(meta.baselineSnapshotSha256) || !/^[a-f0-9]{64}$/.test(meta.candidateSnapshotSha256) ||
+          typeof meta.baselineSourceRef !== "string" || typeof meta.candidateSourceRef !== "string" ||
+          !Number.isFinite(Date.parse(meta.baselineCapturedAt)) || !Number.isFinite(Date.parse(meta.candidateCapturedAt))) {
+        const error = new Error("Measurement metadata is invalid");
+        error.code = "QUALITY_MEASUREMENT_METADATA_INVALID";
+        throw error;
+      }
     }
     const evaluated = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
     verifyEvidenceFiles(input, argv[2]);

@@ -68,6 +68,7 @@ jobs:
           node --check quality-gain/engine.js
           node --check quality-gain/cli.js
           node --check quality-gain/provenance.js
+          node --check quality-gain/measurement.js
 
       - name: Unit tests
         run: npm test
