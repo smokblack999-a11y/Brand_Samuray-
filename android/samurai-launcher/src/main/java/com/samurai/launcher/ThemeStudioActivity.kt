@@ -1,6 +1,8 @@
 package com.samurai.launcher
 
 import android.app.Activity
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -139,17 +141,48 @@ class ThemeStudioActivity : Activity() {
         preview.addView(previewCaption)
         content.addView(preview, match().apply { topMargin = dp(14); bottomMargin = dp(14) })
 
+        var previewSurfaceColor = theme.surface
+        var previewBorderColor = theme.accentDeep
+        var previewAccentColor = theme.accent
+        var previewTextColor = theme.text
+        var previewMutedColor = theme.muted
+        var previewAnimator: ValueAnimator? = null
         fun refreshPreview() {
             val current = store.load()
             fun color(field: EditText, fallback: Int) =
                 SamuraiThemeColors.parseHex(field.text.toString(), fallback)
-            val bg = color(surfaceInput, current.surface)
-            val border = color(deepAccentInput, current.accentDeep)
-            val accent = color(accentInput, current.accent)
-            preview.background = panel(bg, border, radius.progress + 4)
-            previewLabel.setTextColor(accent)
-            previewTitle.setTextColor(color(textInput, current.text))
-            previewCaption.setTextColor(color(mutedInput, current.muted))
+            val targetSurface = color(surfaceInput, current.surface)
+            val targetBorder = color(deepAccentInput, current.accentDeep)
+            val targetAccent = color(accentInput, current.accent)
+            val targetText = color(textInput, current.text)
+            val targetMuted = color(mutedInput, current.muted)
+            previewAnimator?.cancel()
+            previewAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 220L
+                addUpdateListener { animation ->
+                    val fraction = animation.animatedValue as Float
+                    fun blend(from: Int, to: Int) =
+                        ArgbEvaluator().evaluate(fraction, from, to) as Int
+                    preview.background = panel(
+                        blend(previewSurfaceColor, targetSurface),
+                        blend(previewBorderColor, targetBorder),
+                        radius.progress + 4
+                    )
+                    previewLabel.setTextColor(blend(previewAccentColor, targetAccent))
+                    previewTitle.setTextColor(blend(previewTextColor, targetText))
+                    previewCaption.setTextColor(blend(previewMutedColor, targetMuted))
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        previewSurfaceColor = targetSurface
+                        previewBorderColor = targetBorder
+                        previewAccentColor = targetAccent
+                        previewTextColor = targetText
+                        previewMutedColor = targetMuted
+                    }
+                })
+                start()
+            }
         }
         val previewWatcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
