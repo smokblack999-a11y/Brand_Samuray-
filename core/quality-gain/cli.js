@@ -115,8 +115,7 @@ function verifyEvidenceFiles(input, reportPath) {
 
 function main(argv = process.argv) {
   if (argv.length !== 3) {
-    process.stderr.write("Usage: npm run quality-gate -- <report.json>
-");
+    process.stderr.write("Usage: npm run quality-gate -- <report.json>\n");
     return EXIT.INVALID;
   }
   try {
@@ -155,14 +154,12 @@ function main(argv = process.argv) {
         verifiedArtifactCount: input.metrics.length
       }
     };
-    process.stdout.write(JSON.stringify(report, null, 2) + "
-");
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     if (report.decision === "ACCEPT") return EXIT.ACCEPT;
     if (report.decision === "HOLD") return EXIT.HOLD;
     return EXIT.REJECT;
   } catch (error) {
-    process.stderr.write((error.code || "QUALITY_GATE_ERROR") + ": " + error.message + "
-");
+    process.stderr.write((error.code || "QUALITY_GATE_ERROR") + ": " + error.message + "\n");
     return EXIT.INVALID;
   }
 }
