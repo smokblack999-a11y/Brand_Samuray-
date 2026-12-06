@@ -321,7 +321,7 @@ function createLocalStore(options = {}) {
         typeof owner.token !== "string" ||
         (owner.version === 2 && !/^[a-f0-9-]{36}$/i.test(owner.token)) ||
         (owner.version === 2 && owner.processStartToken !== null &&
-          (typeof owner.processStartToken !== "string" || !/^\\d+$/.test(owner.processStartToken)))) {
+          (typeof owner.processStartToken !== "string" || !/^\d+$/.test(owner.processStartToken)))) {
       return Object.freeze({ locked: true, state: "invalid", recoveryAllowed: false });
     }
     let processState = "unknown";
