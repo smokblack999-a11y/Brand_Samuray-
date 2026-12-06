@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 
 BACKUP_DIR="${HAMYLION_BACKUP_DIR:-/backups}"
 
@@ -9,7 +9,7 @@ fail() {
 }
 
 require_tools() {
-  for tool in pg_dump pg_restore psql createdb sha256sum awk sed date chown; do
+  for tool in pg_dump pg_restore psql createdb sha256sum awk sed date chown age; do
     command -v "$tool" >/dev/null 2>&1 || fail "Required tool is missing: $tool"
   done
   : "${PGHOST:?Set PGHOST}"
@@ -67,17 +67,19 @@ backup() {
     chown "$uid:$gid" "$BACKUP_DIR"
   fi
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  archive="$BACKUP_DIR/hamylion_${stamp}_$$.dump"
+  archive="$BACKUP_DIR/hamylion_${stamp}_$.dump.age"
   tmp="$archive.tmp"
   tmp_hash="$archive.sha256.tmp"
   tmp_meta="$archive.meta.tmp"
   trap 'rm -f "$tmp" "$tmp_hash" "$tmp_meta"' EXIT HUP INT TERM
   [ ! -e "$archive" ] && [ ! -e "$archive.sha256" ] && [ ! -e "$archive.meta" ] && [ ! -e "$archive.complete" ] || fail "Backup archive or sidecar already exists: $archive"
 
+  : "${HAMYLION_BACKUP_AGE_RECIPIENT:?Set HAMYLION_BACKUP_AGE_RECIPIENT to an age public recipient}"
   # Refuse to snapshot an already inconsistent Event/Outbox graph.
   check_integrity "$PGDATABASE" >/dev/null
-  pg_dump --format=custom --no-owner --no-acl --file "$tmp" --dbname "$PGDATABASE"
-  pg_restore --list "$tmp" >/dev/null
+  # Stream plaintext directly into age; never write a plaintext dump to the backup volume.
+  pg_dump --format=custom --no-owner --no-acl --dbname "$PGDATABASE" | age --encrypt --recipient "$HAMYLION_BACKUP_AGE_RECIPIENT" --output "$tmp"
+  age --decrypt --identity "${HAMYLION_BACKUP_AGE_IDENTITY_FILE:-/run/age/identity}" "$tmp" | pg_restore --list - >/dev/null
   sha="$(sha256sum "$tmp" | awk '{print $1}')"
   printf '%s\n' "$sha" > "$tmp_hash"
   printf 'source_database=%s\ncreated_utc=%s\npg_dump_version=%s\n' \
@@ -119,7 +121,7 @@ restore_verify() {
     restore_*) ;;
     *) fail "Restore verification target must start with restore_" ;;
   esac
-  [ -f "$archive" ] || fail "Backup archive not found: $archive"
+  [ -f "$archive" ] || fail "Encrypted backup archive not found: $archive"
   [ -f "$archive.sha256" ] || fail "Backup checksum file is missing"
   [ -f "$archive.meta" ] || fail "Backup metadata file is missing"
   [ -f "$archive.complete" ] || fail "Backup completion marker is missing; archive is incomplete"
@@ -129,7 +131,14 @@ restore_verify() {
   expected_sha="$(cat "$archive.sha256")"
   actual_sha="$(sha256sum "$archive" | awk '{print $1}')"
   [ "$expected_sha" = "$actual_sha" ] || fail "Backup SHA-256 mismatch"
-  pg_restore --list "$archive" >/dev/null
+  identity="${HAMYLION_BACKUP_AGE_IDENTITY_FILE:-/run/age/identity}"
+  [ -r "$identity" ] || fail "Age identity file is not readable: $identity"
+  plain="${TMPDIR:-/tmp}/hamylion-restore-$.dump"
+  umask 077
+  trap 'rm -f "$plain"' EXIT HUP INT TERM
+  age --decrypt --identity "$identity" --output "$plain" "$archive"
+  chmod 600 "$plain"
+  pg_restore --list "$plain" >/dev/null
 
   # Never overwrite a populated database. This command intentionally does not drop it.
   object_count="$(psql -X -q -v ON_ERROR_STOP=1 -A -t --dbname "$target" -c "
@@ -141,7 +150,7 @@ restore_verify() {
   ")"
   [ "$object_count" = "0" ] || fail "Restore target is not empty ($object_count user objects); refusing to modify it"
 
-  pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname "$target" "$archive"
+  pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname "$target" "$plain"
   metrics="$(check_integrity "$target")"
   printf '{"status":"RESTORE_VERIFIED","source_database":"%s","target_database":"%s","integrity":%s}\n' \
     "$source_db" "$target" "$metrics"
