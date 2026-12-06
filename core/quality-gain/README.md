@@ -95,9 +95,59 @@ npm run quality-gate -- ./measurement-run-001/quality-report.json
 
 The source adapter derives seven explicitly named metrics: weighted npm audit health, CI job success rate, test pass rate, X18 evaluator latency, static-analysis health, CI evidence coverage and KZT revenue per qualified lead. Original source files are SHA-256 hashed and their names, byte lengths and digests are embedded in each snapshot and copied into per-metric evidence. Benchmark and CI snapshots must refer to the same commit. Baseline and candidate must use comparable tools, units, windows and configuration.
 
+## Maintainability and commercial source capture
+
+### Static maintainability evidence
+
+Core CI now runs `quality-gain/maintainability.js` without installing another package. It scans bounded JavaScript source files, excludes dependency/build/data directories, does not follow symlinks, pins the report to the exact Git commit and emits the existing `maintainability.json` adapter schema. The report is included in the CI source-evidence artifact.
+
+The analyzer currently counts three deterministic heuristic rules: deferred-work markers in comments (`TODO`, `FIXME`, `HACK`, `XXX`), source lines longer than 180 characters and files longer than 800 lines. The resulting diagnostic-density score is a **maintainability proxy**, not an AST-based complexity score, an ESLint/Sonar replacement or a complete code-quality verdict. Baseline and candidate must use the same analyzer version, file scope and rules. It adds no npm dependencies.
+
+Local invocation from `core/`:
+
+```bash
+mkdir -p ./private && chmod 700 ./private
+npm run quality-maintainability -- --root . --out ./private/maintainability.json --commit <40-char-commit-sha> --source-ref static-analysis://local/run/<run-id>
+```
+
+### Importing real CRM / finance observations
+
+The importer accepts a normalized, privacy-filtered JSON export. It does not connect to a CRM, fetch URLs, invent transactions or send customer data to GitHub. Required input shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "system": "<actual CRM or finance source name>",
+  "currency": "KZT",
+  "attributionWindowDays": 30,
+  "asOf": "<UTC timestamp after every included attribution window has closed>",
+  "records": [
+    {
+      "leadKey": "<64-character hexadecimal HMAC-SHA-256 pseudonym>",
+      "qualifiedAt": "<UTC qualification timestamp>",
+      "revenueKzt": 0
+    }
+  ]
+}
+```
+
+This is a schema illustration, not real commercial evidence. Each record represents one qualified lead; `revenueKzt` is the sum actually attributed to that lead inside the stated window. A zero is retained for a qualified lead with no realized revenue. Duplicate keys, PII-like keys, extra fields, non-KZT amounts, negative/fractional amounts, malformed dates and leads whose attribution window has not fully elapsed are rejected. The importer outputs per-lead revenue samples but does not retain lead keys or other customer identifiers. Lead keys must be generated as HMAC-SHA-256 pseudonyms using a secret kept outside the export; a plain unsalted hash of a phone number or email is not sufficient. The input must contain no names, email addresses, phone numbers or free-text notes.
+
+Run from `core/`:
+
+```bash
+mkdir -p ./private && chmod 700 ./private
+npm run quality-commercial-import -- --input ./private/crm-export.json --out ./private/commercial.json
+```
+
+The report is created with owner-only file permissions and no-overwrite semantics. Its source reference binds the exact input bytes by SHA-256 and includes the attribution cutoff date. The output still contains commercially sensitive per-lead revenue values: keep both input and output outside Git, public CI artifacts and issue attachments. The importer performs no upload or network call.
+
+The source adapter accepts zero-revenue observations. The measurement collector still requires a positive baseline median; a zero candidate median remains a genuine measured collapse, not a passing result. Compare baseline and candidate using the same CRM/finance source, lead qualification definition, currency, attribution window and matured cohort rule. Revenue per qualified lead is not profit, margin or causal ROI.
+
+
 Important boundaries:
 - The benchmark measures the X18 evaluator itself, not the whole SamuraiOS product or browser runtime.
 - Static-analysis health is a proxy derived from the named analyzer's diagnostic count per scanned file; it is not a full maintainability assessment.
 - CI reliability and observability are bounded by the jobs and evidence actually included in the CI summary.
 - Commercial revenue per qualified lead is not causal ROI or profit. Use the same attribution window, source system, currency and qualification definition for both sides.
-- Missing source files, mismatched commits, empty test runs, malformed audit reports, unpinned benchmarks, zero/negative commercial samples or source-integrity failures stop snapshot creation. The gate must remain HOLD until every dimension has comparable evidence.
+- Missing source files, mismatched commits, empty test runs, malformed audit reports, unpinned benchmarks, negative/non-finite commercial samples, immature attribution windows or source-integrity failures stop snapshot creation. The gate must remain HOLD until every dimension has comparable evidence.

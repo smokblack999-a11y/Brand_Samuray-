@@ -72,6 +72,8 @@ jobs:
           node --check quality-gain/sources.js
           node --check quality-gain/benchmark.js
           node --check quality-gain/ci-summary.js
+          node --check quality-gain/maintainability.js
+          node --check quality-gain/commercial-import.js
 
       - name: Unit tests
         id: unit-tests
@@ -105,6 +107,15 @@ jobs:
         run: |
           node quality-gain/ci-summary.js --tap "$RUNNER_TEMP/x18-tests.tap" --benchmark "$RUNNER_TEMP/benchmark.json" --audit "$RUNNER_TEMP/npm-audit.json" --out "$RUNNER_TEMP/ci-summary.json"
 
+      - name: Capture static maintainability evidence
+        if: always()
+        run: |
+          node quality-gain/maintainability.js \
+            --root . \
+            --out "$RUNNER_TEMP/maintainability.json" \
+            --commit "$GITHUB_SHA" \
+            --source-ref "static-analysis://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+
       - name: Upload X18 source evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -114,6 +125,7 @@ jobs:
             ${{ runner.temp }}/ci-summary.json
             ${{ runner.temp }}/benchmark.json
             ${{ runner.temp }}/npm-audit.json
+            ${{ runner.temp }}/maintainability.json
           if-no-files-found: warn
           retention-days: 30
 

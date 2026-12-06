@@ -13,7 +13,9 @@
     "quality-measure": "node quality-gain/measurement.js",
     "quality-snapshot": "node quality-gain/sources.js",
     "quality-benchmark": "node quality-gain/benchmark.js",
-    "quality-ci-summary": "node quality-gain/ci-summary.js"
+    "quality-ci-summary": "node quality-gain/ci-summary.js",
+    "quality-maintainability": "node quality-gain/maintainability.js",
+    "quality-commercial-import": "node quality-gain/commercial-import.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

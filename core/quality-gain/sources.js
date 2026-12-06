@@ -215,7 +215,10 @@ function adaptCommercial(report) {
   sourceRef(report.sourceRef, "commercial.sourceRef");
   positiveInteger(report.attributionWindowDays, "commercial.attributionWindowDays", 3650);
   positiveInteger(report.qualifiedLeadCount, "commercial.qualifiedLeadCount");
-  const values = samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: true });
+  const values = samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: false, max: 10000 });
+  if (values.some(value => !Number.isSafeInteger(value) || value > 1000000000000)) {
+    fail("X18_COMMERCIAL_REVENUE_INVALID", "Commercial revenue samples must be bounded whole KZT amounts");
+  }
   if (values.length > report.qualifiedLeadCount) fail("X18_COMMERCIAL_SAMPLE_COUNT_INVALID", "Revenue sample count cannot exceed qualified lead count");
   return values;
 }
