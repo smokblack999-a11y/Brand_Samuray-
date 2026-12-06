@@ -39,9 +39,9 @@ if (report.decision !== "ACCEPT") {
 
 - The evaluator is pure and deterministic; it performs no network access, writes, deployment, or paid calls.
 - It rejects unknown fields, duplicate IDs, missing dimensions, malformed evidence metadata, invalid values and invalid timestamps.
-- A declared SHA-256 digest is metadata only until checked. The exported `verifyEvidenceArtifact({ content, expectedHash, maxBytes })` helper can verify locally supplied bytes with SHA-256 and constant-time digest comparison; it rejects empty/oversized artifacts. It performs no network access. The evaluator itself does **not** fetch or independently retrieve referenced artifacts, so its report explicitly says `independentArtifactVerification: NOT_PERFORMED`.
+- The CLI requires an `evidenceFiles` mapping for every metric and verifies each local artifact against its declared SHA-256 digest before computing a decision. Artifacts must be unique safe basenames beside the report, regular non-symlink files, and no larger than 5 MiB. This proves integrity against the supplied digest, not the truthfulness or origin of measurements. No remote evidence is fetched.
 - The evaluator does not create baseline measurements. CI, benchmark harnesses, security tests and commercial analytics must supply them.
-- It is not yet wired into a production release pipeline or public API. This PR adds the tested evaluation engine and contract; mandatory release enforcement is a separate integration gate.
+- A manual GitHub Actions workflow is included for evaluating committed release reports. It is not an automatic deployment gate; a human must review evidence provenance and decide when to run it.
 - No claim of +18% improvement is made by adding this code. The +18% is an acceptance threshold that must be earned by real measurements.
 
 ## Run
@@ -53,4 +53,4 @@ node --test quality-gain/engine.test.js quality-gain/cli.test.js
 npm run quality-gate -- ./path/to/quality-report.json
 ```
 
-CLI exit codes: 0 = ACCEPT, 2 = HOLD, 3 = REJECT, 64 = invalid or unsafe input. The CLI reads a local JSON report only, rejects symlinks and files above 1 MiB, and does not modify the report.
+CLI exit codes: 0 = ACCEPT, 2 = HOLD, 3 = REJECT, 64 = invalid or unsafe input. Reports must include `metrics` and `evidenceFiles`, mapping every metric ID to a unique evidence filename in the same directory. The CLI rejects symlinks and files above 1 MiB (report) or 5 MiB (each evidence artifact), and does not modify inputs.
