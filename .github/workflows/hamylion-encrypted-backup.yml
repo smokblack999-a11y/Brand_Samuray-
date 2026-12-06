@@ -56,9 +56,8 @@ jobs:
           docker run --rm --entrypoint age hamylion-backup-ci --version
       - name: Generate ephemeral age identity
         run: |
-          docker run --rm -v "$RUNNER_TEMP:/out" --entrypoint age-keygen hamylion-backup-ci -o /out/age-identity
-          chmod 600 "$RUNNER_TEMP/age-identity"
-          recipient="$(docker run --rm -v "$RUNNER_TEMP:/keys:ro" --entrypoint age-keygen hamylion-backup-ci -y /keys/age-identity)"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/out" --entrypoint age-keygen hamylion-backup-ci -o /out/age-identity
+          recipient="$(docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP:/keys:ro" --entrypoint age-keygen hamylion-backup-ci -y /keys/age-identity)"
           echo "AGE_RECIPIENT=$recipient" >> "$GITHUB_ENV"
       - name: Prepare minimal Event and Outbox schema
         run: |
