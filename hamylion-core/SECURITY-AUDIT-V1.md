@@ -81,7 +81,9 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 
 - Redis AOF persistence/off-host backup, automatic loss detection, Redis host/volume recovery, and scheduled recovery drills. Stream reconstruction from PostgreSQL Outbox and worker-group recreation are implemented and CI-tested, but do not replace AOF backups.
 - Re-provisioning and verification of database roles/grants after restoring a logical dump; dump uses \`--no-owner --no-acl\`.
-- Encrypted off-host backup copy, restore access control, key management, scheduled backups, retention policy and alerting.
+- Encrypted off-host backup copy is NOT IMPLEMENTED; only local encrypted archives exist. Provider/bucket credentials were not supplied and no provider was selected.
+- Restore access control and private-key escrow/rotation policy are not implemented beyond the read-only container mount.
+- Scheduled backups, retention policy, alerting and automated recovery drills are NOT IMPLEMENTED.
 - Define and measure RPO/RTO with timed restore rehearsals and representative database sizes.
 - Production reverse-proxy ticket redaction, TLS policy and remote exposure review.
 - API-key rotation/revocation and audit trail before external tenant onboarding.
@@ -96,4 +98,4 @@ Review of FastAPI routes, API-key authentication, WebSocket ticket flow, request
 
 ## Encrypted backup branch delta
 
-`security/hamylion-encrypted-backups-v1` adds age-encrypted PostgreSQL backup output and a separate restore rehearsal requiring an explicitly mounted private identity. It is isolated and not merged. The branch CI is responsible for validating backup creation, restore into a new empty database, and tamper rejection. Off-site replication, private-key escrow/rotation, scheduled drills, and measured RPO/RTO remain NOT IMPLEMENTED / NOT VERIFIED.
+`security/hamylion-encrypted-backups-v1` adds age-encrypted PostgreSQL backup output, a separate restore-only runner with read-only private-key mount, and a CI workflow for encrypted round-trip/tamper checks. The branch remains isolated and unmerged. CI for the latest changes must be observed before marking this revision VERIFIED. Off-site replication, private-key escrow/rotation, scheduled drills, and measured RPO/RTO remain NOT IMPLEMENTED / NOT VERIFIED.
