@@ -33,9 +33,9 @@ function readProcessStartToken(pid) {
     const stat = fs.readFileSync("/proc/" + String(pid) + "/stat", "utf8");
     const close = stat.lastIndexOf(")");
     if (close < 0) return null;
-    const fields = stat.slice(close + 1).trim().split(/\\s+/);
+    const fields = stat.slice(close + 1).trim().split(/\s+/);
     const startTime = fields[19];
-    return /^\\d+$/.test(startTime || "") ? startTime : null;
+    return /^\d+$/.test(startTime || "") ? startTime : null;
   } catch {
     return null;
   }
