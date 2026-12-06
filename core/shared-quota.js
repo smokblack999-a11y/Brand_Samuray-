@@ -139,17 +139,18 @@ function createSharedQuotaStore({ filePath, lockTimeoutMs = 3000, maxBuckets = 5
       const bucketKey = crypto.createHash("sha256").update(key, "utf8").digest("hex");
       for (const [storedKey, bucket] of Object.entries(buckets)) {
         if (!bucket || !Number.isSafeInteger(bucket.startedAt) || !Number.isSafeInteger(bucket.count) ||
-            bucket.count < 0 || now >= bucket.startedAt && now - bucket.startedAt >= windowMs) {
+            !Number.isSafeInteger(bucket.windowMs) || bucket.windowMs < 1000 || bucket.count < 0 ||
+            now >= bucket.startedAt && now - bucket.startedAt >= bucket.windowMs) {
           delete buckets[storedKey];
         }
       }
       let bucket = buckets[bucketKey];
-      if (!bucket || now >= bucket.startedAt && now - bucket.startedAt >= windowMs) {
+      if (!bucket || now >= bucket.startedAt && now - bucket.startedAt >= bucket.windowMs) {
         if (!bucket && Object.keys(buckets).length >= maxBuckets) {
           await writeState({ version: 1, buckets });
           return { allowed: false, capacity: true, count: 0, remaining: 0, retryAfterMs: windowMs };
         }
-        bucket = { startedAt: now, count: 0 };
+        bucket = { startedAt: now, windowMs, count: 0 };
         buckets[bucketKey] = bucket;
       }
       bucket.count += 1;
