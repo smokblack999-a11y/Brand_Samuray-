@@ -1,6 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),crypto=require("node:crypto");
 const {DIMENSIONS}=require("./engine"),M=require("./measurement");
+const {spawnSync}=require("node:child_process");
 function snap(label,u=0,n=5){return{schemaVersion:1,capturedAt:label==="baseline"?"2026-12-01T00:00:00.000Z":"2026-12-06T00:00:00.000Z",sourceRef:"ci://"+label+"/run-1",metrics:DIMENSIONS.map((d,i)=>{const direction=d==="performance"?"lower":"higher",v=d==="performance"?100*(1-u):100*(1+u);return{id:d+".primary",dimension:d,direction,unit:"ms",samples:Array.from({length:n},(_,j)=>v+(j%2?2:-2)+i/10)};})};}
 function fixture(t,u=.2){const dir=fs.mkdtempSync(path.join(os.tmpdir(),"x18-measure-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const a=snap("baseline"),b=snap("candidate",u),ap=path.join(dir,"baseline.json"),bp=path.join(dir,"candidate.json");fs.writeFileSync(ap,JSON.stringify(a),{mode:0o600});fs.writeFileSync(bp,JSON.stringify(b),{mode:0o600});return{dir,a,b,ap,bp};}
 test("median odd/even without mutation",()=>{const a=[9,1,5,3];assert.equal(M.median(a),4);assert.deepEqual(a,[9,1,5,3]);assert.equal(M.median([8,2,4]),4);});
@@ -13,3 +14,5 @@ test("refuses overwrite and preserves existing files",t=>{const f=fixture(t),out
 test("rejects symlink snapshots",t=>{const f=fixture(t),link=path.join(f.dir,"link.json");try{fs.symlinkSync(f.ap,link);}catch(e){if(["EPERM","ENOTSUP"].includes(e.code))return t.skip("symlinks unavailable");throw e;}assert.throws(()=>M.parseSnapshot(link),e=>e.code==="X18_MEASUREMENT_FILE_UNSAFE");});
 test("CLI rejects incomplete arguments",()=>assert.equal(M.main(["node","measurement.js","--baseline","x"]),64));
 test("supports lower-is-better performance",t=>{const f=fixture(t,.25),out=path.join(f.dir,"out");M.collect({baselinePath:f.ap,candidatePath:f.bp,outDir:out});const r=JSON.parse(fs.readFileSync(path.join(out,"quality-report.json")));const p=r.metrics.find(x=>x.dimension==="performance");assert.ok(p.candidate<p.baseline);assert.equal(p.direction,"lower");});
+
+test("generated measurement report passes the existing X18 evidence CLI",t=>{const f=fixture(t,.25),out=path.join(f.dir,"out");M.collect({baselinePath:f.ap,candidatePath:f.bp,outDir:out});const cli=path.join(__dirname,"cli.js"),report=path.join(out,"quality-report.json");const run=spawnSync(process.execPath,[cli,report],{encoding:"utf8"});assert.equal(run.status,0,run.stderr);const result=JSON.parse(run.stdout);assert.equal(result.decision,"ACCEPT");assert.equal(result.evidence.localArtifactVerification,"VERIFIED");});
