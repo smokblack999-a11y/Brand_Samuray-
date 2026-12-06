@@ -20,9 +20,24 @@ function createEngine(options = {}) {
   const store = options.store || createStore(options.storeFile || path.join(dataDir, "x10-engine.json"));
   const tools = options.tools || createToolRegistry({ store });
   const clock = options.clock || now;
-  const configuredPlanner = options.planner || (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama"
-    ? createOllamaPlanner({ model: options.ollamaModel, baseUrl: options.ollamaBaseUrl, fetch: options.fetch })
-    : null);
+  let plannerConfigurationError = null;
+  let configuredPlanner = options.planner || null;
+  if (!options.planner && String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama") {
+    try {
+      configuredPlanner = createOllamaPlanner({
+        model: options.ollamaModel,
+        baseUrl: options.ollamaBaseUrl,
+        fetch: options.fetch
+      });
+    } catch (error) {
+      plannerConfigurationError = String(error.code || error.message || "PLANNER_CONFIGURATION_INVALID").slice(0, 120);
+      configuredPlanner = async () => ({
+        accepted: false,
+        planner: "ollama-local-planner/v1",
+        reason: "PLANNER_CONFIGURATION_INVALID"
+      });
+    }
+  }
 
   function event(task, type, details = {}) {
     task.events.push({ type, at: clock(), details });
@@ -234,7 +249,12 @@ function createEngine(options = {}) {
       engine: "SAMURAI X10",
       runtime: "x10-engine-runtime/v1",
       autonomy: "BOUNDED",
-      planner: configuredPlanner ? (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama" ? "LOCAL_OLLAMA" : "INJECTED") : "OFFLINE_RULES",
+      planner: plannerConfigurationError
+        ? "CONFIG_ERROR"
+        : configuredPlanner
+          ? (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama" ? "LOCAL_OLLAMA" : "INJECTED")
+          : "OFFLINE_RULES",
+      plannerConfigurationError,
       tools: [...tools.keys()].filter(name => ALLOWED.has(name)),
       policies: { maxSteps: 5, maxGoalChars: MAX_GOAL_CHARS, defaultRisk: "READ_ONLY", arbitraryCodeExecution: false },
       storage
