@@ -10,7 +10,7 @@ Interrupted in-flight work is moved to `RECOVERY_REQUIRED`. Unknown in-flight to
 
 ## Current capability
 
-- Durable local task store (atomic JSON replacement, restrictive file mode).
+- Persistent local task store (atomic JSON replacement, restrictive file mode; single-process only).
 - Offline rule planner with one supported intent: inspect engine/host health.
 - Allowlisted read-only `core.health` tool.
 - Bounded execution (maximum five steps, 2,000-character goal, 32 KiB tool output).
