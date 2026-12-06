@@ -1,0 +1,122 @@
+name: HAMYLION encrypted backup verification
+
+on:
+  push:
+    branches:
+      - security/hamylion-encrypted-backups-v1
+
+permissions:
+  contents: read
+
+jobs:
+  encrypted-backup-restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: hamylion_dr_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hamylion_dr_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: hamylion_dr_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate backup shell and Compose structure
+        run: |
+          bash -n hamylion-core/scripts/dr.sh
+          python -m pip install --disable-pip-version-check pyyaml
+          python - <<'PY'
+          import yaml
+          with open("hamylion-core/docker-compose.yml", encoding="utf-8") as f:
+              compose = yaml.safe_load(f)
+          backup = compose["services"]["backup"]
+          assert backup["profiles"] == ["maintenance"]
+          assert backup["build"]["dockerfile"] == "backup/Dockerfile"
+          assert "HAMYLION_BACKUP_AGE_RECIPIENT" in backup["environment"]
+          assert not any("dr.sh" in volume for volume in backup["volumes"])
+          print("Encrypted maintenance service configuration: PASS")
+          PY
+      - name: Build age-enabled backup image
+        working-directory: hamylion-core
+        run: |
+          docker build -f backup/Dockerfile -t hamylion-backup-ci .
+          docker run --rm --entrypoint pg_dump hamylion-backup-ci --version
+          docker run --rm --entrypoint age hamylion-backup-ci --version
+      - name: Generate ephemeral age identity
+        run: |
+          docker run --rm -v "$RUNNER_TEMP:/out" --entrypoint age-keygen hamylion-backup-ci -o /out/age-identity
+          chmod 600 "$RUNNER_TEMP/age-identity"
+          recipient="$(docker run --rm -v "$RUNNER_TEMP:/keys:ro" --entrypoint age-keygen hamylion-backup-ci -y /keys/age-identity)"
+          echo "AGE_RECIPIENT=$recipient" >> "$GITHUB_ENV"
+      - name: Prepare minimal Event and Outbox schema
+        run: |
+          docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" postgres:16 \
+            psql -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE events (id text PRIMARY KEY, status text NOT NULL);
+          CREATE TABLE outbox (event_id text PRIMARY KEY REFERENCES events(id));
+          CREATE TABLE schema_migrations (version text PRIMARY KEY);
+          INSERT INTO events (id, status) VALUES ('evt_backup_ci', 'queued');
+          INSERT INTO outbox (event_id) VALUES ('evt_backup_ci');
+          INSERT INTO schema_migrations (version) VALUES ('test-v1');
+          SQL
+      - name: Create encrypted backup
+        run: |
+          mkdir -p "$RUNNER_TEMP/hamylion-backups"
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -e HAMYLION_BACKUP_DIR=/backups \
+            -e HAMYLION_BACKUP_AGE_RECIPIENT="$AGE_RECIPIENT" \
+            -e HAMYLION_BACKUP_UID="$(id -u)" -e HAMYLION_BACKUP_GID="$(id -g)" \
+            -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+            hamylion-backup-ci backup
+          archive="$(find "$RUNNER_TEMP/hamylion-backups" -maxdepth 1 -type f -name '*.dump.age' -print -quit)"
+          test -n "$archive"
+          test -z "$(find "$RUNNER_TEMP/hamylion-backups" -maxdepth 1 -type f -name '*.dump' -print -quit)"
+          echo "DR_ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Restore encrypted backup into a new database
+        run: |
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -v "$RUNNER_TEMP/age-identity:/run/age/identity:ro" \
+            hamylion-backup-ci create-restore-db restore_hamylion_ci
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -e HAMYLION_BACKUP_AGE_IDENTITY_FILE=/run/age/identity \
+            -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+            -v "$RUNNER_TEMP/age-identity:/run/age/identity:ro" \
+            hamylion-backup-ci restore-verify "/backups/$(basename "$DR_ARCHIVE")" restore_hamylion_ci
+          count="$(docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" postgres:16 \
+            psql -h "$PGHOST" -U "$PGUSER" -d restore_hamylion_ci -Atc "SELECT count(*) FROM events WHERE id='evt_backup_ci'")"
+          test "$count" = "1"
+      - name: Reject tampered encrypted archive
+        run: |
+          cp "$DR_ARCHIVE" "$RUNNER_TEMP/hamylion-backups/tampered.dump.age"
+          cp "$DR_ARCHIVE.sha256" "$RUNNER_TEMP/hamylion-backups/tampered.dump.age.sha256"
+          cp "$DR_ARCHIVE.meta" "$RUNNER_TEMP/hamylion-backups/tampered.dump.age.meta"
+          cp "$DR_ARCHIVE.complete" "$RUNNER_TEMP/hamylion-backups/tampered.dump.age.complete"
+          printf tamper >> "$RUNNER_TEMP/hamylion-backups/tampered.dump.age"
+          if docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -e HAMYLION_BACKUP_AGE_IDENTITY_FILE=/run/age/identity \
+            -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+            -v "$RUNNER_TEMP/age-identity:/run/age/identity:ro" \
+            hamylion-backup-ci restore-verify /backups/tampered.dump.age restore_hamylion_ci; then
+            echo "Tampered archive was unexpectedly accepted"
+            exit 1
+          fi
