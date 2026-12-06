@@ -21,26 +21,43 @@ else
   echo "WhatsApp instrumentation tests: failed (exit $WHATSAPP_TEST_EXIT)"
 fi
 
-# Run Launcher independently of the WhatsApp instrumentation result.
+# Exercise both the normal launcher and the isolated side-by-side preview package.
 LAUNCHER_TEST_EXIT=0
-if adb install -r "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"; then
-  adb logcat -c
-  if adb shell am start -n com.samurai.launcher/.LauncherActivity; then
-    sleep 5
-    if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-      echo "Launcher smoke test: fatal AndroidRuntime exception detected"
-      LAUNCHER_TEST_EXIT=1
-    else
-      echo "Launcher smoke test: no fatal AndroidRuntime exception detected"
-    fi
-  else
-    echo "Launcher smoke test: activity start failed"
-    LAUNCHER_TEST_EXIT=1
+smoke_test_launcher() {
+  local apk="$1"
+  local component="$2"
+  local label="$3"
+
+  if ! adb install -r "$apk"; then
+    echo "$label smoke test: APK install failed"
+    return 1
   fi
-else
-  echo "Launcher smoke test: APK install failed"
-  LAUNCHER_TEST_EXIT=1
-fi
+
+  adb logcat -c
+  if ! adb shell am start -n "$component"; then
+    echo "$label smoke test: activity start failed"
+    return 1
+  fi
+
+  sleep 5
+  if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+    echo "$label smoke test: fatal AndroidRuntime exception detected"
+    return 1
+  fi
+
+  echo "$label smoke test: launched; no fatal AndroidRuntime exception detected"
+  return 0
+}
+
+smoke_test_launcher \
+  "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk" \
+  "com.samurai.launcher/.LauncherActivity" \
+  "Launcher debug" || LAUNCHER_TEST_EXIT=1
+
+smoke_test_launcher \
+  "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk" \
+  "com.samurai.launcher.preview/.LauncherActivity" \
+  "Launcher preview" || LAUNCHER_TEST_EXIT=1
 
 mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
 adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true
@@ -48,6 +65,7 @@ adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/artifacts/diagnostics/emulator-
 adb shell dumpsys activity processes > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-processes.txt" 2>&1 || true
 adb shell dumpsys package com.samurai.whatsapp > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-whatsapp.txt" 2>&1 || true
 adb shell dumpsys package com.samurai.launcher > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher.txt" 2>&1 || true
+adb shell dumpsys package com.samurai.launcher.preview > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher-preview.txt" 2>&1 || true
 
 if [ "$WHATSAPP_TEST_EXIT" -ne 0 ] || [ "$LAUNCHER_TEST_EXIT" -ne 0 ]; then
   exit 1
