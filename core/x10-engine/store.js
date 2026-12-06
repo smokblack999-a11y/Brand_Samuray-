@@ -60,7 +60,7 @@ function createStore(filePath) {
   function health() {
     ensure();
     const stat = fs.statSync(file);
-    return { ok: true, durable: true, storeBytes: stat.size, mode: (stat.mode & 0o777).toString(8) };
+    return { ok: true, persistent: true, atomicReplace: true, multiProcessSafe: false, storeBytes: stat.size, mode: (stat.mode & 0o777).toString(8) };
   }
 
   return { create, get, update, list, health, file };
