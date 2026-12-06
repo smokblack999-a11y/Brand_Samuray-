@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const net = require("node:net");
 
 const RATE_LIMIT_SCRIPT = [
+  "#!lua flags=allow-key-locking",
   "local t = redis.call('TIME')",
   "local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)",
   "local window = tonumber(ARGV[1])",
@@ -52,7 +53,7 @@ function createRedisRestQuotaStore({ url, token, fetchImpl = globalThis.fetch, t
       throw redisQuotaError("REDIS_QUOTA_ARGUMENT_INVALID");
     }
     const digest = crypto.createHash("sha256").update(key, "utf8").digest("hex");
-    const redisKey = namespace + ":" + digest;
+    const redisKey = namespace + ":{" + digest + "}";
     let response;
     try {
       response = await fetchImpl(endpoint.toString(), {
