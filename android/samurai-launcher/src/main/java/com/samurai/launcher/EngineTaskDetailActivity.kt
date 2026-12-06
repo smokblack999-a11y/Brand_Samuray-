@@ -89,7 +89,18 @@ class EngineTaskDetailActivity : Activity() {
         val mode = task?.optString("run_mode").orEmpty()
         addAction("ОБНОВИТЬ") { loadTask(connection, taskId) }
         if (state == "draft" || state == "failed") {
-            addAction("ПЛАН · НУЖЕН БЮДЖЕТ", null)
+            addAction("СФОРМИРОВАТЬ ПЛАН") {
+                AlertDialog.Builder(this)
+                    .setTitle("Сформировать план через AI?")
+                    .setMessage("Описание задачи будет отправлено настроенному AI-провайдеру для построения плана. Провайдер может взимать плату. Браузерный запуск этим действием НЕ начинается. Продолжать только если тариф и лимит расходов провайдера проверены.")
+                    .setNegativeButton("ОТМЕНА", null)
+                    .setPositiveButton("ПОДТВЕРЖДАЮ") { _, _ ->
+                        performAction("AI СТРОИТ ПЛАН...", connection, taskId) {
+                            EngineApiClient.createPlan(connection.endpoint, connection.token, taskId)
+                        }
+                    }
+                    .show()
+            }
         } else if (state == "planned" && mode == "dry_run") {
             addAction("DRY RUN") {
                 AlertDialog.Builder(this)
@@ -99,6 +110,20 @@ class EngineTaskDetailActivity : Activity() {
                     .setPositiveButton("ЗАПУСТИТЬ") { _, _ ->
                         performAction("БЕЗОПАСНЫЙ ПРОГОН...", connection, taskId) {
                             EngineApiClient.runDryRun(connection.endpoint, connection.token, taskId)
+                        }
+                    }
+                    .show()
+            }
+        }
+        if (state == "planned" && mode == "confirm_critical") {
+            addAction("КОНТРОЛИРУЕМЫЙ ЗАПУСК") {
+                AlertDialog.Builder(this)
+                    .setTitle("Запустить браузерное исполнение?")
+                    .setMessage("Будет запущен реальный браузерный исполнитель. Структура и контекст страниц могут передаваться настроенной AI-модели согласно согласию при создании задачи. Критические действия должны останавливаться до вашего подтверждения. Проверь план, домен и последствия.")
+                    .setNegativeButton("ОТМЕНА", null)
+                    .setPositiveButton("ЗАПУСТИТЬ") { _, _ ->
+                        performAction("ЗАПУСК ENGINE...", connection, taskId) {
+                            EngineApiClient.runLive(connection.endpoint, connection.token, taskId)
                         }
                     }
                     .show()

@@ -69,6 +69,59 @@ class EngineApiClientTest {
     }
 
     @Test
+    fun liveModeRequiresPlannerAndRealChromiumReadiness() {
+        assertEquals(true, canEnableLiveMode(true, true))
+        assertEquals(false, canEnableLiveMode(false, true))
+        assertEquals(false, canEnableLiveMode(true, false))
+        assertEquals(false, canEnableLiveMode(true, null))
+    }
+
+    @Test
+    fun browserDiagnosticsParseReadyRuntime() {
+        val status = parseEngineRuntimeStatus(available = true, version = "Chromium 131")
+        assertEquals(true, status.browserReady)
+        assertEquals("Chromium 131", status.browserVersion)
+    }
+
+    @Test
+    fun browserDiagnosticsParseUnavailableRuntime() {
+        val status = parseEngineRuntimeStatus(available = false, version = null)
+        assertEquals(false, status.browserReady)
+        assertEquals("UNAVAILABLE", status.browserVersion)
+    }
+
+    @Test
+    fun missingBrowserDiagnosticsRemainUnknownForOlderEngine() {
+        val status = parseEngineRuntimeStatus(available = null, version = null)
+        assertEquals(null, status.browserReady)
+        assertEquals("NOT CHECKED", status.browserVersion)
+    }
+
+    @Test
+    fun dryRunDoesNotRequirePageContextConsent() {
+        EngineApiClient.validateExecutionConsent("dry_run", false)
+    }
+
+    @Test
+    fun controlledExecutionRequiresExplicitPageContextConsent() {
+        EngineApiClient.validateExecutionConsent("confirm_critical", true)
+    }
+
+    @Test
+    fun controlledExecutionWithoutConsentIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateExecutionConsent("confirm_critical", false)
+        }
+    }
+
+    @Test
+    fun launcherRejectsUnattendedSafeAutonomousMode() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EngineApiClient.validateExecutionConsent("safe_autonomous", true)
+        }
+    }
+
+    @Test
     fun acceptsSafeTaskIdForReadOnlyDetailRoutes() {
         assertEquals("task_123-abc", EngineApiClient.validateTaskId("task_123-abc"))
     }
