@@ -64,7 +64,10 @@ class ThemeStudioActivity : Activity() {
         content.addView(section(tr("palette_family"), theme))
         paletteFamily = Spinner(this).apply {
             adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
-                SamuraiThemePresets.all.map { it.name })
+                listOf(
+                    tr("family_graphite"), tr("family_ocean"), tr("family_emerald"),
+                    tr("family_violet"), tr("family_crimson"), tr("family_amber")
+                ))
             setSelection(SamuraiThemePresets.indexOf(theme.paletteId))
         }
         content.addView(paletteFamily, match())
