@@ -55,6 +55,15 @@ function parseModelPlan(raw) {
       !Array.isArray(parsed.steps)) {
     throw new Error("MODEL_PLAN_SCHEMA_INVALID");
   }
+  for (const step of parsed.steps) {
+    if (!step || typeof step !== "object" || Array.isArray(step) ||
+        Object.keys(step).some(key => !["tool", "input"].includes(key)) ||
+        step.tool !== "core.health" ||
+        !step.input || typeof step.input !== "object" || Array.isArray(step.input) ||
+        Object.keys(step.input).length !== 0) {
+      throw new Error("MODEL_PLAN_STEP_SCHEMA_INVALID");
+    }
+  }
   return {
     accepted: true,
     planner: "ollama-local-planner/v1",
