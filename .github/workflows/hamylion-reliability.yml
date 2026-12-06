@@ -252,7 +252,7 @@ jobs:
           test -s "$archive.sha256"
           test -s "$archive.meta"
           test -s "$archive.complete"
-          head -c 5 "$archive" | grep -q 'age-encryption.org'
+          head -c 18 "$archive" | grep -q '^age-encryption.org'
           echo "DR_ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Restore encrypted backup into a new empty database
         working-directory: hamylion-core
