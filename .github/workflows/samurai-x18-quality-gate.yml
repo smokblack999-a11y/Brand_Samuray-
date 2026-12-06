@@ -33,6 +33,9 @@ jobs:
           node --check core/quality-gain/cli.js
           node --check core/quality-gain/provenance.js
           node --check core/quality-gain/measurement.js
+          node --check core/quality-gain/sources.js
+          node --check core/quality-gain/benchmark.js
+          node --check core/quality-gain/ci-summary.js
       - name: Run X18 quality and provenance tests
         run: node --test core/quality-gain/*.test.js
 
