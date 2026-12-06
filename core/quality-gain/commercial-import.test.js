@@ -17,9 +17,9 @@ function fixture(t) {
     attributionWindowDays: 30,
     asOf: "2026-12-01T00:00:00.000Z",
     records: [
-      { leadKey: "lead_000001", qualifiedAt: "2026-10-01T00:00:00.000Z", revenueKzt: 12000 },
-      { leadKey: "lead_000002", qualifiedAt: "2026-10-15T00:00:00.000Z", revenueKzt: 0 },
-      { leadKey: "lead_000003", qualifiedAt: "2026-10-20T00:00:00.000Z", revenueKzt: 18000 }
+      { leadKey: "a".repeat(64), qualifiedAt: "2026-10-01T00:00:00.000Z", revenueKzt: 12000 },
+      { leadKey: "b".repeat(64), qualifiedAt: "2026-10-15T00:00:00.000Z", revenueKzt: 0 },
+      { leadKey: "c".repeat(64), qualifiedAt: "2026-10-20T00:00:00.000Z", revenueKzt: 18000 }
     ]
   };
   const inputPath = path.join(root, "export.json");
@@ -34,10 +34,17 @@ test("normalizes matured qualified leads to KZT revenue samples without retainin
   assert.deepEqual(report.revenuePerQualifiedLeadSamples, [12000, 0, 18000]);
   assert.equal(report.currency, "KZT");
   assert.match(report.sourceRef, /^crm-export:\/\/samurai-crm-export\/2026-12-01\/[a-f0-9]{64}$/);
-  assert.equal(JSON.stringify(report).includes("lead_000001"), false);
+  assert.equal(JSON.stringify(report).includes("a".repeat(64)), false);
   assert.equal(JSON.stringify(report).includes("email"), false);
 });
 
+test("rejects a future-dated evidence cutoff", t => {
+  const f = fixture(t);
+  f.input.asOf = "2027-01-01T00:00:00.000Z";
+  assert.throws(() => C.normalizeExport(f.input, Buffer.from(JSON.stringify(f.input)), {
+    capturedAt: "2026-12-07T00:00:00.000Z"
+  }), error => error.code === "X18_COMMERCIAL_AS_OF_FUTURE");
+});
 test("rejects incomplete attribution windows", t => {
   const f = fixture(t);
   f.input.records[0].qualifiedAt = "2026-11-15T00:00:00.000Z";
@@ -76,8 +83,7 @@ test("file writer creates owner-only adapter-compatible output and refuses overw
   const output = path.join(f.root, "commercial.json");
   const result = C.writeReport({
     input: f.inputPath,
-    output,
-    capturedAt: "2026-12-07T00:00:00.000Z"
+    output
   });
   const report = JSON.parse(fs.readFileSync(output, "utf8"));
   assert.equal(result.status, "COMMERCIAL_EVIDENCE_CREATED");
