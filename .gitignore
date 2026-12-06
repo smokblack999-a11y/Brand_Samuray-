@@ -49,3 +49,6 @@ Thumbs.db
 
 # HAMYLION database backup archives (never commit operational data)
 hamylion-core/backups/
+
+# HAMYLION age identities are private key material
+hamylion-core/secrets/
