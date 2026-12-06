@@ -78,6 +78,8 @@ test("health exposes bounded capabilities and durable store status", () => {
     assert.equal(health.autonomy, "BOUNDED");
     assert.equal(health.policies.arbitraryCodeExecution, false);
     assert.equal(health.tools.includes("core.health"), true);
-    assert.equal(health.storage.durable, true);
+    assert.equal(health.storage.persistent, true);
+    assert.equal(health.storage.atomicReplace, true);
+    assert.equal(health.storage.multiProcessSafe, false);
   } finally { f.cleanup(); }
 });
