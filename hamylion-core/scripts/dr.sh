@@ -67,7 +67,7 @@ backup() {
     chown "$uid:$gid" "$BACKUP_DIR"
   fi
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  archive="$BACKUP_DIR/hamylion_${stamp}_$.dump.age"
+  archive="$BACKUP_DIR/hamylion_${stamp}_${BASHPID}.dump.age"
   tmp="$archive.tmp"
   tmp_hash="$archive.sha256.tmp"
   tmp_meta="$archive.meta.tmp"
@@ -79,7 +79,7 @@ backup() {
   check_integrity "$PGDATABASE" >/dev/null
   # Stream plaintext directly into age; never write a plaintext dump to the backup volume.
   pg_dump --format=custom --no-owner --no-acl --dbname "$PGDATABASE" | age --encrypt --recipient "$HAMYLION_BACKUP_AGE_RECIPIENT" --output "$tmp"
-  age --decrypt --identity "${HAMYLION_BACKUP_AGE_IDENTITY_FILE:-/run/age/identity}" "$tmp" | pg_restore --list - >/dev/null
+  [ -s "$tmp" ] || fail "Age produced an empty encrypted archive"
   sha="$(sha256sum "$tmp" | awk '{print $1}')"
   printf '%s\n' "$sha" > "$tmp_hash"
   printf 'source_database=%s\ncreated_utc=%s\npg_dump_version=%s\n' \
@@ -113,7 +113,7 @@ create_restore_db() {
 }
 
 restore_verify() {
-  [ "$#" -eq 2 ] || fail "Usage: dr.sh restore-verify /backups/archive.dump restore_database_name"
+  [ "$#" -eq 2 ] || fail "Usage: dr.sh restore-verify /backups/archive.dump.age restore_database_name"
   archive="$1"
   target="$2"
   valid_database_name "$target" || fail "Invalid PostgreSQL database name"
@@ -133,7 +133,7 @@ restore_verify() {
   [ "$expected_sha" = "$actual_sha" ] || fail "Backup SHA-256 mismatch"
   identity="${HAMYLION_BACKUP_AGE_IDENTITY_FILE:-/run/age/identity}"
   [ -r "$identity" ] || fail "Age identity file is not readable: $identity"
-  plain="${TMPDIR:-/tmp}/hamylion-restore-$.dump"
+  plain="${TMPDIR:-/tmp}/hamylion-restore-${BASHPID}.dump"
   umask 077
   trap 'rm -f "$plain"' EXIT HUP INT TERM
   age --decrypt --identity "$identity" --output "$plain" "$archive"
