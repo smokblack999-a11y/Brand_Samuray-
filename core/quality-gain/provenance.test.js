@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { DIMENSIONS } = require("./engine");
-const { buildProvenance } = require("./provenance");
+const { buildProvenance, main } = require("./provenance");
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x18-proof-"));
@@ -80,4 +80,26 @@ test("rejects a symlinked report directory", t => {
   catch (error) { if (error.code === "EPERM" || error.code === "ENOTSUP") return t.skip("Symlinks unavailable"); throw error; }
   assert.throws(() => buildProvenance({ reportPath: path.join(link, "report.json") }),
     error => error.code === "QUALITY_PROVENANCE_DIRECTORY_UNSAFE");
+});
+
+test("CLI writes a non-clobbering provenance manifest to the runner temp directory", t => {
+  const data = fixture();
+  t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
+  const args = ["node", "provenance.js", "--report", data.reportPath];
+  const env = {
+    RUNNER_TEMP: data.directory,
+    GITHUB_REPOSITORY: "owner/repo",
+    GITHUB_SHA: "a".repeat(40),
+    GITHUB_WORKFLOW_REF: "owner/repo/.github/workflows/quality.yml@refs/heads/main",
+    GITHUB_RUN_ID: "12345",
+    GITHUB_RUN_ATTEMPT: "1"
+  };
+  assert.equal(main(args, env), 0);
+  const output = path.join(data.directory, "samurai-x18-provenance.json");
+  const manifest = JSON.parse(fs.readFileSync(output, "utf8"));
+  assert.equal(manifest.source.commit, "a".repeat(40));
+  assert.equal(manifest.artifacts.length, 7);
+  assert.equal(main(args, env), 64);
+  assert.equal(fs.existsSync(output), true);
+  assert.equal(fs.readdirSync(data.directory).some(name => name.startsWith("samurai-x18-provenance.json.tmp-")), false);
 });
