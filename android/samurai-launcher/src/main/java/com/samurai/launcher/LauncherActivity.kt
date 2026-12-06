@@ -100,6 +100,7 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(clockTick)
+        themeTransition?.cancel()
         super.onDestroy()
     }
 
