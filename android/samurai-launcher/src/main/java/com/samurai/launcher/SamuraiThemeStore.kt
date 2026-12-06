@@ -21,7 +21,9 @@ data class SamuraiTheme(
     val radiusDp: Int = 14,
     val language: String = "ru",
     val wallpaperUri: String = "",
-    val buttonImageUri: String = ""
+    val buttonImageUri: String = "",
+    val paletteId: String = "graphite",
+    val toneMode: String = "normal"
 )
 
 object SamuraiThemeColors {
@@ -55,7 +57,9 @@ class SamuraiThemeStore(context: Context) {
         radiusDp = prefs.getInt("radius", 14).coerceIn(4, 30),
         language = prefs.getString("language", "ru") ?: "ru",
         wallpaperUri = prefs.getString("wallpaper_uri", "") ?: "",
-        buttonImageUri = prefs.getString("button_image_uri", "") ?: ""
+        buttonImageUri = prefs.getString("button_image_uri", "") ?: "",
+        paletteId = prefs.getString("palette_id", "graphite") ?: "graphite",
+        toneMode = prefs.getString("tone_mode", "normal") ?: "normal"
     )
 
     fun save(theme: SamuraiTheme) {
@@ -71,6 +75,8 @@ class SamuraiThemeStore(context: Context) {
             .putString("language", theme.language)
             .putString("wallpaper_uri", theme.wallpaperUri)
             .putString("button_image_uri", theme.buttonImageUri)
+            .putString("palette_id", theme.paletteId)
+            .putString("tone_mode", if (theme.toneMode == "deep") "deep" else "normal")
             .apply()
     }
 
