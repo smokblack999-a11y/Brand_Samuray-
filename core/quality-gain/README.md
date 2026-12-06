@@ -39,7 +39,7 @@ if (report.decision !== "ACCEPT") {
 
 - The evaluator is pure and deterministic; it performs no network access, writes, deployment, or paid calls.
 - It rejects unknown fields, duplicate IDs, missing dimensions, malformed evidence metadata, invalid values and invalid timestamps.
-- A declared SHA-256 digest is metadata only. The evaluator does **not** fetch, authenticate or independently verify the referenced artifact. The report therefore explicitly says `independentArtifactVerification: NOT_PERFORMED`.
+- A declared SHA-256 digest is metadata only until checked. The exported `verifyEvidenceArtifact({ content, expectedHash, maxBytes })` helper can verify locally supplied bytes with SHA-256 and constant-time digest comparison; it rejects empty/oversized artifacts. It performs no network access. The evaluator itself does **not** fetch or independently retrieve referenced artifacts, so its report explicitly says `independentArtifactVerification: NOT_PERFORMED`.
 - The evaluator does not create baseline measurements. CI, benchmark harnesses, security tests and commercial analytics must supply them.
 - It is not yet wired into a production release pipeline or public API. This PR adds the tested evaluation engine and contract; mandatory release enforcement is a separate integration gate.
 - No claim of +18% improvement is made by adding this code. The +18% is an acceptance threshold that must be earned by real measurements.
