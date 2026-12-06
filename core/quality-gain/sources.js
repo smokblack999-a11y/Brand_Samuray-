@@ -171,7 +171,7 @@ function adaptAudit(audit) {
 }
 
 function adaptBenchmark(benchmark) {
-  objectKeys(benchmark, ["schemaVersion", "benchmarkName", "capturedAt", "sourceRef", "commitSha", "warmupIterations", "iterations", "samplesMs"], "benchmark");
+  objectKeys(benchmark, ["schemaVersion", "benchmarkName", "capturedAt", "sourceRef", "commitSha", "warmupIterations", "iterations", "workload", "samplesMs"], "benchmark");
   if (benchmark.schemaVersion !== 1 || benchmark.benchmarkName !== "x18-evaluator-v1") {
     fail("X18_BENCHMARK_SCHEMA_INVALID", "Unsupported benchmark schema or benchmark name");
   }
@@ -182,6 +182,11 @@ function adaptBenchmark(benchmark) {
   }
   positiveInteger(benchmark.warmupIterations, "benchmark.warmupIterations", 1000);
   const iterations = positiveInteger(benchmark.iterations, "benchmark.iterations", 10000);
+  if (benchmark.workload !== undefined && (!benchmark.workload || benchmark.workload.metricCount !== 100 ||
+      !Array.isArray(benchmark.workload.dimensions) || benchmark.workload.dimensions.length !== DIMENSIONS.length ||
+      benchmark.workload.dimensions.some((value, index) => value !== DIMENSIONS[index]))) {
+    fail("X18_BENCHMARK_WORKLOAD_INVALID", "Benchmark workload metadata does not match the X18 evaluator workload");
+  }
   const values = samples(benchmark.samplesMs, "benchmark.samplesMs", { positive: true, max: 1000 });
   if (values.length !== iterations) fail("X18_BENCHMARK_SAMPLE_COUNT_INVALID", "Benchmark iteration count does not match samples");
   return values;
