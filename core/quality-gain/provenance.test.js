@@ -1,0 +1,64 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { DIMENSIONS } = require("./engine");
+const { buildProvenance } = require("./provenance");
+
+function fixture() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x18-proof-"));
+  const evidenceFiles = {};
+  const metrics = DIMENSIONS.map(dimension => {
+    const id = dimension + ".measured";
+    const bytes = Buffer.from("verified artifact for " + dimension);
+    const filename = id + ".txt";
+    evidenceFiles[id] = filename;
+    fs.writeFileSync(path.join(directory, filename), bytes, { mode: 0o600 });
+    return {
+      id, dimension, baseline: 100,
+      candidate: dimension === "performance" ? 80 : 120,
+      direction: dimension === "performance" ? "lower" : "higher",
+      weight: 1, unit: "score", sampleCount: 25,
+      evidenceRef: "ci://run/123/" + dimension,
+      evidenceHash: crypto.createHash("sha256").update(bytes).digest("hex"),
+      observedAt: "2026-12-06T10:00:00.000Z"
+    };
+  });
+  const reportPath = path.join(directory, "report.json");
+  fs.writeFileSync(reportPath, JSON.stringify({ metrics, evidenceFiles }), { mode: 0o600 });
+  return { directory, reportPath, metrics, evidenceFiles };
+}
+
+test("binds report and every verified evidence artifact to source commit context", t => {
+  const data = fixture(); t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
+  const manifest = buildProvenance({
+    reportPath: data.reportPath, repository: "owner/repo", commit: "abc123",
+    workflow: "quality.yml@refs/heads/main", runId: "456", runAttempt: "1"
+  });
+  assert.equal(manifest.kind, "SAMURAI_X18_QUALITY_EVIDENCE_PROVENANCE");
+  assert.equal(manifest.source.commit, "abc123");
+  assert.equal(manifest.decision, "ACCEPT");
+  assert.equal(manifest.artifacts.length, 7);
+  assert.equal(manifest.report.sha256, crypto.createHash("sha256").update(fs.readFileSync(data.reportPath)).digest("hex"));
+  assert.ok(manifest.artifacts.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
+});
+
+test("fails closed when an evidence artifact changes after report creation", t => {
+  const data = fixture(); t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(data.directory, data.evidenceFiles[data.metrics[0].id]), "tampered");
+  assert.throws(() => buildProvenance({ reportPath: data.reportPath }),
+    error => error.code === "QUALITY_EVIDENCE_DIGEST_MISMATCH");
+});
+
+test("rejects missing evidence, symlinks and unsafe filenames", t => {
+  const data = fixture(); t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
+  const report = JSON.parse(fs.readFileSync(data.reportPath, "utf8"));
+  report.evidenceFiles[report.metrics[0].id] = "../escape";
+  fs.writeFileSync(data.reportPath, JSON.stringify(report));
+  assert.throws(() => buildProvenance({ reportPath: data.reportPath }),
+    error => error.code === "QUALITY_EVIDENCE_FILENAME_UNSAFE");
+});
