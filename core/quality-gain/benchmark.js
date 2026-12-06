@@ -8,7 +8,7 @@ const { evaluateQualityGain, DIMENSIONS } = require("./engine");
 
 const RUNS = 30;
 const WARMUP = 5;
-const COMMIT = process.env.GITHUB_SHA || process.env.SAMURAI_COMMIT_SHA || "";
+function getCommit() { return process.env.GITHUB_SHA || process.env.SAMURAI_COMMIT_SHA || ""; }
 
 function buildWorkload() {
   return Array.from({ length: 100 }, (_, index) => {
@@ -32,7 +32,8 @@ function buildWorkload() {
 }
 
 function runBenchmark() {
-  if (!/^[a-f0-9]{40}$/.test(COMMIT)) throw new Error("A real 40-character commit SHA is required (GITHUB_SHA or SAMURAI_COMMIT_SHA)");
+  const commit = getCommit();
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error("A real 40-character commit SHA is required (GITHUB_SHA or SAMURAI_COMMIT_SHA)");
   const workload = buildWorkload();
   for (let i = 0; i < WARMUP; i++) evaluateQualityGain({ metrics: workload });
   const samplesMs = [];
@@ -47,8 +48,8 @@ function runBenchmark() {
     schemaVersion: 1,
     benchmarkName: "x18-evaluator-v1",
     capturedAt: new Date().toISOString(),
-    sourceRef: "benchmark://samurai-x18/" + COMMIT,
-    commitSha: COMMIT,
+    sourceRef: "benchmark://samurai-x18/" + commit,
+    commitSha: commit,
     warmupIterations: WARMUP,
     iterations: RUNS,
     workload: { metricCount: workload.length, dimensions: DIMENSIONS },
@@ -83,4 +84,4 @@ function main(argv = process.argv) {
   }
 }
 if (require.main === module) process.exitCode = main();
-module.exports = { RUNS, WARMUP, buildWorkload, runBenchmark, write, main };
+module.exports = { RUNS, WARMUP, buildWorkload, getCommit, runBenchmark, write, main };
