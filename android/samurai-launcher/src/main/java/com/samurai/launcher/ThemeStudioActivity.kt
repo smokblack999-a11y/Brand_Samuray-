@@ -29,6 +29,8 @@ class ThemeStudioActivity : Activity() {
     private lateinit var textInput: EditText
     private lateinit var mutedInput: EditText
     private lateinit var language: Spinner
+    private lateinit var paletteFamily: Spinner
+    private lateinit var toneMode: Spinner
     private lateinit var buttonTarget: Spinner
     private lateinit var radius: android.widget.SeekBar
     private var wallpaperUri = ""
@@ -57,6 +59,21 @@ class ThemeStudioActivity : Activity() {
             setPadding(0, dp(10), 0, dp(14))
         })
 
+        content.addView(section(tr("palette_family"), theme))
+        paletteFamily = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                SamuraiThemePresets.all.map { it.name })
+            setSelection(SamuraiThemePresets.indexOf(theme.paletteId))
+        }
+        content.addView(paletteFamily, match())
+        content.addView(section(tr("tone_mode"), theme))
+        toneMode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf(tr("normal"), tr("deep")))
+            setSelection(if (theme.toneMode == "deep") 1 else 0)
+        }
+        content.addView(toneMode, match())
+
         content.addView(section(tr("palette"), theme))
         backgroundInput = colorField(tr("background"), theme.background)
         surfaceInput = colorField(tr("surface"), theme.surface)
@@ -66,6 +83,19 @@ class ThemeStudioActivity : Activity() {
         textInput = colorField(tr("text"), theme.text)
         mutedInput = colorField(tr("muted"), theme.muted)
         listOf(backgroundInput, surfaceInput, raisedInput, accentInput, deepAccentInput, textInput, mutedInput).forEach(content::addView)
+        content.addView(actionButton(tr("apply_preset"), theme) {
+            val palette = SamuraiThemePresets.all[paletteFamily.selectedItemPosition.coerceIn(0, SamuraiThemePresets.all.lastIndex)]
+            val mode = if (toneMode.selectedItemPosition == 1) "deep" else "normal"
+            val preset = SamuraiThemePresets.apply(store.load(), palette.id, mode)
+            backgroundInput.setText(SamuraiThemeColors.toHex(preset.background))
+            surfaceInput.setText(SamuraiThemeColors.toHex(preset.surface))
+            raisedInput.setText(SamuraiThemeColors.toHex(preset.raised))
+            accentInput.setText(SamuraiThemeColors.toHex(preset.accent))
+            deepAccentInput.setText(SamuraiThemeColors.toHex(preset.accentDeep))
+            textInput.setText(SamuraiThemeColors.toHex(preset.text))
+            mutedInput.setText(SamuraiThemeColors.toHex(preset.muted))
+            Toast.makeText(this, tr("apply_preset"), Toast.LENGTH_SHORT).show()
+        })
 
         content.addView(section(tr("shape"), theme))
         content.addView(text(tr("radius"), 12f, theme.text, true))
@@ -187,7 +217,9 @@ class ThemeStudioActivity : Activity() {
             radiusDp = radius.progress + 4,
             language = lang,
             wallpaperUri = wallpaperUri,
-            buttonImageUri = if (buttonTarget.selectedItemPosition == 0) pendingButtonImageUri ?: buttonImageUri else old.buttonImageUri
+            buttonImageUri = if (buttonTarget.selectedItemPosition == 0) pendingButtonImageUri ?: buttonImageUri else old.buttonImageUri,
+            paletteId = SamuraiThemePresets.all[paletteFamily.selectedItemPosition.coerceIn(0, SamuraiThemePresets.all.lastIndex)].id,
+            toneMode = if (toneMode.selectedItemPosition == 1) "deep" else "normal"
         ))
         pendingButtonImageUri?.let { uri ->
             val targetId = when (buttonTarget.selectedItemPosition) {
