@@ -15,6 +15,13 @@ function sha256(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 function readRegularFile(file, maxBytes) {
+  const directory = path.dirname(path.resolve(file));
+  try {
+    if (fs.realpathSync(directory) !== directory) fail("QUALITY_PROVENANCE_DIRECTORY_UNSAFE", "Input directory must not contain symlink components");
+  } catch (error) {
+    if (error && error.code && error.code.startsWith("QUALITY_")) throw error;
+    fail("QUALITY_PROVENANCE_DIRECTORY_UNSAFE", "Input directory could not be resolved safely");
+  }
   const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
   let fd;
   try {
@@ -116,7 +123,8 @@ function main(argv = process.argv, env = process.env) {
       fs.writeFileSync(fd, JSON.stringify(manifest, null, 2) + "\n");
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
-    fs.renameSync(temporary, output);
+    fs.linkSync(temporary, output);
+    fs.unlinkSync(temporary);
     process.stdout.write(JSON.stringify({ output, decision: manifest.decision, artifacts: manifest.artifacts.length, reportSha256: manifest.report.sha256 }) + "\n");
     return 0;
   } catch (error) {
