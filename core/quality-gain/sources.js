@@ -166,7 +166,7 @@ function adaptAudit(audit) {
     counts[level] = nonNegativeInteger(audit.metadata.vulnerabilities[level] ?? 0, "audit.vulnerabilities." + level);
     weighted += counts[level] * weight;
   }
-  const score = 1 / (1 + weighted / dependencies);
+  const score = 1 / (1 + weighted);
   return { score, dependencies, vulnerabilities: counts, weightedVulnerabilityCount: weighted };
 }
 
@@ -193,8 +193,9 @@ function adaptBenchmark(benchmark) {
 }
 
 function adaptMaintainability(report) {
-  objectKeys(report, ["schemaVersion", "capturedAt", "sourceRef", "tool", "filesScanned", "diagnostics"], "maintainability");
-  if (report.schemaVersion !== 1 || typeof report.tool !== "string" || !report.tool.trim() || report.tool.length > 120) {
+  objectKeys(report, ["schemaVersion", "capturedAt", "sourceRef", "commitSha", "tool", "filesScanned", "diagnostics"], "maintainability");
+  if (report.schemaVersion !== 1 || typeof report.commitSha !== "string" || !/^[a-f0-9]{40}$/.test(report.commitSha) ||
+      typeof report.tool !== "string" || !report.tool.trim() || report.tool.length > 120) {
     fail("X18_MAINTAINABILITY_SCHEMA_INVALID", "Maintainability report schema/tool is invalid");
   }
   timestamp(report.capturedAt, "maintainability.capturedAt");
@@ -238,6 +239,7 @@ function buildSnapshot(inputDirectory) {
   const benchmarkSamples = adaptBenchmark(benchmark);
   if (benchmark.commitSha !== ci.commitSha) fail("X18_SOURCE_COMMIT_MISMATCH", "Benchmark and CI evidence must reference the same commit");
   const maintainabilityMetric = adaptMaintainability(maintainability);
+  if (maintainability.commitSha !== ci.commitSha) fail("X18_SOURCE_COMMIT_MISMATCH", "Maintainability and CI evidence must reference the same commit");
   const commercialSamples = adaptCommercial(commercial);
 
   const capturedAt = [ci.capturedAt, benchmark.capturedAt, maintainability.capturedAt, commercial.capturedAt]
