@@ -35,7 +35,7 @@ function fixture(t) {
       warmupIterations: 5, iterations: 3, samplesMs: [1.1, 1.2, 1.3]
     },
     "maintainability.json": {
-      schemaVersion: 1, capturedAt: at, sourceRef: "static-analysis://ci/run-7",
+      schemaVersion: 1, capturedAt: at, sourceRef: "static-analysis://ci/run-7", commitSha: sha,
       tool: "eslint-json-adapter", filesScanned: 50, diagnostics: 5
     },
     "commercial.json": {
@@ -152,3 +152,50 @@ test("commercial adapter rejects zero/negative or non-KZT fabricated formats", (
 });
 
 test("benchmark refuses to invent an unpinned commit identity", () => { const previous = process.env.SAMURAI_COMMIT_SHA; delete process.env.SAMURAI_COMMIT_SHA; const original = process.env.GITHUB_SHA; delete process.env.GITHUB_SHA; assert.throws(() => B.runBenchmark(), /real 40-character commit SHA/); if (previous !== undefined) process.env.SAMURAI_COMMIT_SHA = previous; if (original !== undefined) process.env.GITHUB_SHA = original; });
+
+test("full evidence adapters produce a pair-compatible measurement report", t => {
+  const f = fixture(t);
+  const before = S.buildSnapshot(f.dir);
+  const candidateDir = path.join(f.root, "candidate");
+  fs.cpSync(f.dir, candidateDir, { recursive: true });
+  const candidateCi = JSON.parse(fs.readFileSync(path.join(candidateDir, "ci-summary.json"), "utf8"));
+  candidateCi.commitSha = "c".repeat(40);
+  candidateCi.runId = 8;
+  candidateCi.sourceRef = "ci://github.com/example/repo/actions/runs/8";
+  candidateCi.tests = { passed: 102, failed: 0, skipped: 0, total: 102 };
+  candidateCi.jobs[0].conclusion = "success";
+  fs.writeFileSync(path.join(candidateDir, "ci-summary.json"), JSON.stringify(candidateCi));
+  const candidateBenchmark = JSON.parse(fs.readFileSync(path.join(candidateDir, "benchmark.json"), "utf8"));
+  candidateBenchmark.commitSha = candidateCi.commitSha;
+  candidateBenchmark.sourceRef = "benchmark://samurai-x18/" + candidateCi.commitSha;
+  candidateBenchmark.samplesMs = [0.8, 0.9, 1.0];
+  candidateBenchmark.iterations = 3;
+  fs.writeFileSync(path.join(candidateDir, "benchmark.json"), JSON.stringify(candidateBenchmark));
+  const candidateMaintainability = JSON.parse(fs.readFileSync(path.join(candidateDir, "maintainability.json"), "utf8"));
+  candidateMaintainability.commitSha = candidateCi.commitSha;
+  candidateMaintainability.diagnostics = 2;
+  fs.writeFileSync(path.join(candidateDir, "maintainability.json"), JSON.stringify(candidateMaintainability));
+  const candidateCommercial = JSON.parse(fs.readFileSync(path.join(candidateDir, "commercial.json"), "utf8"));
+  candidateCommercial.revenuePerQualifiedLeadSamples = [15000, 16000, 17000];
+  fs.writeFileSync(path.join(candidateDir, "commercial.json"), JSON.stringify(candidateCommercial));
+  const after = S.buildSnapshot(candidateDir);
+  const built = M.buildMeasurementReport({
+    baseline: before, candidate: after,
+    baselineBytes: Buffer.from(JSON.stringify(before)),
+    candidateBytes: Buffer.from(JSON.stringify(after)),
+    baselineRef: "baseline.json", candidateRef: "candidate.json"
+  });
+  assert.equal(built.report.metrics.length, 7);
+  const securityEvidence = JSON.parse(built.artifacts.find(x => x.filename.includes("security.")).bytes.toString("utf8"));
+  assert.equal(securityEvidence.sourceSnapshots.baselineSourceEvidence.length, 5);
+  assert.equal(securityEvidence.sourceSnapshots.candidateSourceEvidence.length, 5);
+  assert.equal(built.report.metrics.find(x => x.dimension === "commercial").candidate, 16000);
+});
+
+test("rejects benchmark or maintainability artifacts from a different commit", t => {
+  const f = fixture(t);
+  const benchmark = JSON.parse(fs.readFileSync(path.join(f.dir, "benchmark.json"), "utf8"));
+  benchmark.commitSha = "f".repeat(40);
+  fs.writeFileSync(path.join(f.dir, "benchmark.json"), JSON.stringify(benchmark));
+  assert.throws(() => S.buildSnapshot(f.dir), e => e.code === "X18_SOURCE_COMMIT_MISMATCH");
+});
