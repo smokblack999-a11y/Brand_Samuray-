@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { createStore } = require("./store");
-const { planGoal, validatePlan } = require("./planner");
+const { planGoal, validatePlan, createOllamaPlanner } = require("./planner");
 const { verifyStep, verifyTask } = require("./critic");
 const { createToolRegistry } = require("./tools");
 
@@ -20,6 +20,9 @@ function createEngine(options = {}) {
   const store = options.store || createStore(options.storeFile || path.join(dataDir, "x10-engine.json"));
   const tools = options.tools || createToolRegistry({ store });
   const clock = options.clock || now;
+  const configuredPlanner = options.planner || (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama"
+    ? createOllamaPlanner({ model: options.ollamaModel, baseUrl: options.ollamaBaseUrl, fetch: options.fetch })
+    : null);
 
   function event(task, type, details = {}) {
     task.events.push({ type, at: clock(), details });
@@ -47,14 +50,22 @@ function createEngine(options = {}) {
     return store.create(task);
   }
 
-  function planTask(task) {
+  async function planTask(task) {
     task.state = "PLANNING";
     event(task, "PLANNING_STARTED");
-    const planned = options.planner
-      ? options.planner(task.goal, clone(task))
-      : planGoal(task.goal);
-    if (planned && typeof planned.then === "function") {
-      throw new Error("ASYNC_PLANNER_NOT_SUPPORTED_IN_SYNC_PLAN");
+    let planned;
+    try {
+      planned = configuredPlanner
+        ? await configuredPlanner(task.goal, clone(task))
+        : planGoal(task.goal);
+    } catch (error) {
+      task.state = "BLOCKED";
+      task.planner = configuredPlanner ? "configured-planner" : "offline-rule-planner/v1";
+      task.result = { ok: false, code: String(error.code || error.message || "PLANNER_FAILED").slice(0, 120) };
+      event(task, "PLANNER_FAILED", task.result);
+      task.updatedAt = clock();
+      store.update(task);
+      return task;
     }
     task.planner = planned.planner || "injected-planner";
     if (!planned.accepted) {
@@ -137,7 +148,7 @@ function createEngine(options = {}) {
     if (task.state === "RECOVERY_REQUIRED") throw Object.assign(new Error("TASK_RECOVERY_REQUIRED"), { code: "TASK_RECOVERY_REQUIRED" });
 
     if (task.state === "QUEUED") {
-      task = planTask(task);
+      task = await planTask(task);
       store.update(task);
       if (task.state === "BLOCKED") return task;
     }
@@ -219,7 +230,7 @@ function createEngine(options = {}) {
       engine: "SAMURAI X10",
       runtime: "x10-engine-runtime/v1",
       autonomy: "BOUNDED",
-      planner: options.planner ? "INJECTED" : "OFFLINE_RULES",
+      planner: configuredPlanner ? (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama" ? "LOCAL_OLLAMA" : "INJECTED") : "OFFLINE_RULES",
       tools: [...tools.keys()].filter(name => ALLOWED.has(name)),
       policies: { maxSteps: 5, maxGoalChars: MAX_GOAL_CHARS, defaultRisk: "READ_ONLY", arbitraryCodeExecution: false },
       storage
