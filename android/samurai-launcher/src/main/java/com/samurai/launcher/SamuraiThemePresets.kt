@@ -52,8 +52,31 @@ internal object SamuraiThemePresets {
             SamuraiTheme(background = 0xFF191204.toInt(), surface = 0xFF291D08.toInt(),
                 raised = 0xFF3D2A0D.toInt(), accent = 0xFFFFD16F.toInt(),
                 accentDeep = 0xFFD18A1A.toInt(), text = 0xFFFFFAEF.toInt(),
-                muted = 0xFFD7C095.toInt()))
-    )
+                muted = 0xFFD7C095.toInt())),
+        Palette("solar", "Solar", SamuraiTheme(background = 0xFF24190B.toInt(),
+            surface = 0xFF34240E.toInt(), raised = 0xFF4A3212.toInt(),
+            accent = 0xFFFFD166.toInt(), accentDeep = 0xFFB87816.toInt(),
+            text = 0xFFFFF8E8.toInt(), muted = 0xFFD5C39D.toInt()),
+            SamuraiTheme(background = 0xFF170F05.toInt(), surface = 0xFF291A08.toInt(),
+                raised = 0xFF3D290D.toInt(), accent = 0xFFFFDF82.toInt(),
+                accentDeep = 0xFFD18B22.toInt(), text = 0xFFFFFAEF.toInt(),
+                muted = 0xFFD8C69F.toInt())),
+        Palette("arctic", "Arctic", SamuraiTheme(background = 0xFF101E2A.toInt(),
+            surface = 0xFF192D3D.toInt(), raised = 0xFF25445A.toInt(),
+            accent = 0xFF79D7FF.toInt(), accentDeep = 0xFF237FA8.toInt(),
+            text = 0xFFF2FAFF.toInt(), muted = 0xFFB7CFDD.toInt()),
+            SamuraiTheme(background = 0xFF091521.toInt(), surface = 0xFF112538.toInt(),
+                raised = 0xFF1B3A52.toInt(), accent = 0xFF91E1FF.toInt(),
+                accentDeep = 0xFF2A91BB.toInt(), text = 0xFFF6FCFF.toInt(),
+                muted = 0xFFBED6E3.toInt())),
+        Palette("neon", "Neon", SamuraiTheme(background = 0xFF130F1C.toInt(),
+            surface = 0xFF21182F.toInt(), raised = 0xFF352348.toInt(),
+            accent = 0xFFA6FF4D.toInt(), accentDeep = 0xFF65A91C.toInt(),
+            text = 0xFFFAF7FF.toInt(), muted = 0xFFC8BDD9.toInt()),
+            SamuraiTheme(background = 0xFF0B0812.toInt(), surface = 0xFF181124.toInt(),
+                raised = 0xFF291A3C.toInt(), accent = 0xFFB7FF69.toInt(),
+                accentDeep = 0xFF6EA923.toInt(), text = 0xFFFFFCFF.toInt(),
+                muted = 0xFFCBBFE0.toInt()))    )
 
     fun indexOf(id: String): Int = all.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: 0
 
