@@ -48,7 +48,7 @@ docker compose --profile maintenance run --rm restore restore-verify /backups/<a
 
 The restore runner mounts `./secrets` read-only at `/run/age` and reads `/run/age/identity`. It mounts the backup directory read-only. The target database must already exist, be empty, and have a `restore_` prefix. The restored database is left in place for operator inspection; no cleanup or `dropdb` command is provided.
 
-The restore container decrypts into a mode-0600 temporary file and removes it on normal exit or handled termination. For hosts where temporary storage is not encrypted, configure `TMPDIR` to a protected tmpfs before running restore; this is an operational requirement for protecting plaintext during restore.
+The restore container streams decryption directly into `pg_restore` twice (once for archive listing, once for restore). It does not materialize a plaintext dump file in the container filesystem.
 
 ## Important limits
 
