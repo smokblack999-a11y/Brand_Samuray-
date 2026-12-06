@@ -132,3 +132,19 @@ test("lower-is-better metrics calculate the correct direction", () => {
   assert.equal(report.dimensions.find(item => item.dimension === "performance").uplift, 0.25);
   assert.equal(report.decision, "ACCEPT");
 });
+
+test("does not round a sub-threshold result up to the +18% acceptance boundary", () => {
+  const metrics = fixture(0.2);
+  metrics.find(item => item.dimension === "commercial").candidate = 117.999;
+  const report = evaluateQualityGain({ metrics });
+  assert.equal(report.decision, "HOLD");
+  assert.equal(report.dimensions.find(item => item.dimension === "commercial").status, "BELOW_TARGET");
+});
+
+test("detects a small regression even when the displayed score rounds to zero", () => {
+  const metrics = fixture(0.2);
+  metrics.find(item => item.dimension === "security").candidate = 99.999;
+  const report = evaluateQualityGain({ metrics });
+  assert.equal(report.decision, "REJECT");
+  assert.equal(report.dimensions.find(item => item.dimension === "security").status, "REGRESSION");
+});
