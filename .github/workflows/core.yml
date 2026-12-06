@@ -69,9 +69,53 @@ jobs:
           node --check quality-gain/cli.js
           node --check quality-gain/provenance.js
           node --check quality-gain/measurement.js
+          node --check quality-gain/sources.js
+          node --check quality-gain/benchmark.js
+          node --check quality-gain/ci-summary.js
 
       - name: Unit tests
-        run: npm test
+        id: unit-tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/x18-tests.tap"
+
+      - name: Capture CI evidence
+        if: always()
+        env:
+          X18_TEST_STEP_OUTCOME: ${{ steps.unit-tests.outcome }}
+        run: |
+          node quality-gain/ci-summary.js --tap "$RUNNER_TEMP/x18-tests.tap" --out "$RUNNER_TEMP/ci-summary.json"
+
+      - name: Capture evaluator benchmark
+        if: success()
+        run: node quality-gain/benchmark.js --out "$RUNNER_TEMP/benchmark.json"
+
+      - name: Capture dependency audit
+        if: success()
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_status=$?
+          set -e
+          if [ ! -s "$RUNNER_TEMP/npm-audit.json" ]; then
+            echo "npm audit did not produce a report (exit $audit_status)"
+            exit 1
+          fi
+          echo "npm audit evidence captured (exit $audit_status)"
+
+      - name: Upload X18 source evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x18-source-evidence-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ci-summary.json
+            ${{ runner.temp }}/benchmark.json
+            ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: warn
+          retention-days: 30
 
   openai-smoke:
     if: github.event_name != 'pull_request'
