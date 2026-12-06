@@ -144,7 +144,7 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
     const regressedMetrics = items.filter(metric => metricUplift(metric) < 0).map(metric => metric.id);
     return {
       dimension,
-      status: uplift < 0 ? "REGRESSION" : uplift + 1e-12 >= targetUplift ? "TARGET_MET" : "BELOW_TARGET",
+      status: regressedMetrics.length > 0 || uplift < 0 ? "REGRESSION" : uplift + 1e-12 >= targetUplift ? "TARGET_MET" : "BELOW_TARGET",
       uplift: round(uplift),
       metricCount: items.length,
       sampleCount: items.reduce((sum, metric) => sum + metric.sampleCount, 0),
