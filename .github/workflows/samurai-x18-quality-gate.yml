@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 jobs:
   evaluate:
@@ -39,3 +41,24 @@ jobs:
         env:
           REPORT_PATH: ${{ inputs.report_path }}
         run: npm run quality-gate -- "../$REPORT_PATH"
+      - name: Build evidence provenance manifest
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPORT_PATH: ${{ inputs.report_path }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: node core/quality-gain/provenance.js --report "$REPORT_PATH"
+      - name: Sign evidence provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/samurai-x18-provenance.json
+      - name: Upload signed provenance manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: samurai-x18-provenance-${{ github.run_id }}
+          path: ${{ runner.temp }}/samurai-x18-provenance.json
+          if-no-files-found: error
+          retention-days: 30
