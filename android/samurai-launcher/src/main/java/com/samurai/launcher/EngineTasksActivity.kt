@@ -93,12 +93,49 @@ class EngineTasksActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
 
-        if (connectionStore.load() == null) {
+        val connection = connectionStore.load()
+        if (connection == null) {
             status.text = tr("no_connection")
             refreshButton.isEnabled = false
             createButton.isEnabled = false
+            liveConsent.isEnabled = false
         } else {
+            liveConsent.isEnabled = false
             refreshTasks()
+            verifyCapabilities(connection)
+        }
+    }
+
+    private fun verifyCapabilities(connection: EngineConnection) {
+        status.text = "ПРОВЕРКА PLANNER / CHROMIUM RUNTIME..."
+        executor.execute {
+            val result = runCatching {
+                EngineApiClient.verify(connection.endpoint, connection.token)
+            }
+            runOnUiThread {
+                if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { health ->
+                    val liveEnabled = canEnableLiveMode(health.plannerConfigured, health.browserReady)
+                    liveConsent.isEnabled = liveEnabled
+                    if (!liveEnabled) {
+                        status.text = "ENGINE PREFLIGHT · PLANNER: " +
+                            (if (health.plannerConfigured) "READY" else "NOT CONFIGURED") +
+                            " · CHROMIUM: " +
+                            (when (health.browserReady) {
+                                true -> "READY"
+                                false -> "NOT READY"
+                                null -> "NOT CHECKED"
+                            }) +
+                            " · LIVE MODE BLOCKED"
+                    } else if (tasksList.childCount == 0) {
+                        status.text = "ENGINE PREFLIGHT · PLANNER + CHROMIUM READY"
+                    }
+                }.onFailure {
+                    liveConsent.isEnabled = false
+                    status.text = "ENGINE PREFLIGHT FAILED · LIVE MODE BLOCKED · " +
+                        (it.message ?: "unknown")
+                }
+            }
         }
     }
 

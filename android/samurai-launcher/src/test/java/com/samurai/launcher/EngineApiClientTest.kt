@@ -71,6 +71,14 @@ class EngineApiClientTest {
     }
 
     @Test
+    fun liveModeRequiresPlannerAndRealChromiumReadiness() {
+        assertEquals(true, canEnableLiveMode(true, true))
+        assertEquals(false, canEnableLiveMode(false, true))
+        assertEquals(false, canEnableLiveMode(true, false))
+        assertEquals(false, canEnableLiveMode(true, null))
+    }
+
+    @Test
     fun browserDiagnosticsParseReadyRuntime() {
         val status = parseEngineRuntimeStatus(JSONObject("""{"browser":{"available":true,"version":"Chromium 131"}}"""))
         assertEquals(true, status.browserReady)

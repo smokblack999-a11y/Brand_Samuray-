@@ -20,6 +20,9 @@ data class EngineHealth(
     val browserVersion: String
 )
 
+internal fun canEnableLiveMode(plannerConfigured: Boolean, browserReady: Boolean?): Boolean =
+    plannerConfigured && browserReady == true
+
 internal data class EngineRuntimeStatus(val browserReady: Boolean?, val browserVersion: String)
 
 internal fun parseEngineRuntimeStatus(diagnostics: JSONObject?): EngineRuntimeStatus {
