@@ -110,8 +110,7 @@ const webIntelligenceRateLimit = createSharedRateLimiter({
 const webIntelligenceProviderRateLimit = createSharedRateLimiter({
   store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
-  max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 60000, 1000, 3600000) > 0
-    ? boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100) : 5,
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100),
   keyGenerator: req => "provider:" + String(req.auth?.tenantId || "anonymous")
 });
 const webIntelligenceAuth = createWebIntelligenceAuthenticator({
