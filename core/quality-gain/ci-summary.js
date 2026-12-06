@@ -10,7 +10,8 @@ function parseTap(text) {
   if (typeof text !== "string" || text.length < 1 || text.length > 20 * 1024 * 1024) fail("TAP input is missing or too large");
   const totals = { passed: 0, failed: 0, skipped: 0, total: 0 };
   for (const key of Object.keys(totals)) {
-    const expression = new RegExp("^# " + key + " (\\d+)$", "gm");
+    const label = key === "total" ? "tests" : key;
+    const expression = new RegExp("^# " + label + " (\\d+)$", "gm");
     for (const match of text.matchAll(expression)) totals[key] += Number(match[1]);
   }
   if (totals.total < 1 || totals.passed + totals.failed + totals.skipped !== totals.total) {
