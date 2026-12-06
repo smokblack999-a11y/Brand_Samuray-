@@ -22,11 +22,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: core/package-lock.json
-      - name: Install dependencies
-        working-directory: core
-        run: npm ci
       - name: Validate report path
         env:
           REPORT_PATH: ${{ inputs.report_path }}
