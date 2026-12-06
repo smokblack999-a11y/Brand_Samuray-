@@ -10,8 +10,8 @@ The maintenance-only backup image includes `age`. PostgreSQL custom-format outpu
    ```sh
    mkdir -p secrets
    docker build -f backup/Dockerfile -t hamylion-backup .
-   docker run --rm -v "$PWD/secrets:/keys" --entrypoint age-keygen hamylion-backup -o /keys/age-identity
-   docker run --rm -v "$PWD/secrets:/keys:ro" --entrypoint age-keygen hamylion-backup -y /keys/age-identity
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/keys" --entrypoint age-keygen hamylion-backup -o /keys/age-identity
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/keys:ro" --entrypoint age-keygen hamylion-backup -y /keys/age-identity
    ```
    The final command prints the public recipient. Store the private `secrets/age-identity` file in an independently protected/offline location.
 2. Put only the public `age1...` recipient in the private server `.env` as `HAMYLION_BACKUP_AGE_RECIPIENT`. The `.gitignore` and build-context `.dockerignore` exclude `secrets/`, `backups/`, and `.env`.
