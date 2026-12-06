@@ -12,11 +12,16 @@ Interrupted in-flight work is moved to `RECOVERY_REQUIRED`. Unknown in-flight to
 
 - Persistent local task store (atomic JSON replacement, restrictive file mode; single-process only).
 - Offline rule planner with one supported intent: inspect engine/host health.
+- Optional local Ollama planner (`X10_PLANNER_PROVIDER=ollama`, `X10_OLLAMA_MODEL=<installed-model>`); Ollama endpoint is restricted to loopback addresses. No cloud provider is used by this planner.
 - Allowlisted read-only `core.health` tool.
 - Bounded execution (maximum five steps, 2,000-character goal, 32 KiB tool output).
 - Kill Critic result validation and SHA-256 proof receipt.
 - Recovery classification after process restart.
 - No arbitrary shell, filesystem, network, app-control, payment, or account operations.
+
+## Local model configuration
+
+Set `X10_PLANNER_PROVIDER=ollama` and `X10_OLLAMA_MODEL` to an installed local Ollama model. `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; non-loopback endpoints are rejected. The model output is parsed as bounded JSON and must match the exact step schema. A model cannot expand the tool allowlist.
 
 ## Extension contract
 
