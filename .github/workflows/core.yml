@@ -35,9 +35,6 @@ jobs:
           cache: npm
           cache-dependency-path: core/package-lock.json
 
-      - name: Refresh lockfile with security overrides
-        run: npm install --package-lock-only --ignore-scripts
-
       - name: Install dependencies
         run: npm ci
 
@@ -107,15 +104,6 @@ jobs:
           X18_TEST_STEP_OUTCOME: ${{ steps.unit-tests.outcome }}
         run: |
           node quality-gain/ci-summary.js --tap "$RUNNER_TEMP/x18-tests.tap" --benchmark "$RUNNER_TEMP/benchmark.json" --audit "$RUNNER_TEMP/npm-audit.json" --out "$RUNNER_TEMP/ci-summary.json"
-
-      - name: Upload resolved security lockfile
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: samurai-security-package-lock-${{ github.run_id }}
-          path: core/package-lock.json
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Upload X18 source evidence
         if: always()
