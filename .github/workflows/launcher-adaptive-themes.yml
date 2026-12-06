@@ -57,4 +57,4 @@ jobs:
           PY
           node --check /tmp/launcher-inline.js
       - name: Whitespace validation
-        run: git diff --check HEAD^ HEAD
+        run: git show --check --format=oneline HEAD
