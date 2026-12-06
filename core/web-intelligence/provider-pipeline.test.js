@@ -453,7 +453,7 @@ test("writer lock diagnostics detect PID reuse using process start identity", t 
   try {
    const stat=fs.readFileSync("/proc/"+process.pid+"/stat","utf8");
    const close=stat.lastIndexOf(")");
-   const fields=stat.slice(close+1).trim().split(/\\s+/);
+   const fields=stat.slice(close+1).trim().split(/\s+/);
    currentStartToken=fields[19] || null;
   } catch {}
   if (!currentStartToken) {
