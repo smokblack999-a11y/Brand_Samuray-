@@ -9,7 +9,8 @@
     "test": "node --test && node --test quality-gain/*.test.js",
     "verify-config": "node scripts/verify-config.js",
     "set-webhook": "node scripts/set-webhook.js",
-    "quality-gate": "node quality-gain/cli.js"
+    "quality-gate": "node quality-gain/cli.js",
+    "quality-measure": "node quality-gain/measurement.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
