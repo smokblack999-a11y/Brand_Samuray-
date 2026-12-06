@@ -36,7 +36,7 @@ import java.util.Locale
  */
 class LauncherActivity : Activity() {
     private val themeStore by lazy { SamuraiThemeStore(this) }
-    private val theme: SamuraiTheme get() = themeStore.load()
+    private val theme: SamuraiTheme get() = themeStore.loadForDisplay()
     private val black: Int get() = theme.background
     private val surface: Int get() = theme.surface
     private val surfaceRaised: Int get() = theme.raised
@@ -70,6 +70,10 @@ class LauncherActivity : Activity() {
                 clockView.text = SimpleDateFormat("HH:mm", themeLocale()).format(Date())
                 dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", themeLocale())
                     .format(Date()).uppercase(themeLocale())
+                if (renderedThemeSnapshot != theme) {
+                    buildHome()
+                    refreshApps()
+                }
             }
             handler.postDelayed(this, 30_000L)
         }
