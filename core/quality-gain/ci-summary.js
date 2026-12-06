@@ -19,7 +19,19 @@ function parseTap(text) {
   return totals;
 }
 
-function createSummary({ tapPath, output, env = process.env }) {
+function evidenceHash(file) {
+  if (!file) return null;
+  try {
+    const target = path.resolve(file);
+    const st = fs.lstatSync(target);
+    if (!st.isFile() || st.isSymbolicLink() || st.size < 1 || st.size > 10 * 1024 * 1024) return null;
+    return crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+function createSummary({ tapPath, benchmarkPath, auditPath, output, env = process.env }) {
   const target = path.resolve(tapPath);
   const st = fs.lstatSync(target);
   if (!st.isFile() || st.isSymbolicLink() || st.size > 20 * 1024 * 1024) fail("TAP log must be a regular file under 20 MiB");
@@ -27,6 +39,16 @@ function createSummary({ tapPath, output, env = process.env }) {
   const totals = parseTap(bytes.toString("utf8"));
   const conclusion = env.X18_TEST_STEP_OUTCOME;
   if (!["success", "failure", "cancelled"].includes(conclusion)) fail("X18_TEST_STEP_OUTCOME is missing or invalid");
+
+  const testHash = crypto.createHash("sha256").update(bytes).digest("hex");
+  const benchmarkHash = evidenceHash(benchmarkPath);
+  const auditHash = evidenceHash(auditPath);
+  const jobs = [
+    { name: "core-unit-tests", conclusion, evidenceSha256: testHash },
+    { name: "x18-evaluator-benchmark", conclusion: benchmarkHash ? "success" : "skipped", evidenceSha256: benchmarkHash },
+    { name: "npm-dependency-audit", conclusion: auditHash ? "success" : "skipped", evidenceSha256: auditHash }
+  ];
+
   const repo = env.GITHUB_REPOSITORY || "local/unknown";
   const runId = Number(env.GITHUB_RUN_ID || 1);
   const commitSha = env.GITHUB_SHA || "0000000000000000000000000000000000000000";
@@ -40,12 +62,9 @@ function createSummary({ tapPath, output, env = process.env }) {
     commitSha,
     runConclusion: conclusion,
     tests: totals,
-    jobs: [{
-      name: "core-unit-tests",
-      conclusion,
-      evidenceSha256: crypto.createHash("sha256").update(bytes).digest("hex")
-    }]
+    jobs
   };
+
   const out = path.resolve(output);
   if (fs.existsSync(out)) fail("Refusing to overwrite existing CI summary");
   if (fs.realpathSync(path.dirname(out)) !== path.dirname(out)) fail("Output parent contains symlink components");
@@ -59,13 +78,18 @@ function main(argv = process.argv) {
   const args = {};
   for (let i = 2; i < argv.length; i += 2) {
     const key = argv[i], value = argv[i + 1];
-    if (!value || !["--tap", "--out"].includes(key) || Object.hasOwn(args, key)) return 64;
+    if (!value || !["--tap", "--benchmark", "--audit", "--out"].includes(key) || Object.hasOwn(args, key)) return 64;
     args[key] = value;
   }
   if (!args["--tap"] || !args["--out"]) return 64;
   try {
-    const result = createSummary({ tapPath: args["--tap"], output: args["--out"] });
-    process.stdout.write(JSON.stringify({ status: "CI_EVIDENCE_CREATED", tests: result.tests, runConclusion: result.runConclusion }, null, 2) + "\n");
+    const result = createSummary({
+      tapPath: args["--tap"],
+      benchmarkPath: args["--benchmark"],
+      auditPath: args["--audit"],
+      output: args["--out"]
+    });
+    process.stdout.write(JSON.stringify({ status: "CI_EVIDENCE_CREATED", tests: result.tests, jobs: result.jobs }, null, 2) + "\n");
     return 0;
   } catch (error) {
     process.stderr.write("X18_CI_SUMMARY_ERROR: " + error.message + "\n");
@@ -73,4 +97,4 @@ function main(argv = process.argv) {
   }
 }
 if (require.main === module) process.exitCode = main();
-module.exports = { parseTap, createSummary, main };
+module.exports = { parseTap, evidenceHash, createSummary, main };
