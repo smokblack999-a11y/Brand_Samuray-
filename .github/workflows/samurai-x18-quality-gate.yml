@@ -1,6 +1,10 @@
 name: SAMURAI X18 Quality Gate
 
 on:
+  pull_request:
+    paths:
+      - "core/quality-gain/**"
+      - ".github/workflows/samurai-x18-quality-gate.yml"
   workflow_dispatch:
     inputs:
       report_path:
@@ -10,13 +14,35 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  attestations: write
 
 jobs:
-  evaluate:
+  test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check X18 quality modules
+        run: |
+          node --check core/quality-gain/engine.js
+          node --check core/quality-gain/cli.js
+          node --check core/quality-gain/provenance.js
+      - name: Run X18 quality and provenance tests
+        run: node --test core/quality-gain/*.test.js
+
+  evaluate:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
