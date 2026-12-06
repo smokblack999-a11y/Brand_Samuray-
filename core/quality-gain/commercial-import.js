@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
-const MAX_RECORDS = 100000;
+const MAX_RECORDS = 10000;
 const MAX_REVENUE_KZT = 1000000000000;
 const LEAD_KEY = /^[A-Za-z0-9_-]{8,128}$/;
 const SOURCE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[A-Za-z0-9._:/-]{1,500}$/;
@@ -81,7 +81,7 @@ function normalizeExport(input, bytes, { capturedAt = new Date().toISOString() }
   isoUtc(capturedAt, "capturedAt");
 
   if (!Array.isArray(input.records) || input.records.length < 1 || input.records.length > MAX_RECORDS) {
-    fail("X18_COMMERCIAL_RECORDS_INVALID", "Export must contain 1..100000 qualified lead records");
+    fail("X18_COMMERCIAL_RECORDS_INVALID", "Export must contain 1..10000 qualified lead records");
   }
 
   const seen = new Set();
