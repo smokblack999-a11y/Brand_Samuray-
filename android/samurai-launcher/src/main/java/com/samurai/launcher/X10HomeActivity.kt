@@ -54,6 +54,11 @@ class X10HomeActivity : Activity() {
             if (::clock.isInitialized) {
                 clock.text = SimpleDateFormat("HH:mm", locale()).format(Date())
                 date.text = SimpleDateFormat("EEEE · dd.MM.yyyy", locale()).format(Date()).uppercase(locale())
+                if (renderedThemeSnapshot != theme) {
+                    buildHome()
+                    refreshApps()
+                    startLiveCore()
+                }
             }
             handler.postDelayed(this, 30_000L)
         }
