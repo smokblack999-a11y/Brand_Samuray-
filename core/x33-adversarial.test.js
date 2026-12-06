@@ -283,6 +283,61 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
       if (pendingSettlement) await pendingSettlement.catch(() => {});
     }
 
+    // Fault injection: fail RESERVE ledger append after reservation and budget writes.
+    // The transaction must leave no reservation, budget commitment, or ledger row.
+    const reserveFaultTenant = "x33_fault_reserve_" + Date.now() + "_" + Math.random().toString(16).slice(2);
+    await pool.query(
+      "INSERT INTO tenant_control_state (tenant_id, autonomy_mode) VALUES ($1,'ACTIVE')",
+      [reserveFaultTenant]
+    );
+    await pool.query(
+      "INSERT INTO tenant_budgets (tenant_id,budget_limit_micro_kzt,window_reset_at) VALUES ($1,$2,NOW()+3600*INTERVAL '1 second')",
+      [reserveFaultTenant, "10000000"]
+    );
+    const reserveFaultEngine = new X33EconomicConsistency(pool, { maxReservationTtlMs: 1000 });
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION x33_test_fail_reserve_ledger() RETURNS trigger
+      LANGUAGE plpgsql AS $x33reserve$
+      BEGIN
+        IF NEW.tenant_id = '${reserveFaultTenant}' AND NEW.operation::text = 'RESERVE' THEN
+          RAISE EXCEPTION 'injected X33 reserve ledger failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $x33reserve$;
+      DROP TRIGGER IF EXISTS x33_test_fail_reserve_ledger_trigger ON economic_ledger;
+      CREATE TRIGGER x33_test_fail_reserve_ledger_trigger
+      BEFORE INSERT ON economic_ledger
+      FOR EACH ROW EXECUTE FUNCTION x33_test_fail_reserve_ledger();
+    `);
+    try {
+      await assert.rejects(
+        () => reserveFaultEngine.reserve({}, {
+          tenantId: reserveFaultTenant,
+          eventId: "reserve-ledger-insert-failure",
+          estimateMicro: "1000000",
+          ttlMs: 900
+        }),
+        /injected X33 reserve ledger failure/
+      );
+    } finally {
+      await pool.query("DROP TRIGGER IF EXISTS x33_test_fail_reserve_ledger_trigger ON economic_ledger");
+      await pool.query("DROP FUNCTION IF EXISTS x33_test_fail_reserve_ledger()");
+    }
+    const reserveFaultState = await pool.query(
+      "SELECT b.spent_micro_kzt,b.committed_micro_kzt,b.unbudgeted_actual_micro_kzt,c.autonomy_mode::text AS autonomy_mode,(SELECT count(*)::int FROM tenant_reservations r WHERE r.tenant_id=b.tenant_id) AS reservation_count,(SELECT count(*)::int FROM economic_ledger l WHERE l.tenant_id=b.tenant_id) AS ledger_count FROM tenant_budgets b JOIN tenant_control_state c ON c.tenant_id=b.tenant_id WHERE b.tenant_id=$1",
+      [reserveFaultTenant]
+    );
+    assert.deepEqual(reserveFaultState.rows[0], {
+      spent_micro_kzt: "0",
+      committed_micro_kzt: "0",
+      unbudgeted_actual_micro_kzt: "0",
+      autonomy_mode: "ACTIVE",
+      reservation_count: 0,
+      ledger_count: 0
+    });
+    assert.equal((await reserveFaultEngine.auditTenantIntegrity({}, reserveFaultTenant)).ok, true);
+
     // Fault injection: fail ledger append after settlement has updated reservation
     // and budget rows. PostgreSQL must roll the entire transaction back.
     const faultTenant = "x33_fault_injection_" + Date.now() + "_" + Math.random().toString(16).slice(2);
