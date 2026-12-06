@@ -81,7 +81,7 @@ function parseSnapshot(file) {
 }
 
 function validateSnapshot(snapshot, label) {
-  const allowed = new Set(["schemaVersion", "capturedAt", "sourceRef", "metrics"]);
+  const allowed = new Set(["schemaVersion", "capturedAt", "sourceRef", "sourceEvidence", "metrics"]);
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
       Object.keys(snapshot).some(key => !allowed.has(key))) {
     fail("X18_MEASUREMENT_SCHEMA_INVALID", label + " snapshot has an unsupported shape");
@@ -96,6 +96,23 @@ function validateSnapshot(snapshot, label) {
 
   if (typeof snapshot.sourceRef !== "string" || !SAFE_SOURCE.test(snapshot.sourceRef)) {
     fail("X18_MEASUREMENT_SOURCE_INVALID", label + " sourceRef must be a safe URI without credentials or query data");
+  }
+
+  if (snapshot.sourceEvidence !== undefined) {
+    if (!Array.isArray(snapshot.sourceEvidence) || snapshot.sourceEvidence.length < 1 || snapshot.sourceEvidence.length > 20) {
+      fail("X18_MEASUREMENT_SOURCE_EVIDENCE_INVALID", label + " sourceEvidence must contain 1..20 source artifacts");
+    }
+    const names = new Set();
+    for (const item of snapshot.sourceEvidence) {
+      if (!item || typeof item !== "object" || Array.isArray(item) ||
+          Object.keys(item).some(key => !["artifact", "sha256", "byteLength"].includes(key)) ||
+          typeof item.artifact !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(item.artifact) ||
+          names.has(item.artifact) || typeof item.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.sha256) ||
+          !Number.isSafeInteger(item.byteLength) || item.byteLength < 1 || item.byteLength > MAX_SNAPSHOT_BYTES) {
+        fail("X18_MEASUREMENT_SOURCE_EVIDENCE_INVALID", label + " sourceEvidence entry is invalid");
+      }
+      names.add(item.artifact);
+    }
   }
 
   if (!Array.isArray(snapshot.metrics) ||
@@ -193,7 +210,9 @@ function buildMeasurementReport({
         baselineSha256: sha256(baselineBytes),
         candidateSha256: sha256(candidateBytes),
         baselineRef,
-        candidateRef
+        candidateRef,
+        baselineSourceEvidence: baseline.sourceEvidence || [],
+        candidateSourceEvidence: candidate.sourceEvidence || []
       }
     };
 

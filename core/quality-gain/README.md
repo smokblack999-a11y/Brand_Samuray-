@@ -71,3 +71,33 @@ npm run quality-gate -- ./measurement-run-001/quality-report.json
 ```
 
 Output directory must not exist. Files use owner-only permissions and are never overwritten. The report is written last; an interrupted run may leave evidence without a report. The X18 CLI independently verifies every evidence digest. SHA-256 proves byte integrity, not source truthfulness. This collector is not a scanner, load generator, CRM/payment connector or revenue attribution system. Commercial metrics must come from actual business data and a documented attribution window; without it X18 remains HOLD.
+
+
+## Automated evidence pipeline
+
+The Core CI emits a 30-day artifact containing:
+- `ci-summary.json`: TAP test totals, commit/run identity, per-job conclusion and hashes of captured CI outputs;
+- `benchmark.json`: 30 raw monotonic-time samples for the 100-metric X18 evaluator workload, pinned to the exact commit;
+- `npm-audit.json`: raw npm dependency-audit report. Vulnerabilities remain evidence, not a reason to silently mark the scan as passing.
+
+The source adapter combines these with two independently supplied inputs:
+- `maintainability.json`: `{ schemaVersion: 1, capturedAt, sourceRef, commitSha, tool, filesScanned, diagnostics }` from a named static-analysis tool;
+- `commercial.json`: `{ schemaVersion: 1, capturedAt, sourceRef, system, currency: "KZT", attributionWindowDays, qualifiedLeadCount, revenuePerQualifiedLeadSamples }` exported from a real CRM/finance system. Do not create sample values to make the gate pass.
+
+After downloading the CI artifact, put all five files in a source directory and run once for each commit:
+
+```bash
+npm run quality-snapshot -- --input-dir ./baseline-source --out ./baseline.json
+npm run quality-snapshot -- --input-dir ./candidate-source --out ./candidate.json
+npm run quality-measure -- --baseline ./baseline.json --candidate ./candidate.json --out-dir ./measurement-run-001
+npm run quality-gate -- ./measurement-run-001/quality-report.json
+```
+
+The source adapter derives seven explicitly named metrics: weighted npm audit health, CI job success rate, test pass rate, X18 evaluator latency, static-analysis health, CI evidence coverage and KZT revenue per qualified lead. Original source files are SHA-256 hashed and their names, byte lengths and digests are embedded in each snapshot and copied into per-metric evidence. Benchmark and CI snapshots must refer to the same commit. Baseline and candidate must use comparable tools, units, windows and configuration.
+
+Important boundaries:
+- The benchmark measures the X18 evaluator itself, not the whole SamuraiOS product or browser runtime.
+- Static-analysis health is a proxy derived from the named analyzer's diagnostic count per scanned file; it is not a full maintainability assessment.
+- CI reliability and observability are bounded by the jobs and evidence actually included in the CI summary.
+- Commercial revenue per qualified lead is not causal ROI or profit. Use the same attribution window, source system, currency and qualification definition for both sides.
+- Missing source files, mismatched commits, empty test runs, malformed audit reports, unpinned benchmarks, zero/negative commercial samples or source-integrity failures stop snapshot creation. The gate must remain HOLD until every dimension has comparable evidence.

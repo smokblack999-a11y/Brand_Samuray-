@@ -6,11 +6,14 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test && node --test quality-gain/*.test.js",
+    "test": "node --test --test-reporter=tap && node --test --test-reporter=tap quality-gain/*.test.js",
     "verify-config": "node scripts/verify-config.js",
     "set-webhook": "node scripts/set-webhook.js",
     "quality-gate": "node quality-gain/cli.js",
-    "quality-measure": "node quality-gain/measurement.js"
+    "quality-measure": "node quality-gain/measurement.js",
+    "quality-snapshot": "node quality-gain/sources.js",
+    "quality-benchmark": "node quality-gain/benchmark.js",
+    "quality-ci-summary": "node quality-gain/ci-summary.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
