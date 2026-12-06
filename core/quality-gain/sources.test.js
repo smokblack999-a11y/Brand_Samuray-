@@ -90,7 +90,10 @@ test("rejects CI arithmetic mismatch and malformed audit data", t => {
 });
 
 test("benchmark is pinned to a commit and returns finite samples", () => {
+  const previous = process.env.SAMURAI_COMMIT_SHA;
+  process.env.SAMURAI_COMMIT_SHA = "a".repeat(40);
   const b = B.runBenchmark();
+  if (previous === undefined) delete process.env.SAMURAI_COMMIT_SHA; else process.env.SAMURAI_COMMIT_SHA = previous;
   assert.equal(b.benchmarkName, "x18-evaluator-v1");
   assert.equal(b.samplesMs.length, B.RUNS);
   assert.ok(b.samplesMs.every(x => Number.isFinite(x) && x > 0));
@@ -142,3 +145,5 @@ test("commercial adapter rejects zero/negative or non-KZT fabricated formats", (
   assert.throws(() => S.adaptCommercial({ ...base, currency: "USD" }), e => e.code === "X18_COMMERCIAL_SCHEMA_INVALID");
   assert.throws(() => S.adaptCommercial({ ...base, revenuePerQualifiedLeadSamples: [0] }), e => e.code === "X18_SOURCE_SAMPLES_INVALID");
 });
+
+test("benchmark refuses to invent an unpinned commit identity", () => { const previous = process.env.SAMURAI_COMMIT_SHA; delete process.env.SAMURAI_COMMIT_SHA; const original = process.env.GITHUB_SHA; delete process.env.GITHUB_SHA; assert.throws(() => B.runBenchmark(), /real 40-character commit SHA/); if (previous !== undefined) process.env.SAMURAI_COMMIT_SHA = previous; if (original !== undefined) process.env.GITHUB_SHA = original; });
