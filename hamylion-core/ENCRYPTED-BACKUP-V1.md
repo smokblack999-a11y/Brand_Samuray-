@@ -2,7 +2,7 @@
 
 ## Design
 
-The maintenance-only backup image includes `age`. PostgreSQL custom-format output is streamed directly into age encryption; plaintext dumps are never written to the mounted backup directory. Archives use the `.dump.age` suffix. SHA-256 is calculated over ciphertext, then the encrypted archive is decrypted through a pipe into `pg_restore --list` before the completion marker is written.
+The maintenance-only backup image includes `age`. PostgreSQL custom-format output is streamed directly into age encryption; plaintext dumps are never written to the mounted backup directory. Archives use the `.dump.age` suffix. SHA-256 is calculated over ciphertext and the encrypted output is checked for non-zero size before the completion marker is written. Full decrypt/restore verification is performed in a separate restore rehearsal, where the private identity is explicitly mounted.
 
 ## Key handling
 
