@@ -40,8 +40,8 @@ if (report.decision !== "ACCEPT") {
 - The evaluator is pure and deterministic; it performs no network access, writes, deployment, or paid calls.
 - It rejects unknown fields, duplicate IDs, missing dimensions, malformed evidence metadata, invalid values and invalid timestamps.
 - The CLI requires an `evidenceFiles` mapping for every metric and verifies each local artifact against its declared SHA-256 digest before computing a decision. Artifacts must be unique safe basenames beside the report, regular non-symlink files, and no larger than 5 MiB. This proves integrity against the supplied digest, not the truthfulness or origin of measurements. No remote evidence is fetched.
-- The evaluator does not create baseline measurements. CI, benchmark harnesses, security tests and commercial analytics must supply them.
-- A manual GitHub Actions workflow is included for evaluating committed release reports. It is not an automatic deployment gate; a human must review evidence provenance and decide when to run it.
+- The evaluator and provenance builder do not create baseline measurements. CI, benchmark harnesses, security tests and commercial analytics must supply them.
+- A manual GitHub Actions workflow evaluates committed release reports, creates a provenance manifest binding the report and every evidence digest to the repository commit and workflow run, and signs that manifest with GitHub Artifact Attestations (Sigstore). The manifest is uploaded as a 30-day workflow artifact. This establishes workflow provenance and digest integrity; it does not independently prove the truthfulness of measurements or identify who originally collected them. It is not an automatic deployment gate.
 - No claim of +18% improvement is made by adding this code. The +18% is an acceptance threshold that must be earned by real measurements.
 
 ## Run
@@ -49,10 +49,10 @@ if (report.decision !== "ACCEPT") {
 From `core/`:
 
 ```bash
-node --test quality-gain/engine.test.js quality-gain/cli.test.js
+node --test quality-gain/*.test.js
 npm run quality-gate -- ./path/to/quality-report.json
 ```
 
 CLI exit codes: 0 = ACCEPT, 2 = HOLD, 3 = REJECT, 64 = invalid or unsafe input. Reports must include `metrics` and `evidenceFiles`, mapping every metric ID to a unique evidence filename in the same directory. The CLI rejects symlinks and files above 1 MiB (report) or 5 MiB (each evidence artifact), and does not modify inputs.
 
-To run the manual GitHub Actions gate, commit a measured report and all referenced evidence files under `core/quality-gain/reports/`, then open Actions → SAMURAI X18 Quality Gate → Run workflow and provide the report path. No example report with invented measurements is shipped. The standard Core CI also syntax-checks the evaluator and CLI and executes their tests via `npm test`.
+To run the manual GitHub Actions gate, commit a measured report and all referenced evidence files under `core/quality-gain/reports/`, then open Actions → SAMURAI X18 Quality Gate → Run workflow and provide the report path. No example report with invented measurements is shipped. The standard Core CI syntax-checks the evaluator, CLI and provenance builder and executes all quality-gain tests via `npm test`.
