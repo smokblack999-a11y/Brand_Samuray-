@@ -5,7 +5,6 @@ const assert = require("node:assert/strict");
 const {
   createOllamaPlanner,
   parseModelPlan,
-  validatePlan,
   isLoopbackUrl
 } = require("./planner");
 
@@ -45,14 +44,10 @@ test("local planner refuses non-loopback Ollama endpoints", () => {
 });
 
 test("model output cannot authorize tools outside the allowlist", () => {
-  const plan = parseModelPlan(JSON.stringify({
+  assert.throws(() => parseModelPlan(JSON.stringify({
     rationale: "attempt",
     steps: [{ tool: "shell.exec", input: { command: "id" } }]
-  }));
-  assert.deepEqual(validatePlan(plan, new Map([["core.health", {}]])), {
-    ok: false,
-    reason: "TOOL_NOT_ALLOWLISTED"
-  });
+  })), /MODEL_PLAN_STEP_SCHEMA_INVALID/);
 });
 
 test("malformed and oversized model output is rejected", () => {
