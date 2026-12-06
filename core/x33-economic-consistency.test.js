@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {asMicro,allocateSettlement,canonical,fingerprint,ledgerHash,STATUS,OP,TRANSITIONS} = require("./x33-economic-consistency");
+const {asMicro,allocateSettlement,canonical,fingerprint,ledgerHash,verifyLedgerSequence,STATUS,OP,TRANSITIONS} = require("./x33-economic-consistency");
 
 test("micro-KZT uses integer BIGINT semantics",()=>{
   assert.equal(asMicro("1500000"),1500000n);
@@ -133,4 +133,30 @@ test("expired reservation never silently consumes budget",()=>{
   assert.equal(r.unbudgetedDelta,500000n);
   assert.equal(r.newSpent,9000000n);
   assert.equal(r.newCommitted,0n);
+});
+
+test("ledger audit rejects internally inconsistent deltas even with a valid hash",()=>{
+  const createdAt="2026-12-06T00:00:00.000Z";
+  const row={
+    tenant_id:"t",reservation_id:"r",event_id:"e",operation:"RESERVE",operation_key:"reserve:1",
+    delta_spent_micro:"0",delta_committed_micro:"10",delta_unbudgeted_micro:"0",
+    previous_spent_micro:"0",new_spent_micro:"0",
+    previous_committed_micro:"0",new_committed_micro:"11",
+    previous_unbudgeted_micro:"0",new_unbudgeted_micro:"0",
+    previous_hash:null,created_at:createdAt
+  };
+  const packet={tenantId:"t",reservationId:"r",eventId:"e",operation:"RESERVE",operationKey:"reserve:1",deltaSpentMicro:"0",deltaCommittedMicro:"10",deltaUnbudgetedMicro:"0",previousSpentMicro:"0",newSpentMicro:"0",previousCommittedMicro:"0",newCommittedMicro:"11",previousUnbudgetedMicro:"0",newUnbudgetedMicro:"0",createdAt};
+  row.record_hash=ledgerHash(packet,null);
+  assert.equal(verifyLedgerSequence([row]).failure,"LEDGER_DELTA_MISMATCH");
+});
+
+test("ledger audit rejects a broken previous-state link",()=>{
+  const createdAt="2026-12-06T00:00:00.000Z";
+  const first={tenant_id:"t",reservation_id:"r1",event_id:"e1",operation:"RESERVE",operation_key:"k1",delta_spent_micro:"0",delta_committed_micro:"10",delta_unbudgeted_micro:"0",previous_spent_micro:"0",new_spent_micro:"0",previous_committed_micro:"0",new_committed_micro:"10",previous_unbudgeted_micro:"0",new_unbudgeted_micro:"0",previous_hash:null,created_at:createdAt};
+  const p1={tenantId:"t",reservationId:"r1",eventId:"e1",operation:"RESERVE",operationKey:"k1",deltaSpentMicro:"0",deltaCommittedMicro:"10",deltaUnbudgetedMicro:"0",previousSpentMicro:"0",newSpentMicro:"0",previousCommittedMicro:"0",newCommittedMicro:"10",previousUnbudgetedMicro:"0",newUnbudgetedMicro:"0",createdAt};
+  first.record_hash=ledgerHash(p1,null);
+  const second={...first,reservation_id:"r2",event_id:"e2",operation_key:"k2",delta_committed_micro:"5",previous_committed_micro:"0",new_committed_micro:"5",previous_hash:first.record_hash};
+  const p2={tenantId:"t",reservationId:"r2",eventId:"e2",operation:"RESERVE",operationKey:"k2",deltaSpentMicro:"0",deltaCommittedMicro:"5",deltaUnbudgetedMicro:"0",previousSpentMicro:"0",newSpentMicro:"0",previousCommittedMicro:"0",newCommittedMicro:"5",previousUnbudgetedMicro:"0",newUnbudgetedMicro:"0",createdAt};
+  second.record_hash=ledgerHash(p2,first.record_hash);
+  assert.equal(verifyLedgerSequence([first,second]).failure,"LEDGER_PREVIOUS_STATE_MISMATCH");
 });
