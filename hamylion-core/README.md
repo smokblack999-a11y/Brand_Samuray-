@@ -105,3 +105,8 @@ See [REDIS-DISASTER-RECOVERY-V1.md](REDIS-DISASTER-RECOVERY-V1.md). Delivery rem
 
 
 Redis Stream reconstruction passed in [GitHub Actions run 47576956435](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47576956435): 19 PostgreSQL 16 + Redis 7 integration tests, static validation, PostgreSQL backup/restore, and full Compose startup all passed. This does not replace Redis AOF/off-host backups or establish production RPO/RTO.
+
+
+## Encrypted backup maintenance
+
+The isolated branch `security/hamylion-encrypted-backups-v1` adds a maintenance-only `age` image and streams PostgreSQL custom-format dumps directly into encryption. Only the public age recipient belongs in `.env`; the private identity is mounted read-only for an explicit restore rehearsal. See [ENCRYPTED-BACKUP-V1.md](ENCRYPTED-BACKUP-V1.md). This does not yet replicate backups off-site or implement key rotation/scheduled drills. Redis AOF was already enabled in the Redis service command (`--appendonly yes`); this change does not claim to add or verify host-level Redis persistence.
