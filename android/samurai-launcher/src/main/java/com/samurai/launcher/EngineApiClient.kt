@@ -25,14 +25,11 @@ internal fun canEnableLiveMode(plannerConfigured: Boolean, browserReady: Boolean
 
 internal data class EngineRuntimeStatus(val browserReady: Boolean?, val browserVersion: String)
 
-internal fun parseEngineRuntimeStatus(diagnostics: JSONObject?): EngineRuntimeStatus {
-    val browser = diagnostics?.optJSONObject("browser")
-        ?: return EngineRuntimeStatus(null, "NOT CHECKED")
-    if (!browser.has("available")) return EngineRuntimeStatus(null, "UNKNOWN")
-    val available = browser.optBoolean("available")
+internal fun parseEngineRuntimeStatus(available: Boolean?, version: String?): EngineRuntimeStatus {
+    if (available == null) return EngineRuntimeStatus(null, "NOT CHECKED")
     return EngineRuntimeStatus(
         browserReady = available,
-        browserVersion = if (available) browser.optString("version", "UNKNOWN") else "UNAVAILABLE"
+        browserVersion = if (available) version?.takeIf { it.isNotBlank() } ?: "UNKNOWN" else "UNAVAILABLE"
     )
 }
 
@@ -73,7 +70,11 @@ object EngineApiClient {
         val diagnostics = runCatching {
             JSONObject(request("$endpoint/api/diagnostics", token))
         }.getOrNull()
-        val runtime = parseEngineRuntimeStatus(diagnostics)
+        val browserDiagnostics = diagnostics?.optJSONObject("browser")
+        val runtime = parseEngineRuntimeStatus(
+            available = browserDiagnostics?.takeIf { it.has("available") }?.optBoolean("available"),
+            version = browserDiagnostics?.optString("version")
+        )
         return EngineHealth(
             version = health.optString("version", "unknown"),
             plannerConfigured = health.optBoolean("planner_configured", false),
