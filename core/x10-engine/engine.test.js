@@ -1,0 +1,83 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createEngine } = require("./engine");
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-"));
+  const engine = createEngine({ dataDir: dir });
+  return { dir, engine, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("executes supported local health goal and produces verifiable receipt", async () => {
+  const f = fixture();
+  try {
+    const task = f.engine.createTask({ goal: "проверь состояние ядра" });
+    const result = await f.engine.runTask(task.id);
+    assert.equal(result.state, "COMPLETED");
+    assert.equal(result.proof.decision, "VERIFIED");
+    assert.match(result.proof.proofHash, /^[a-f0-9]{64}$/);
+    assert.equal(result.steps[0].tool, "core.health");
+    assert.equal(result.steps[0].critic.verdict, "PASS");
+  } finally { f.cleanup(); }
+});
+
+test("blocks goals outside offline planner capability instead of guessing", async () => {
+  const f = fixture();
+  try {
+    const task = f.engine.createTask({ goal: "удали все временные файлы" });
+    const result = await f.engine.runTask(task.id);
+    assert.equal(result.state, "BLOCKED");
+    assert.equal(result.result.code, "PLANNER_CAPABILITY_MISSING");
+    assert.equal(result.steps.length, 0);
+  } finally { f.cleanup(); }
+});
+
+test("persists tasks across engine instances", async () => {
+  const f = fixture();
+  try {
+    const task = f.engine.createTask({ goal: "status" });
+    const second = createEngine({ dataDir: f.dir });
+    assert.equal(second.getTask(task.id).goal, "status");
+  } finally { f.cleanup(); }
+});
+
+test("marks interrupted task for recovery and does not silently replay unknown running step", async () => {
+  const f = fixture();
+  try {
+    const task = f.engine.createTask({ goal: "status" });
+    const planned = f.engine.getTask(task.id);
+    planned.state = "RUNNING";
+    planned.steps = [{ index: 0, tool: "core.health", input: {}, status: "RUNNING", result: null }];
+    f.engine.store.update(planned);
+    assert.deepEqual(f.engine.recoverInterrupted(), [task.id]);
+    assert.equal(f.engine.getTask(task.id).state, "RECOVERY_REQUIRED");
+    const resumed = f.engine.resumeTask(task.id);
+    assert.equal(resumed.state, "FAILED");
+    assert.equal(resumed.result.code, "INTERRUPTED_RESULT_UNKNOWN");
+  } finally { f.cleanup(); }
+});
+
+test("rejects missing goals and oversized goals", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.engine.createTask({ goal: " " }), /GOAL_REQUIRED/);
+    assert.throws(() => f.engine.createTask({ goal: "x".repeat(2001) }), /GOAL_TOO_LONG/);
+  } finally { f.cleanup(); }
+});
+
+test("health exposes bounded capabilities and durable store status", () => {
+  const f = fixture();
+  try {
+    const health = f.engine.health();
+    assert.equal(health.ok, true);
+    assert.equal(health.autonomy, "BOUNDED");
+    assert.equal(health.policies.arbitraryCodeExecution, false);
+    assert.equal(health.tools.includes("core.health"), true);
+    assert.equal(health.storage.durable, true);
+  } finally { f.cleanup(); }
+});
