@@ -31,6 +31,31 @@ function allocateSettlement(input){
   if(newSpent>MAX_INT64)throw codeError(Err.INVARIANT_VIOLATION,"spent BIGINT overflow");
   return {authorizedSpend,unbudgetedDelta,newSpent,newCommitted:committedAfterRelease,status,operation,overage:actual>reserved?actual-reserved:0n};
 }
+function verifyLedgerSequence(rows){
+  let previousHash=null;
+  let state={spent:0n,committed:0n,unbudgeted:0n};
+  const seen=new Set();
+  for(const row of rows){
+    const operationKey=String(row.operation_key);
+    if(seen.has(operationKey))return {failure:"DUPLICATE_LEDGER_OPERATION_KEY",state,lastHash:previousHash};
+    seen.add(operationKey);
+    if((row.previous_hash||null)!==(previousHash||null))return {failure:"HASH_CHAIN_PREVIOUS_MISMATCH",state,lastHash:previousHash};
+    const packet={tenantId:String(row.tenant_id),reservationId:String(row.reservation_id),eventId:String(row.event_id),operation:String(row.operation),operationKey,deltaSpentMicro:String(row.delta_spent_micro),deltaCommittedMicro:String(row.delta_committed_micro),deltaUnbudgetedMicro:String(row.delta_unbudgeted_micro),previousSpentMicro:String(row.previous_spent_micro),newSpentMicro:String(row.new_spent_micro),previousCommittedMicro:String(row.previous_committed_micro),newCommittedMicro:String(row.new_committed_micro),previousUnbudgetedMicro:String(row.previous_unbudgeted_micro),newUnbudgetedMicro:String(row.new_unbudgeted_micro),createdAt:new Date(row.created_at).toISOString()};
+    if(ledgerHash(packet,previousHash)!==row.record_hash)return {failure:"HASH_CHAIN_RECORD_MISMATCH",state,lastHash:previousHash};
+    for(const [key,previousField,newField,deltaField] of [
+      ["spent","previous_spent_micro","new_spent_micro","delta_spent_micro"],
+      ["committed","previous_committed_micro","new_committed_micro","delta_committed_micro"],
+      ["unbudgeted","previous_unbudgeted_micro","new_unbudgeted_micro","delta_unbudgeted_micro"]
+    ]){
+      const previous=BigInt(row[previousField]),next=BigInt(row[newField]),delta=BigInt(row[deltaField]);
+      if(previous!==state[key])return {failure:"LEDGER_PREVIOUS_STATE_MISMATCH",state,lastHash:previousHash};
+      if(next-previous!==delta)return {failure:"LEDGER_DELTA_MISMATCH",state,lastHash:previousHash};
+      state[key]=next;
+    }
+    previousHash=row.record_hash;
+  }
+  return {failure:null,state,lastHash:previousHash};
+}
 function rowResult(row,replay){return {reservationId:String(row.reservation_id),tenantId:String(row.tenant_id),eventId:String(row.event_id),status:String(row.status),reservedAmountMicro:String(row.reserved_amount_micro),actualAmountMicro:row.actual_amount_micro==null?null:String(row.actual_amount_micro),overageMicro:String(row.overage_micro==null?"0":row.overage_micro),expiresAt:row.expires_at,idempotentReplay:Boolean(replay)};}
 
 class X33EconomicConsistency{
@@ -138,15 +163,12 @@ class X33EconomicConsistency{
       const sumActive=active.rows.reduce((s,r)=>s+BigInt(r.reserved_amount_micro),0n),spent=BigInt(budget.spent_micro_kzt),committed=BigInt(budget.committed_micro_kzt),unbudgeted=BigInt(budget.unbudgeted_actual_micro_kzt),limit=BigInt(budget.budget_limit_micro_kzt);
       let failure=null;if([limit,spent,committed,unbudgeted].some(n=>n<0n))failure="NEGATIVE_STATE";else if(spent+committed>limit)failure="BUDGET_LIMIT_BREACH";else if(committed!==sumActive)failure="COMMITTED_ACTIVE_MISMATCH";
       const ledger=await client.query("SELECT tenant_id,reservation_id,event_id,operation::text AS operation,operation_key,delta_spent_micro,delta_committed_micro,delta_unbudgeted_micro,previous_spent_micro,new_spent_micro,previous_committed_micro,new_committed_micro,previous_unbudgeted_micro,new_unbudgeted_micro,previous_hash,record_hash,created_at FROM economic_ledger WHERE tenant_id=$1 ORDER BY ledger_id ASC",[tenantId]);
-      let previousHash=null,dSpent=0n,dCommitted=0n,dUnbudgeted=0n;const seen=new Set();
-      for(const row of ledger.rows){
-        if(seen.has(row.operation_key)){failure||="DUPLICATE_LEDGER_OPERATION_KEY";break;}seen.add(row.operation_key);
-        if((row.previous_hash||null)!==(previousHash||null)){failure||="HASH_CHAIN_PREVIOUS_MISMATCH";break;}
-        const packet={tenantId:String(row.tenant_id),reservationId:String(row.reservation_id),eventId:String(row.event_id),operation:String(row.operation),operationKey:String(row.operation_key),deltaSpentMicro:String(row.delta_spent_micro),deltaCommittedMicro:String(row.delta_committed_micro),deltaUnbudgetedMicro:String(row.delta_unbudgeted_micro),previousSpentMicro:String(row.previous_spent_micro),newSpentMicro:String(row.new_spent_micro),previousCommittedMicro:String(row.previous_committed_micro),newCommittedMicro:String(row.new_committed_micro),previousUnbudgetedMicro:String(row.previous_unbudgeted_micro),newUnbudgetedMicro:String(row.new_unbudgeted_micro),createdAt:new Date(row.created_at).toISOString()};
-        if(ledgerHash(packet,previousHash)!==row.record_hash){failure||="HASH_CHAIN_RECORD_MISMATCH";break;}
-        dSpent+=BigInt(row.delta_spent_micro);dCommitted+=BigInt(row.delta_committed_micro);dUnbudgeted+=BigInt(row.delta_unbudgeted_micro);previousHash=row.record_hash;
-      }
-      if(dSpent!==spent)failure||="LEDGER_SPENT_MISMATCH";if(dCommitted!==committed)failure||="LEDGER_COMMITTED_MISMATCH";if(dUnbudgeted!==unbudgeted)failure||="LEDGER_UNBUDGETED_MISMATCH";
+      const ledgerAudit=verifyLedgerSequence(ledger.rows);
+      if(ledgerAudit.failure)failure||=ledgerAudit.failure;
+      const previousHash=ledgerAudit.lastHash;
+      if(ledgerAudit.state.spent!==spent)failure||="LEDGER_SPENT_MISMATCH";
+      if(ledgerAudit.state.committed!==committed)failure||="LEDGER_COMMITTED_MISMATCH";
+      if(ledgerAudit.state.unbudgeted!==unbudgeted)failure||="LEDGER_UNBUDGETED_MISMATCH";
       if(failure){await this.trip(client,tenantId,failure);await client.query("COMMIT");throw codeError(Err.INVARIANT_VIOLATION,failure);}
       await client.query("COMMIT");return {ok:true,tenantId,ledgerRecords:ledger.rowCount,activeReservations:active.rowCount,spentMicro:spent.toString(),committedMicro:committed.toString(),unbudgetedMicro:unbudgeted.toString(),lastLedgerHash:previousHash};
     }catch(e){await client.query("ROLLBACK").catch(()=>{});throw normalizePgError(e);}finally{client.release();}
@@ -163,4 +185,4 @@ class X33EconomicConsistency{
   async tripAndThrow(client,tenantId,reason,code){await this.trip(client,tenantId,reason);await client.query("COMMIT");throw codeError(code,reason);}
 }
 function normalizePgError(error){if(error?.code==="23505"&&error.constraint==="x33_unique_reservation_event")return codeError(Err.IDEMPOTENCY_CONFLICT,"reservation idempotency conflict");return error;}
-module.exports={X33EconomicConsistency,MODE,STATUS,OP,Err,TRANSITIONS,canonical,fingerprint,ledgerHash,allocateSettlement,asMicro,codeError};
+module.exports={X33EconomicConsistency,MODE,STATUS,OP,Err,TRANSITIONS,canonical,fingerprint,ledgerHash,verifyLedgerSequence,allocateSettlement,asMicro,codeError};
