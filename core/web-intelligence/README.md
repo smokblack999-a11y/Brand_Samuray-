@@ -201,6 +201,20 @@ Caller-supplied evidence IDs and provider provenance are ignored on manual captu
 - The rate limiter bounds memory use but is process-local. If Core is scaled to multiple instances, move quotas to a shared gateway or transactional shared store.
 - Current deployment config maps one API key to one configured tenant. This is a single-tenant deployment mode with tenant-partitioned storage primitives, not a finished multi-tenant SaaS identity system.
 
+## Cross-process quota backend
+
+Core now uses a shared, file-backed quota ledger for Web Intelligence tenant and provider limits. The default file is `core/data/web-intelligence/shared-quotas.json`; override it with `SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE`. Multiple Core processes on the same host can share the same absolute path and serialize counter updates through an exclusive lock plus atomic state replacement.
+
+- Tenant-wide and provider-operation counters use separate hashed namespaces; raw tenant IDs are not written into the quota ledger.
+- Each increment is serialized under one cross-process lock, so concurrent processes cannot each admit the full tenant allowance.
+- The ledger is owner-only (0600), its directory is private (0700), and writes use an exclusive temporary file, fsync, and atomic rename.
+- Corrupt or unsafe state, lock contention, and storage failures fail closed with HTTP 503. A full bucket table also fails closed rather than evicting active quota records.
+- Configure `WEB_INTELLIGENCE_QUOTA_LOCK_TIMEOUT_MS` (default 3000 ms) and `WEB_INTELLIGENCE_QUOTA_MAX_BUCKETS` (default 50000; bounded 100–500000).
+- The pre-authentication IP limiter remains process-local; it is an abuse-control layer, not a global distributed quota.
+- A process crash can leave a stale lock. Automatic lock deletion is deliberately NOT IMPLEMENTED; an operator must verify the writer is dead and remove the stale lock through a controlled maintenance procedure.
+
+**Deployment boundary:** this backend coordinates processes sharing one trusted local filesystem on one host. It is NOT a multi-host distributed quota service. Do not point it at NFS or an unverified network filesystem; lock and rename semantics may differ. For multiple hosts, use a transactional shared service (e.g. PostgreSQL/Redis with atomic server-side operations) before claiming cluster-wide quotas. This file backend is a low-dependency single-host scale-up path, not a substitute for a distributed datastore.
+
 ## Tenant quotas and lock diagnostics
 
 The Core API applies a tenant-wide request quota (default 20 requests/minute) shared across all client keys for the same tenant, plus a separate provider-operation quota (default 5 search/extract requests/minute per tenant). Configure with `WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS`, `WEB_INTELLIGENCE_RATE_LIMIT_MAX`, `WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS`, and `WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX`. Limits are bounded at startup. These in-memory counters are process-local; a multi-instance deployment must use a shared gateway or transactional quota backend before claiming a global tenant limit.
