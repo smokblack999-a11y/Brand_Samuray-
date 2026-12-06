@@ -291,7 +291,7 @@ class ThemeStudioActivity : Activity() {
         })
 
         content.addView(section(tr("automation"), theme))
-        val autoTone = Switch(this).apply {
+        val autoTone = android.widget.Switch(this).apply {
             text = tr("auto_tone")
             setTextColor(theme.text)
             isChecked = store.autoToneEnabled()
