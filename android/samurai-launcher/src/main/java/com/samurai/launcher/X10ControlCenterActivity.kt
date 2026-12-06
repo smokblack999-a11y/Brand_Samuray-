@@ -9,12 +9,17 @@ import android.provider.Settings
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
 class X10ControlCenterActivity : Activity() {
+    private val features by lazy { X10FeatureStore(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val theme = SamuraiThemeStore(this).load()
@@ -30,9 +35,34 @@ class X10ControlCenterActivity : Activity() {
         root.addView(text("SAMURAI X10", 27f, theme.text, true))
         root.addView(text("COMMAND CENTER", 11f, theme.accent, true))
         root.addView(text(
-            "Батарея: " + batteryText + "  ·  Энергосбережение: " + if (powerSave) "ВКЛ" else "ВЫКЛ",
+            "Батарея: " + batteryText + "  ·  Энергосбережение: " + (if (powerSave) "ВКЛ" else "ВЫКЛ"),
             12f, theme.muted, true
         ).apply { setPadding(0, dp(12), 0, dp(16)) })
+
+        root.addView(text("LIVE CORE", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        root.addView(Switch(this).apply {
+            text = "Анимированный фон"
+            setTextColor(theme.text)
+            isChecked = features.liveCoreEnabled()
+            setOnCheckedChangeListener { _, enabled -> features.setLiveCoreEnabled(enabled) }
+        }, params())
+
+        root.addView(text("ICON FORGE", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        root.addView(text("Форма рамки иконок", 12f, theme.text, false))
+        val styles = listOf("Squircle", "Circle", "Square")
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@X10ControlCenterActivity, android.R.layout.simple_spinner_dropdown_item, styles)
+            setSelection(when (features.iconStyle()) { "circle" -> 1; "square" -> 2; else -> 0 })
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    features.setIconStyle(listOf("squircle", "circle", "square")[position])
+                }
+            }
+        }
+        root.addView(spinner, params())
+
+        root.addView(text("ANDROID QUICK PANELS", 11f, theme.accent, true).apply { setPadding(0, dp(15), 0, dp(7)) })
         root.addView(button("WI-FI / СЕТЬ", theme) { openPanel(Settings.Panel.ACTION_WIFI) }, params())
         root.addView(button("BLUETOOTH", theme) { openPanel(Settings.Panel.ACTION_BLUETOOTH) }, params())
         root.addView(button("ЭНЕРГОСБЕРЕЖЕНИЕ", theme) { openSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) }, params())
@@ -44,6 +74,7 @@ class X10ControlCenterActivity : Activity() {
         })
         setContentView(root)
     }
+
     private fun openPanel(action: String) = openSettings(action)
     private fun openSettings(action: String) {
         runCatching { startActivity(Intent(action)) }
