@@ -10,6 +10,7 @@ const S = require("./sources");
 const B = require("./benchmark");
 const C = require("./ci-summary");
 const M = require("./measurement");
+const I = require("./commercial-import");
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "x18-sources-"));
@@ -144,11 +145,25 @@ test("rejects symlinked source artifacts", t => {
   assert.throws(() => S.buildSnapshot(f.dir), e => e.code === "X18_SOURCE_FILE_UNSAFE");
 });
 
-test("commercial adapter rejects zero/negative or non-KZT fabricated formats", () => {
-  const base = { schemaVersion: 1, capturedAt: "2026-12-06T10:00:00.000Z", sourceRef: "crm://tenant/report", system: "CRM", currency: "KZT", attributionWindowDays: 30, qualifiedLeadCount: 2, revenuePerQualifiedLeadSamples: [1, 2] };
-  assert.deepEqual(S.adaptCommercial(base), [1, 2]);
+test("commercial adapter preserves zero-revenue observations and rejects negative values", () => {
+  const base = { schemaVersion: 1, capturedAt: "2026-12-06T10:00:00.000Z", sourceRef: "crm://tenant/report", system: "CRM", currency: "KZT", attributionWindowDays: 30, qualifiedLeadCount: 2, revenuePerQualifiedLeadSamples: [0, 2] };
+  assert.deepEqual(S.adaptCommercial(base), [0, 2]);
   assert.throws(() => S.adaptCommercial({ ...base, currency: "USD" }), e => e.code === "X18_COMMERCIAL_SCHEMA_INVALID");
-  assert.throws(() => S.adaptCommercial({ ...base, revenuePerQualifiedLeadSamples: [0] }), e => e.code === "X18_SOURCE_SAMPLES_INVALID");
+  assert.throws(() => S.adaptCommercial({ ...base, revenuePerQualifiedLeadSamples: [-1] }), e => e.code === "X18_SOURCE_SAMPLES_INVALID");
+});
+
+test("commercial importer output satisfies the source adapter without leaking lead keys", t => {
+  const input = {
+    schemaVersion: 1, system: "CRM", currency: "KZT", attributionWindowDays: 30,
+    asOf: "2026-12-01T00:00:00.000Z",
+    records: [
+      { leadKey: "lead_000001", qualifiedAt: "2026-10-01T00:00:00.000Z", revenueKzt: 0 },
+      { leadKey: "lead_000002", qualifiedAt: "2026-10-15T00:00:00.000Z", revenueKzt: 15000 }
+    ]
+  };
+  const report = I.normalizeExport(input, Buffer.from(JSON.stringify(input)), { capturedAt: "2026-12-07T00:00:00.000Z" });
+  assert.deepEqual(S.adaptCommercial(report), [0, 15000]);
+  assert.equal(JSON.stringify(report).includes("lead_000001"), false);
 });
 
 test("benchmark refuses to invent an unpinned commit identity", () => { const previous = process.env.SAMURAI_COMMIT_SHA; delete process.env.SAMURAI_COMMIT_SHA; const original = process.env.GITHUB_SHA; delete process.env.GITHUB_SHA; assert.throws(() => B.runBenchmark(), /real 40-character commit SHA/); if (previous !== undefined) process.env.SAMURAI_COMMIT_SHA = previous; if (original !== undefined) process.env.GITHUB_SHA = original; });
