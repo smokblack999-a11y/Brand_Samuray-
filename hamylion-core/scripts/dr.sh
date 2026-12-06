@@ -133,12 +133,9 @@ restore_verify() {
   [ "$expected_sha" = "$actual_sha" ] || fail "Backup SHA-256 mismatch"
   identity="${HAMYLION_BACKUP_AGE_IDENTITY_FILE:-/run/age/identity}"
   [ -r "$identity" ] || fail "Age identity file is not readable: $identity"
-  plain="${TMPDIR:-/tmp}/hamylion-restore-${BASHPID}.dump"
-  umask 077
-  trap 'rm -f "$plain"' EXIT HUP INT TERM
-  age --decrypt --identity "$identity" --output "$plain" "$archive"
-  chmod 600 "$plain"
-  pg_restore --list "$plain" >/dev/null
+  # Validate and restore by streaming decryption into pg_restore. Plaintext is
+  # never materialized as a file in the container filesystem.
+  age --decrypt --identity "$identity" "$archive" | pg_restore --list >/dev/null
 
   # Never overwrite a populated database. This command intentionally does not drop it.
   object_count="$(psql -X -q -v ON_ERROR_STOP=1 -A -t --dbname "$target" -c "
@@ -150,7 +147,7 @@ restore_verify() {
   ")"
   [ "$object_count" = "0" ] || fail "Restore target is not empty ($object_count user objects); refusing to modify it"
 
-  pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname "$target" "$plain"
+  age --decrypt --identity "$identity" "$archive" | pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname "$target"
   metrics="$(check_integrity "$target")"
   printf '{"status":"RESTORE_VERIFIED","source_database":"%s","target_database":"%s","integrity":%s}\n' \
     "$source_db" "$target" "$metrics"
