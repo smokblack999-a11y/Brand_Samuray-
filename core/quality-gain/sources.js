@@ -132,11 +132,12 @@ function adaptCi(ci) {
     objectKeys(job, ["name", "conclusion", "evidenceSha256"], "ci-summary.job");
     if (typeof job.name !== "string" || !job.name.trim() || job.name.length > 160 ||
         !["success", "failure", "cancelled", "skipped"].includes(job.conclusion) ||
-        typeof job.evidenceSha256 !== "string" || !SHA.test(job.evidenceSha256)) {
+        (job.evidenceSha256 !== undefined && job.evidenceSha256 !== null &&
+         (typeof job.evidenceSha256 !== "string" || !SHA.test(job.evidenceSha256)))) {
       fail("X18_CI_JOB_INVALID", "CI job evidence is incomplete");
     }
     if (job.conclusion === "success") successful += 1;
-    if (job.evidenceSha256) evidenceJobs += 1;
+    if (typeof job.evidenceSha256 === "string" && SHA.test(job.evidenceSha256)) evidenceJobs += 1;
   }
   const denominator = passed + failed;
   if (denominator < 1) fail("X18_CI_TESTS_MISSING", "CI summary must include executed tests");
@@ -208,7 +209,9 @@ function adaptCommercial(report) {
   sourceRef(report.sourceRef, "commercial.sourceRef");
   positiveInteger(report.attributionWindowDays, "commercial.attributionWindowDays", 3650);
   positiveInteger(report.qualifiedLeadCount, "commercial.qualifiedLeadCount");
-  return samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: true });
+  const values = samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: true });
+  if (values.length > report.qualifiedLeadCount) fail("X18_COMMERCIAL_SAMPLE_COUNT_INVALID", "Revenue sample count cannot exceed qualified lead count");
+  return values;
 }
 
 function buildSnapshot(inputDirectory) {
@@ -228,6 +231,7 @@ function buildSnapshot(inputDirectory) {
   const ciMetrics = adaptCi(ci);
   const auditMetric = adaptAudit(audit);
   const benchmarkSamples = adaptBenchmark(benchmark);
+  if (benchmark.commitSha !== ci.commitSha) fail("X18_SOURCE_COMMIT_MISMATCH", "Benchmark and CI evidence must reference the same commit");
   const maintainabilityMetric = adaptMaintainability(maintainability);
   const commercialSamples = adaptCommercial(commercial);
 
