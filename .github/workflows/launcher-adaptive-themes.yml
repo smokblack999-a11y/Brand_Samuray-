@@ -1,0 +1,60 @@
+name: SAMURAI launcher adaptive theme checks
+
+on:
+  push:
+    branches:
+      - launcher/adaptive-themes-v1
+
+permissions:
+  contents: read
+
+jobs:
+  launcher-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate HTML structure, theme controls, and inline JavaScript
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import re
+
+          source = Path("launcher/index.html").read_text(encoding="utf-8")
+
+          class Check(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.theme_count = 0
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.append(attrs["id"])
+                  if tag == "button" and "data-theme" in attrs:
+                      self.theme_count += 1
+
+          parser = Check()
+          parser.feed(source)
+          assert len(parser.ids) == len(set(parser.ids)), "Duplicate HTML id"
+          assert parser.theme_count == 8, f"Expected 8 presets, got {parser.theme_count}"
+          required = [
+              "theme-settings", "theme-open", "tone-hue", "tone-saturation",
+              "tone-lightness", "tone-depth", "mix-color-a", "mix-color-b",
+              "mix-ratio", "apply-mix", "apply-custom", "reset-theme"
+          ]
+          missing = [item for item in required if item not in parser.ids]
+          assert not missing, f"Missing controls: {missing}"
+          assert "samuraiLauncherAppearanceV1" in source
+          assert "window.SAMURAI_ROUTER" in source
+          scripts = re.findall(r"<script>(.*?)</script>", source, re.S)
+          assert scripts, "No inline JavaScript found"
+          Path("/tmp/launcher-inline.js").write_text("\n".join(scripts), encoding="utf-8")
+          print("HTML IDs, 8 palettes, color controls, and local persistence: PASS")
+          PY
+          node --check /tmp/launcher-inline.js
+      - name: Whitespace validation
+        run: git diff --check HEAD^ HEAD
