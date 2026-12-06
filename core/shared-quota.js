@@ -138,13 +138,19 @@ function createSharedQuotaStore({ filePath, lockTimeoutMs = 3000, maxBuckets = 5
       const now = clock();
       const state = await readState();
       const buckets = state.buckets;
-      const bucketKey = crypto.createHash("sha256").update(key, "utf8").digest("hex");
-      for (const [storedKey, bucket] of Object.entries(buckets)) {
-        if (!bucket || !Number.isSafeInteger(bucket.startedAt) || !Number.isSafeInteger(bucket.count) ||
-            !Number.isSafeInteger(bucket.windowMs) || bucket.windowMs < 1000 || bucket.count < 0 ||
-            now >= bucket.startedAt && now - bucket.startedAt >= bucket.windowMs) {
-          delete buckets[storedKey];
+      const entries = Object.entries(buckets);
+      if (entries.length > maxBuckets) throw quotaError("QUOTA_STATE_INVALID", "Shared quota state exceeds its configured bucket bound");
+      for (const [storedKey, bucket] of entries) {
+        if (!/^[a-f0-9]{64}$/.test(storedKey) || !bucket || typeof bucket !== "object" ||
+            !Number.isSafeInteger(bucket.startedAt) || bucket.startedAt < 0 ||
+            !Number.isSafeInteger(bucket.count) || bucket.count < 0 ||
+            !Number.isSafeInteger(bucket.windowMs) || bucket.windowMs < 1000 || bucket.windowMs > 3600000) {
+          throw quotaError("QUOTA_STATE_INVALID", "Shared quota state contains an invalid bucket; refusing to reset counters");
         }
+      }
+      const bucketKey = crypto.createHash("sha256").update(key, "utf8").digest("hex");
+      for (const [storedKey, bucket] of entries) {
+        if (now >= bucket.startedAt && now - bucket.startedAt >= bucket.windowMs) delete buckets[storedKey];
       }
       let bucket = buckets[bucketKey];
       if (!bucket || now >= bucket.startedAt && now - bucket.startedAt >= bucket.windowMs) {
@@ -156,7 +162,7 @@ function createSharedQuotaStore({ filePath, lockTimeoutMs = 3000, maxBuckets = 5
         buckets[bucketKey] = bucket;
       }
       bucket.count += 1;
-      const retryAfterMs = Math.max(1, bucket.startedAt + windowMs - now);
+      const retryAfterMs = Math.max(1, bucket.startedAt + bucket.windowMs - now);
       await writeState({ version: 1, buckets });
       return { allowed: bucket.count <= max, capacity: false, count: bucket.count,
         remaining: Math.max(0, max - bucket.count), retryAfterMs };
