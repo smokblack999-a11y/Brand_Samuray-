@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import org.json.JSONObject
 
 data class SamuraiTheme(
     val background: Int = 0xFF232628.toInt(),
@@ -21,7 +22,10 @@ data class SamuraiTheme(
     val radiusDp: Int = 14,
     val language: String = "ru",
     val wallpaperUri: String = "",
-    val buttonImageUri: String = ""
+    val buttonImageUri: String = "",
+    val paletteId: String = "graphite",
+    val toneMode: String = "normal",
+    val wallpaperDim: Int = 60
 )
 
 object SamuraiThemeColors {
@@ -55,7 +59,10 @@ class SamuraiThemeStore(context: Context) {
         radiusDp = prefs.getInt("radius", 14).coerceIn(4, 30),
         language = prefs.getString("language", "ru") ?: "ru",
         wallpaperUri = prefs.getString("wallpaper_uri", "") ?: "",
-        buttonImageUri = prefs.getString("button_image_uri", "") ?: ""
+        buttonImageUri = prefs.getString("button_image_uri", "") ?: "",
+        paletteId = prefs.getString("palette_id", "graphite") ?: "graphite",
+        toneMode = prefs.getString("tone_mode", "normal") ?: "normal",
+        wallpaperDim = prefs.getInt("wallpaper_dim", 60).coerceIn(0, 90)
     )
 
     fun save(theme: SamuraiTheme) {
@@ -71,7 +78,69 @@ class SamuraiThemeStore(context: Context) {
             .putString("language", theme.language)
             .putString("wallpaper_uri", theme.wallpaperUri)
             .putString("button_image_uri", theme.buttonImageUri)
+            .putString("palette_id", theme.paletteId)
+            .putString("tone_mode", if (theme.toneMode == "deep") "deep" else "normal")
+            .putInt("wallpaper_dim", theme.wallpaperDim.coerceIn(0, 90))
             .apply()
+    }
+
+    fun autoToneEnabled(): Boolean = prefs.getBoolean("auto_tone", false)
+
+    fun setAutoToneEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_tone", enabled).apply()
+    }
+
+    fun loadForDisplay(hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): SamuraiTheme {
+        val base = load()
+        if (!autoToneEnabled()) return base
+        return SamuraiThemePresets.apply(base, base.paletteId, SamuraiThemeSchedule.toneForHour(hour))
+    }
+
+    fun saveProfile(slot: Int, name: String, theme: SamuraiTheme): Boolean {
+        if (slot !in 1..5) return false
+        val safeName = name.trim().take(24)
+        if (safeName.isBlank()) return false
+        val data = JSONObject().apply {
+            put("name", safeName)
+            put("background", theme.background); put("surface", theme.surface)
+            put("raised", theme.raised); put("accent", theme.accent)
+            put("accentDeep", theme.accentDeep); put("text", theme.text)
+            put("muted", theme.muted); put("radiusDp", theme.radiusDp)
+            put("language", theme.language); put("wallpaperUri", theme.wallpaperUri)
+            put("buttonImageUri", theme.buttonImageUri); put("paletteId", theme.paletteId)
+            put("toneMode", theme.toneMode); put("wallpaperDim", theme.wallpaperDim)
+        }
+        prefs.edit().putString("profile_$slot", data.toString()).apply()
+        return true
+    }
+
+    fun loadProfile(slot: Int): Pair<String, SamuraiTheme>? {
+        if (slot !in 1..5) return null
+        val raw = prefs.getString("profile_$slot", null) ?: return null
+        return runCatching {
+            val data = JSONObject(raw)
+            val saved = SamuraiTheme(
+                background = data.optInt("background", 0xFF232628.toInt()),
+                surface = data.optInt("surface", 0xFF2D3133.toInt()),
+                raised = data.optInt("raised", 0xFF383C3E.toInt()),
+                accent = data.optInt("accent", 0xFFFF6A00.toInt()),
+                accentDeep = data.optInt("accentDeep", 0xFFB13900.toInt()),
+                text = data.optInt("text", 0xFFF6F3ED.toInt()),
+                muted = data.optInt("muted", 0xFFB1ABA2.toInt()),
+                radiusDp = data.optInt("radiusDp", 14).coerceIn(4, 30),
+                language = data.optString("language", "ru"),
+                wallpaperUri = data.optString("wallpaperUri", ""),
+                buttonImageUri = data.optString("buttonImageUri", ""),
+                paletteId = data.optString("paletteId", "graphite"),
+                toneMode = if (data.optString("toneMode") == "deep") "deep" else "normal",
+                wallpaperDim = data.optInt("wallpaperDim", 60).coerceIn(0, 90)
+            )
+            data.optString("name", "Profile") to saved
+        }.getOrNull()
+    }
+
+    fun deleteProfile(slot: Int) {
+        if (slot in 1..5) prefs.edit().remove("profile_$slot").apply()
     }
 
     fun saveButtonImage(buttonId: String, uri: String) {
@@ -115,7 +184,8 @@ class SamuraiThemeStore(context: Context) {
         val bitmap = BitmapDrawable(context.resources, image).apply {
             gravity = android.view.Gravity.FILL
         }
-        val overlay = ColorDrawable(0x99000000.toInt())
+        val alpha = (theme.wallpaperDim.coerceIn(0, 90) * 255 / 100) shl 24
+        val overlay = ColorDrawable(alpha)
         return LayerDrawable(arrayOf(bitmap, overlay))
     }
 
@@ -136,4 +206,8 @@ class SamuraiThemeStore(context: Context) {
 
     private fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
+}
+
+internal object SamuraiThemeSchedule {
+    fun toneForHour(hour: Int): String = if (hour in 7..18) "normal" else "deep"
 }
