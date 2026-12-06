@@ -126,8 +126,8 @@ function main(argv = process.argv) {
       error.code = "QUALITY_REPORT_FIELD_UNKNOWN";
       throw error;
     }
-    verifyEvidenceFiles(input, argv[2]);
     const evaluated = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
+    verifyEvidenceFiles(input, argv[2]);
     const report = {
       ...evaluated,
       evidence: {
