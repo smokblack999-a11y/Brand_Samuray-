@@ -65,6 +65,11 @@ jobs:
           node --check dual-ai/store.js
           node --check dual-ai/engine.js
           node --check agent-control.js
+          node --check x10-engine/store.js
+          node --check x10-engine/planner.js
+          node --check x10-engine/critic.js
+          node --check x10-engine/tools.js
+          node --check x10-engine/engine.js
 
       - name: Unit tests
         run: npm test
