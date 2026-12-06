@@ -85,7 +85,7 @@ class ThemeStudioActivity : Activity() {
         textInput = colorField(tr("text"), theme.text)
         mutedInput = colorField(tr("muted"), theme.muted)
         listOf(backgroundInput, surfaceInput, raisedInput, accentInput, deepAccentInput, textInput, mutedInput).forEach(content::addView)
-        content.addView(actionButton(tr("apply_preset"), theme) {
+        fun applySelectedPreset(showMessage: Boolean = false) {
             val palette = SamuraiThemePresets.all[paletteFamily.selectedItemPosition.coerceIn(0, SamuraiThemePresets.all.lastIndex)]
             val mode = if (toneMode.selectedItemPosition == 1) "deep" else "normal"
             val preset = SamuraiThemePresets.apply(store.load(), palette.id, mode)
@@ -96,7 +96,10 @@ class ThemeStudioActivity : Activity() {
             deepAccentInput.setText(SamuraiThemeColors.toHex(preset.accentDeep))
             textInput.setText(SamuraiThemeColors.toHex(preset.text))
             mutedInput.setText(SamuraiThemeColors.toHex(preset.muted))
-            Toast.makeText(this, tr("apply_preset"), Toast.LENGTH_SHORT).show()
+            if (showMessage) Toast.makeText(this, tr("apply_preset"), Toast.LENGTH_SHORT).show()
+        }
+        content.addView(actionButton(tr("apply_preset"), theme) {
+            applySelectedPreset(showMessage = true)
         })
 
         content.addView(section(tr("shape"), theme))
@@ -192,6 +195,27 @@ class ThemeStudioActivity : Activity() {
         listOf(surfaceInput, deepAccentInput, accentInput, textInput, mutedInput).forEach {
             it.addTextChangedListener(previewWatcher)
         }
+        var lastPalettePosition = paletteFamily.selectedItemPosition
+        var lastTonePosition = toneMode.selectedItemPosition
+        paletteFamily.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position != lastPalettePosition) {
+                    lastPalettePosition = position
+                    applySelectedPreset()
+                }
+            }
+        }
+        toneMode.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position != lastTonePosition) {
+                    lastTonePosition = position
+                    applySelectedPreset()
+                }
+            }
+        }
+
         radius.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) = refreshPreview()
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
