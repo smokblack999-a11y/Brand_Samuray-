@@ -88,6 +88,7 @@ class X10HomeActivity : Activity() {
     }
 
     private fun buildHome() {
+        liveCore?.stop()
         val t = theme
         val wallpaper = themeStore.wallpaper(this, t)
         wallpaperActive = wallpaper != null
@@ -300,13 +301,16 @@ class X10HomeActivity : Activity() {
         }
     }
 
-    private fun favoritePackages(): MutableSet<String> =
-        prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+    private fun favoritePackages(): MutableSet<String> {
+        val ordered = prefs.getString("favorites_ordered", null)
+        if (ordered != null) return ordered.split("\n").filter { it.isNotBlank() }.toMutableSet()
+        return prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+    }
 
     private fun toggleFavorite(packageName: String) {
         val saved = favoritePackages()
         if (!saved.add(packageName)) saved.remove(packageName)
-        prefs.edit().putStringSet("favorites", saved).apply()
+        prefs.edit().putString("favorites_ordered", saved.joinToString("\n")).remove("favorites").apply()
         renderFavorites()
         renderApps(search.text.toString())
     }
