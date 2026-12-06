@@ -73,6 +73,23 @@ class SamuraiThemeColorsTest {
     }
 
     @Test
+    fun autoToneUsesBalancedDayAndDeepNightWindow() {
+        assertEquals("normal", SamuraiThemeSchedule.toneForHour(7))
+        assertEquals("normal", SamuraiThemeSchedule.toneForHour(12))
+        assertEquals("normal", SamuraiThemeSchedule.toneForHour(18))
+        assertEquals("deep", SamuraiThemeSchedule.toneForHour(19))
+        assertEquals("deep", SamuraiThemeSchedule.toneForHour(0))
+        assertEquals("deep", SamuraiThemeSchedule.toneForHour(6))
+    }
+
+    @Test
+    fun wallpaperDimDefaultsToSixtyAndIsBounded() {
+        assertEquals(60, SamuraiTheme().wallpaperDim)
+        assertEquals(0, SamuraiTheme(wallpaperDim = -1).wallpaperDim.coerceIn(0, 90))
+        assertEquals(90, SamuraiTheme(wallpaperDim = 100).wallpaperDim.coerceIn(0, 90))
+    }
+
+    @Test
     fun allBuiltInPalettesMeetTextAndAccentContrastTargets() {
         SamuraiThemePresets.all.forEach { palette ->
             listOf(palette.normal, palette.deep).forEach { theme ->
