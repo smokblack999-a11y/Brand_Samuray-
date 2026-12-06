@@ -90,3 +90,14 @@ First implementation commit:
 `86b6383fbdf8c4f9da92bfd3ec3e01750f71cb9d`
 
 No merge into `main` is performed automatically.
+
+
+## Adaptive appearance engine v1
+
+The launcher includes eight screen-wide presets: Samurai Matrix, Abyssal Deep, Amethyst Pulse, Molten Ember, Imperial Jade, Crimson Void, Arctic Glass, and Obsidian Gold. The appearance panel also exposes continuous hue (0–360°), saturation, lightness, and background-depth sliders; two color pickers with a blend-ratio control; and custom accent/secondary/background colors. A live gradient preview shows the blend before applying it.
+
+Appearance preferences are stored only in the current browser's localStorage under `samuraiLauncherAppearanceV1`. They do not modify server configuration, project data, or other devices. The theme button opens/closes the panel. Reset returns to Samurai Matrix. The theme system is independent of the module router; no routes or backend health claims were changed.
+
+## Validation contract
+
+The adaptive theme implementation is isolated on `launcher/adaptive-themes-v1`. It is not merged into `main` or deployed automatically. CI checks HTML IDs, expected theme controls/presets, JavaScript syntax, and whitespace. Browser visual regression on Android is a separate, not-yet-run check.
