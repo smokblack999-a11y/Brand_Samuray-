@@ -201,6 +201,21 @@ Caller-supplied evidence IDs and provider provenance are ignored on manual captu
 - The rate limiter bounds memory use but is process-local. If Core is scaled to multiple instances, move quotas to a shared gateway or transactional shared store.
 - Current deployment config maps one API key to one configured tenant. This is a single-tenant deployment mode with tenant-partitioned storage primitives, not a finished multi-tenant SaaS identity system.
 
+## Optional multi-host Redis REST quotas
+
+For a deployment spanning multiple Core hosts, an optional Redis REST adapter is available in `core/redis-rest-quota.js`. It executes a short Lua script with Redis `EVAL`, so the read/check/increment decision is atomic on the Redis server. It uses the Redis server clock, not each Core host's local clock, and hashes tenant/quota keys before sending them.
+
+Configure both secrets together:
+```bash
+SAMURAI_QUOTA_REDIS_REST_URL=https://YOUR_DATABASE.upstash.io
+SAMURAI_QUOTA_REDIS_REST_TOKEN=YOUR_STANDARD_REST_TOKEN
+WEB_INTELLIGENCE_QUOTA_REDIS_TIMEOUT_MS=2500
+```
+
+If either Redis setting is supplied without the other, Core startup fails rather than silently falling back. If neither is supplied, Core uses the local shared-file backend described below. Redis REST calls are disabled until the owner explicitly configures credentials. No Redis account was created, no credential was added, and no paid request was made during implementation.
+
+The adapter requires an HTTPS origin with no URL credentials, query, fragment, path, or IP-literal host; redirects are rejected; responses are bounded and errors are redacted. The Redis token is a privileged secret: keep it server-side and grant only the commands needed by the EVAL script where the provider's ACL model permits it. Redis service pricing, availability, retention, region, and contractual terms must be reviewed before enabling. This is optional infrastructure, not a free or pre-provisioned service.
+
 ## Cross-process quota backend
 
 Core now uses a shared, file-backed quota ledger for Web Intelligence tenant and provider limits. The default file is `core/data/web-intelligence/shared-quotas.json`; override it with `SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE`. Multiple Core processes on the same host can share the same absolute path and serialize counter updates through an exclusive lock plus atomic state replacement.
