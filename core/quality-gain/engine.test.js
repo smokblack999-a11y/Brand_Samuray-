@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DIMENSIONS, evaluateQualityGain } = require("./engine");
+const { DIMENSIONS, evaluateQualityGain, verifyEvidenceArtifact } = require("./engine");
 
 const HASH = "a".repeat(64);
 const timestamp = "2026-12-06T10:00:00.000Z";
@@ -147,4 +147,31 @@ test("detects a small regression even when the displayed score rounds to zero", 
   const report = evaluateQualityGain({ metrics });
   assert.equal(report.decision, "REJECT");
   assert.equal(report.dimensions.find(item => item.dimension === "security").status, "REGRESSION");
+});
+
+test("verifies evidence bytes against a SHA-256 digest", () => {
+  const crypto = require("node:crypto");
+  const content = Buffer.from("samurai evidence artifact", "utf8");
+  const digest = crypto.createHash("sha256").update(content).digest("hex");
+  const result = verifyEvidenceArtifact({ content, expectedHash: digest });
+  assert.equal(result.verified, true);
+  assert.equal(result.sha256, digest);
+  assert.equal(result.byteLength, content.length);
+  assert.equal(Object.isFrozen(result), true);
+});
+
+test("rejects evidence digest mismatch, empty content and oversized artifacts", () => {
+  assert.throws(() => verifyEvidenceArtifact({ content: "evidence", expectedHash: HASH }),
+    error => error.code === "QUALITY_EVIDENCE_DIGEST_MISMATCH");
+  assert.throws(() => verifyEvidenceArtifact({ content: "", expectedHash: HASH }),
+    error => error.code === "QUALITY_EVIDENCE_SIZE_INVALID");
+  assert.throws(() => verifyEvidenceArtifact({ content: "12345", expectedHash: HASH, maxBytes: 4 }),
+    error => error.code === "QUALITY_EVIDENCE_SIZE_INVALID");
+});
+
+test("rejects unsupported evidence content and unsafe size limits", () => {
+  assert.throws(() => verifyEvidenceArtifact({ content: {}, expectedHash: HASH }),
+    error => error.code === "QUALITY_EVIDENCE_CONTENT_INVALID");
+  assert.throws(() => verifyEvidenceArtifact({ content: "x", expectedHash: HASH, maxBytes: 30 * 1024 * 1024 }),
+    error => error.code === "QUALITY_EVIDENCE_SIZE_LIMIT_INVALID");
 });
