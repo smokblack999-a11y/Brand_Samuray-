@@ -67,6 +67,7 @@ jobs:
           node --check agent-control.js
           node --check quality-gain/engine.js
           node --check quality-gain/cli.js
+          node --check quality-gain/provenance.js
 
       - name: Unit tests
         run: npm test
