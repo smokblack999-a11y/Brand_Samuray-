@@ -82,6 +82,11 @@ class X10HomeActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::search.isInitialized) search.clearFocus()
+    }
+
     override fun onPause() {
         liveCore?.stop()
         super.onPause()
