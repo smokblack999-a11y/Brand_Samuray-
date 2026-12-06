@@ -443,12 +443,23 @@ test("writer lock diagnostics distinguish active, stale-candidate and malformed 
 });
 
 
-test("writer lock diagnostics detect PID reuse using process start identity", () => {
+test("writer lock diagnostics detect PID reuse using process start identity", t => {
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-lock-pid-reuse-"));
  try {
   const filePath=path.join(directory,"evidence.json");
   const store=createLocalStore({filePath});
   const lockPath=filePath+".lock";
+  let currentStartToken = null;
+  try {
+   const stat=fs.readFileSync("/proc/"+process.pid+"/stat","utf8");
+   const close=stat.lastIndexOf(")");
+   const fields=stat.slice(close+1).trim().split(/\\s+/);
+   currentStartToken=fields[19] || null;
+  } catch {}
+  if (!currentStartToken) {
+   t.skip("procfs process start identity is unavailable on this runner");
+   return;
+  }
   fs.writeFileSync(lockPath,JSON.stringify({
    version:2,pid:process.pid,hostname:os.hostname(),processStartToken:"0",
    token:"01234567-89ab-cdef-0123-456789abcdef",acquiredAt:new Date().toISOString()
