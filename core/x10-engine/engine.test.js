@@ -83,3 +83,27 @@ test("health exposes bounded capabilities and durable store status", () => {
     assert.equal(health.storage.multiProcessSafe, false);
   } finally { f.cleanup(); }
 });
+
+test("persists planning state before awaiting an async planner and rejects duplicate runs", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-lock-"));
+  let release;
+  const planner = () => new Promise(resolve => {
+    release = () => resolve({
+      accepted: true,
+      planner: "test-async-planner",
+      steps: [{ tool: "core.health", input: {} }]
+    });
+  });
+  const engine = createEngine({ dataDir: dir, planner });
+  try {
+    const task = engine.createTask({ goal: "inspect core" });
+    const firstRun = engine.runTask(task.id);
+    assert.equal(engine.getTask(task.id).state, "PLANNING");
+    await assert.rejects(engine.runTask(task.id), /TASK_ALREADY_RUNNING/);
+    release();
+    const completed = await firstRun;
+    assert.equal(completed.state, "COMPLETED");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
