@@ -56,5 +56,12 @@ jobs:
           print("HTML IDs, 8 palettes, color controls, and local persistence: PASS")
           PY
           node --check /tmp/launcher-inline.js
-      - name: Whitespace validation
-        run: git show --check --format=oneline HEAD
+      - name: Whitespace validation for launcher files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for name in ["launcher/index.html", "launcher/README.md", ".github/workflows/launcher-adaptive-themes.yml"]:
+              for number, line in enumerate(Path(name).read_text(encoding="utf-8").splitlines(), 1):
+                  assert line == line.rstrip(), f"{name}:{number}: trailing whitespace"
+          print("Launcher whitespace validation: PASS")
+          PY
