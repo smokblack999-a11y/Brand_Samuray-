@@ -84,6 +84,29 @@ test("health exposes bounded capabilities and durable store status", () => {
   } finally { f.cleanup(); }
 });
 
+test("keeps engine initialization available when Ollama is selected without a model", async () => {
+  const previousProvider = process.env.X10_PLANNER_PROVIDER;
+  const previousModel = process.env.X10_OLLAMA_MODEL;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-config-"));
+  try {
+    process.env.X10_PLANNER_PROVIDER = "ollama";
+    delete process.env.X10_OLLAMA_MODEL;
+    const engine = createEngine({ dataDir: dir });
+    assert.equal(engine.health().planner, "CONFIG_ERROR");
+    assert.equal(engine.health().plannerConfigurationError, "X10_OLLAMA_MODEL_REQUIRED");
+    const task = engine.createTask({ goal: "status" });
+    const result = await engine.runTask(task.id);
+    assert.equal(result.state, "BLOCKED");
+    assert.equal(result.result.code, "PLANNER_CONFIGURATION_INVALID");
+  } finally {
+    if (previousProvider === undefined) delete process.env.X10_PLANNER_PROVIDER;
+    else process.env.X10_PLANNER_PROVIDER = previousProvider;
+    if (previousModel === undefined) delete process.env.X10_OLLAMA_MODEL;
+    else process.env.X10_OLLAMA_MODEL = previousModel;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("persists planning state before awaiting an async planner and rejects duplicate runs", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-lock-"));
   let release;
