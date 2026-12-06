@@ -54,11 +54,30 @@ test("fails closed when an evidence artifact changes after report creation", t =
     error => error.code === "QUALITY_EVIDENCE_DIGEST_MISMATCH");
 });
 
-test("rejects missing evidence, symlinks and unsafe filenames", t => {
+test("rejects unsafe filenames and symlinked evidence files", t => {
   const data = fixture(); t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
   const report = JSON.parse(fs.readFileSync(data.reportPath, "utf8"));
   report.evidenceFiles[report.metrics[0].id] = "../escape";
   fs.writeFileSync(data.reportPath, JSON.stringify(report));
   assert.throws(() => buildProvenance({ reportPath: data.reportPath }),
     error => error.code === "QUALITY_EVIDENCE_FILENAME_UNSAFE");
+  report.evidenceFiles[report.metrics[0].id] = "linked-evidence.txt";
+  const target = path.join(data.directory, "target.txt");
+  fs.writeFileSync(target, "some bytes");
+  try { fs.symlinkSync(target, path.join(data.directory, "linked-evidence.txt")); }
+  catch (error) { if (error.code === "EPERM" || error.code === "ENOTSUP") return t.skip("Symlinks unavailable"); throw error; }
+  fs.writeFileSync(data.reportPath, JSON.stringify(report));
+  assert.throws(() => buildProvenance({ reportPath: data.reportPath }),
+    error => error.code === "QUALITY_PROVENANCE_FILE_UNSAFE");
+});
+
+test("rejects a symlinked report directory", t => {
+  const data = fixture(); t.after(() => fs.rmSync(data.directory, { recursive: true, force: true }));
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x18-parent-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const link = path.join(parent, "reports");
+  try { fs.symlinkSync(data.directory, link, "dir"); }
+  catch (error) { if (error.code === "EPERM" || error.code === "ENOTSUP") return t.skip("Symlinks unavailable"); throw error; }
+  assert.throws(() => buildProvenance({ reportPath: path.join(link, "report.json") }),
+    error => error.code === "QUALITY_PROVENANCE_DIRECTORY_UNSAFE");
 });
