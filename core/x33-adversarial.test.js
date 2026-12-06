@@ -283,6 +283,63 @@ test("X33 adversarial PostgreSQL suite", { skip: !integration }, async () => {
       if (pendingSettlement) await pendingSettlement.catch(() => {});
     }
 
+    // Fault injection: fail ledger append after settlement has updated reservation
+    // and budget rows. PostgreSQL must roll the entire transaction back.
+    const faultTenant = "x33_fault_injection_" + Date.now() + "_" + Math.random().toString(16).slice(2);
+    await pool.query(
+      "INSERT INTO tenant_control_state (tenant_id, autonomy_mode) VALUES ($1,'ACTIVE')",
+      [faultTenant]
+    );
+    await pool.query(
+      "INSERT INTO tenant_budgets (tenant_id,budget_limit_micro_kzt,window_reset_at) VALUES ($1,$2,NOW()+3600*INTERVAL '1 second')",
+      [faultTenant, "10000000"]
+    );
+    const faultEngine = new X33EconomicConsistency(pool, { maxReservationTtlMs: 1000 });
+    const faultReservation = await faultEngine.reserve({}, {
+      tenantId: faultTenant,
+      eventId: "ledger-insert-failure",
+      estimateMicro: "1000000",
+      ttlMs: 900
+    });
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION x33_test_fail_settlement_ledger() RETURNS trigger
+      LANGUAGE plpgsql AS $x33$
+      BEGIN
+        IF NEW.tenant_id LIKE 'x33_fault_injection_%' AND NEW.operation::text = 'SETTLE' THEN
+          RAISE EXCEPTION 'injected X33 settlement ledger failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $x33$;
+      DROP TRIGGER IF EXISTS x33_test_fail_settlement_ledger_trigger ON economic_ledger;
+      CREATE TRIGGER x33_test_fail_settlement_ledger_trigger
+      BEFORE INSERT ON economic_ledger
+      FOR EACH ROW EXECUTE FUNCTION x33_test_fail_settlement_ledger();
+    `);
+    try {
+      await assert.rejects(
+        () => faultEngine.settle({}, faultReservation.reservationId, "700000"),
+        /injected X33 settlement ledger failure/
+      );
+    } finally {
+      await pool.query("DROP TRIGGER IF EXISTS x33_test_fail_settlement_ledger_trigger ON economic_ledger");
+      await pool.query("DROP FUNCTION IF EXISTS x33_test_fail_settlement_ledger()");
+    }
+    const faultState = await pool.query(
+      "SELECT r.status::text AS status,r.actual_amount_micro,b.spent_micro_kzt,b.committed_micro_kzt,b.unbudgeted_actual_micro_kzt,c.autonomy_mode::text AS autonomy_mode,(SELECT count(*)::int FROM economic_ledger l WHERE l.tenant_id=r.tenant_id AND l.reservation_id=r.reservation_id AND l.operation='SETTLE') AS settlement_ledger_count FROM tenant_reservations r JOIN tenant_budgets b ON b.tenant_id=r.tenant_id JOIN tenant_control_state c ON c.tenant_id=r.tenant_id WHERE r.reservation_id=$1",
+      [faultReservation.reservationId]
+    );
+    assert.deepEqual(faultState.rows[0], {
+      status: "ACTIVE",
+      actual_amount_micro: null,
+      spent_micro_kzt: "0",
+      committed_micro_kzt: "1000000",
+      unbudgeted_actual_micro_kzt: "0",
+      autonomy_mode: "ACTIVE",
+      settlement_ledger_count: 0
+    });
+    assert.equal((await faultEngine.auditTenantIntegrity({}, faultTenant)).ok, true);
+
     const before = await pool.query(
       "SELECT spent_micro_kzt,committed_micro_kzt,unbudgeted_actual_micro_kzt,version FROM tenant_budgets WHERE tenant_id=$1",
       [tenant]
