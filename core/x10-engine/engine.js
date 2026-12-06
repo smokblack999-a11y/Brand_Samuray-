@@ -53,6 +53,8 @@ function createEngine(options = {}) {
   async function planTask(task) {
     task.state = "PLANNING";
     event(task, "PLANNING_STARTED");
+    task.updatedAt = clock();
+    store.update(task);
     let planned;
     try {
       planned = configuredPlanner
@@ -144,7 +146,9 @@ function createEngine(options = {}) {
     let task = store.get(id);
     if (!task) throw Object.assign(new Error("TASK_NOT_FOUND"), { code: "TASK_NOT_FOUND" });
     if (TERMINAL.has(task.state)) return task;
-    if (task.state === "RUNNING") throw Object.assign(new Error("TASK_ALREADY_RUNNING"), { code: "TASK_ALREADY_RUNNING" });
+    if (task.state === "RUNNING" || task.state === "PLANNING" || task.state === "VERIFYING") {
+      throw Object.assign(new Error("TASK_ALREADY_RUNNING"), { code: "TASK_ALREADY_RUNNING" });
+    }
     if (task.state === "RECOVERY_REQUIRED") throw Object.assign(new Error("TASK_RECOVERY_REQUIRED"), { code: "TASK_RECOVERY_REQUIRED" });
 
     if (task.state === "QUEUED") {
