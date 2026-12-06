@@ -79,6 +79,22 @@ test("corrupt shared quota state fails closed and is not overwritten", async () 
   }
 });
 
+test("malformed bucket records fail closed instead of resetting tenant counters", async () => {
+  const directory = temporaryDirectory();
+  const filePath = path.join(directory, "quota.json");
+  try {
+    fs.writeFileSync(filePath, JSON.stringify({ version: 1, buckets: {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": { startedAt: 1, count: -4, windowMs: 60000 }
+    } }), { mode: 0o600 });
+    const original = fs.readFileSync(filePath, "utf8");
+    const store = createSharedQuotaStore({ filePath });
+    await assert.rejects(store.consume({ key: "tenant-a", windowMs: 60000, max: 2 }), error => error.code === "QUOTA_STATE_INVALID");
+    assert.equal(fs.readFileSync(filePath, "utf8"), original);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("busy shared quota lock fails closed within configured bound", async () => {
   const directory = temporaryDirectory();
   const filePath = path.join(directory, "quota.json");
