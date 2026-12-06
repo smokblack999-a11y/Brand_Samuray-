@@ -156,7 +156,7 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
   const overallUplift = complete
     ? [...rawUplifts.values()].reduce((sum, value) => sum + value, 0) / dimensions.length
     : null;
-  const regressions = dimensions.filter(item => item.uplift !== null && rawUplifts.get(item.dimension) < 0);
+  const regressions = dimensions.filter(item => item.status === "REGRESSION");
   const targetMet = complete && dimensions.every(item => rawUplifts.get(item.dimension) + 1e-12 >= targetUplift);
   const decision = regressions.length > 0 ? "REJECT" : targetMet ? "ACCEPT" : "HOLD";
 
