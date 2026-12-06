@@ -34,10 +34,10 @@ class SamuraiThemeColorsTest {
         assertEquals("#B13900", SamuraiThemeColors.toHex(theme.accentDeep))
     }
     @Test
-    fun paletteLibraryContainsSixFamilies() {
-        assertEquals(6, SamuraiThemePresets.all.size)
+    fun paletteLibraryContainsNineFamilies() {
+        assertEquals(9, SamuraiThemePresets.all.size)
         assertEquals(
-            listOf("graphite", "ocean", "emerald", "violet", "crimson", "amber"),
+            listOf("graphite", "ocean", "emerald", "violet", "crimson", "amber", "solar", "arctic", "neon"),
             SamuraiThemePresets.all.map { it.id }
         )
     }
