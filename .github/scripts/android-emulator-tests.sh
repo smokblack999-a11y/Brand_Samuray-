@@ -56,7 +56,7 @@ smoke_test_launcher \
 
 smoke_test_launcher \
   "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk" \
-  "com.samurai.launcher.preview/.LauncherActivity" \
+  "com.samurai.launcher.preview/com.samurai.launcher.LauncherActivity" \
   "Launcher preview" || LAUNCHER_TEST_EXIT=1
 
 mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
