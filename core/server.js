@@ -10,6 +10,7 @@ const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
+const { createSharedQuotaStore, createSharedRateLimiter } = require("./shared-quota");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
@@ -94,15 +95,24 @@ const webIntelligencePreAuthRateLimit = createRateLimiter({
   max: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX", 30, 1, 300),
   maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX_BUCKETS", 10000, 100, 100000)
 });
-const webIntelligenceRateLimit = createRateLimiter({
+const webIntelligenceQuotaStore = createSharedQuotaStore({
+  filePath: path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE ||
+    path.join(WEB_INTELLIGENCE_DATA_DIR, "shared-quotas.json")),
+  lockTimeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_LOCK_TIMEOUT_MS", 3000, 100, 30000),
+  maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_MAX_BUCKETS", 50000, 100, 500000)
+});
+const webIntelligenceRateLimit = createSharedRateLimiter({
+  store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
   max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000),
-  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
+  keyGenerator: req => "tenant:" + String(req.auth?.tenantId || "anonymous")
 });
-const webIntelligenceProviderRateLimit = createRateLimiter({
+const webIntelligenceProviderRateLimit = createSharedRateLimiter({
+  store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
-  max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100),
-  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 60000, 1000, 3600000) > 0
+    ? boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100) : 5,
+  keyGenerator: req => "provider:" + String(req.auth?.tenantId || "anonymous")
 });
 const webIntelligenceAuth = createWebIntelligenceAuthenticator({
   clientsJson: WEB_INTELLIGENCE_CLIENTS_JSON,
