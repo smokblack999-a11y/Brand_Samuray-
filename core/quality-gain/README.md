@@ -81,7 +81,7 @@ The Core CI emits a 30-day artifact containing:
 - `npm-audit.json`: raw npm dependency-audit report. Vulnerabilities remain evidence, not a reason to silently mark the scan as passing.
 
 The source adapter combines these with two independently supplied inputs:
-- `maintainability.json`: `{ schemaVersion: 1, capturedAt, sourceRef, tool, filesScanned, diagnostics }` from a named static-analysis tool;
+- `maintainability.json`: `{ schemaVersion: 1, capturedAt, sourceRef, commitSha, tool, filesScanned, diagnostics }` from a named static-analysis tool;
 - `commercial.json`: `{ schemaVersion: 1, capturedAt, sourceRef, system, currency: "KZT", attributionWindowDays, qualifiedLeadCount, revenuePerQualifiedLeadSamples }` exported from a real CRM/finance system. Do not create sample values to make the gate pass.
 
 After downloading the CI artifact, put all five files in a source directory and run once for each commit:
