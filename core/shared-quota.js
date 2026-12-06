@@ -63,13 +63,15 @@ function createSharedQuotaStore({ filePath, lockTimeoutMs = 3000, maxBuckets = 5
 
   async function releaseLock(lock) {
     try {
-      const handle = await fsp.open(lockPath, "r");
+      const handle = await fsp.open(lockPath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
       try {
-        const stat = await handle.stat();
-        if (!stat.isFile()) return;
+        const openedStat = await handle.stat();
+        if (!openedStat.isFile()) return;
         const raw = await handle.readFile("utf8");
         const owner = JSON.parse(raw);
-        if (owner && owner.token === lock.token) {
+        const pathStat = await fsp.lstat(lockPath);
+        if (owner && owner.token === lock.token && !pathStat.isSymbolicLink() &&
+            pathStat.dev === openedStat.dev && pathStat.ino === openedStat.ino) {
           await handle.close();
           await fsp.unlink(lockPath);
           return;
