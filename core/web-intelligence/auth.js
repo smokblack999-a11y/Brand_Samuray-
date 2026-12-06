@@ -17,6 +17,8 @@ function digest(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest();
 }
 
+const DUMMY_SECRET_DIGEST = digest("samurai-web-intelligence-invalid-client-dummy-secret");
+
 function parseClients(raw) {
   if (raw == null || raw === "") return [];
   let parsed;
@@ -67,10 +69,12 @@ function createWebIntelligenceAuthenticator({
     let identity = null;
     if (match) {
       const client = byId.get(match[1]);
-      if (client) {
-        const candidate = digest(match[2]);
-        if (crypto.timingSafeEqual(client.secretDigest, candidate)) identity = client;
-      }
+      const candidate = digest(match[2]);
+      // Always perform a fixed-length constant-time comparison for syntactically
+      // valid client tokens, including unknown IDs, to reduce key-ID enumeration.
+      const expected = client ? client.secretDigest : DUMMY_SECRET_DIGEST;
+      const secretMatches = crypto.timingSafeEqual(expected, candidate);
+      if (client && secretMatches) identity = client;
     } else if (legacyEnabled && token) {
       const candidate = digest(token);
       if (crypto.timingSafeEqual(legacyDigest, candidate)) {

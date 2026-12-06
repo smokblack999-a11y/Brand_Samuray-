@@ -10,6 +10,8 @@ const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
+const { createSharedQuotaStore, createSharedRateLimiter } = require("./shared-quota");
+const { createRedisRestQuotaStore } = require("./redis-rest-quota");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
@@ -87,15 +89,38 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
-const webIntelligenceRateLimit = createRateLimiter({
+// Invalid credentials must be throttled before authentication; tenant quotas only
+// protect authenticated clients and cannot stop credential-guessing traffic.
+const webIntelligencePreAuthRateLimit = createRateLimiter({
+  windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
+  max: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX", 30, 1, 300),
+  maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX_BUCKETS", 10000, 100, 100000)
+});
+const quotaRedisUrl = String(process.env.SAMURAI_QUOTA_REDIS_REST_URL || "").trim();
+const quotaRedisToken = String(process.env.SAMURAI_QUOTA_REDIS_REST_TOKEN || "");
+const webIntelligenceQuotaStore = quotaRedisUrl || quotaRedisToken
+  ? createRedisRestQuotaStore({
+      url: quotaRedisUrl,
+      token: quotaRedisToken,
+      timeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_REDIS_TIMEOUT_MS", 2500, 250, 10000)
+    })
+  : createSharedQuotaStore({
+      filePath: path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE ||
+        path.join(WEB_INTELLIGENCE_DATA_DIR, "shared-quotas.json")),
+      lockTimeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_LOCK_TIMEOUT_MS", 3000, 100, 30000),
+      maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_MAX_BUCKETS", 50000, 100, 500000)
+    });
+const webIntelligenceRateLimit = createSharedRateLimiter({
+  store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
   max: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_MAX", 20, 1, 10000),
-  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
+  keyGenerator: req => "tenant:" + String(req.auth?.tenantId || "anonymous")
 });
-const webIntelligenceProviderRateLimit = createRateLimiter({
+const webIntelligenceProviderRateLimit = createSharedRateLimiter({
+  store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
   max: boundedIntegerEnv("WEB_INTELLIGENCE_PROVIDER_RATE_LIMIT_MAX", 5, 1, 100),
-  keyGenerator: req => String(req.auth?.tenantId || "anonymous")
+  keyGenerator: req => "provider:" + String(req.auth?.tenantId || "anonymous")
 });
 const webIntelligenceAuth = createWebIntelligenceAuthenticator({
   clientsJson: WEB_INTELLIGENCE_CLIENTS_JSON,
@@ -113,6 +138,7 @@ const webIntelligenceRouter = createWebIntelligenceRouter({
 // /api/v1 is the versioned contract; the unversioned path remains a compatibility alias.
 app.use(
   ["/api/v1/web-intelligence", "/api/web-intelligence"],
+  webIntelligencePreAuthRateLimit,
   webIntelligenceAuth.authenticate,
   webIntelligenceRateLimit,
   (req, res, next) => (req.path === "/search" || req.path === "/extract")
