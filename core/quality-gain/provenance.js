@@ -4,7 +4,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { evaluateQualityGain, verifyEvidenceArtifact } = require("./engine");
-const { readReport } = require("./cli");
 
 function fail(code, message) {
   const error = new Error(message);
@@ -48,7 +47,9 @@ function buildProvenance({ reportPath, repository, commit, workflow, runId, runA
   if (typeof reportPath !== "string" || !reportPath.trim()) fail("QUALITY_PROVENANCE_REPORT_REQUIRED", "Report path is required");
   const resolved = path.resolve(reportPath);
   const reportBytes = readRegularFile(resolved, 1024 * 1024);
-  const report = readReport(resolved);
+  let report;
+  try { report = JSON.parse(reportBytes.toString("utf8")); }
+  catch { fail("QUALITY_PROVENANCE_REPORT_INVALID", "Report JSON could not be parsed"); }
   if (!report || !Array.isArray(report.metrics) || !report.evidenceFiles || typeof report.evidenceFiles !== "object" || Array.isArray(report.evidenceFiles)) {
     fail("QUALITY_PROVENANCE_REPORT_INVALID", "Report requires metrics and evidenceFiles");
   }
