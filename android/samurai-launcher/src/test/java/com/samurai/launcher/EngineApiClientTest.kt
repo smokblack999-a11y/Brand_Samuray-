@@ -1,7 +1,5 @@
 package com.samurai.launcher
 
-import org.json.JSONObject
-
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -80,21 +78,21 @@ class EngineApiClientTest {
 
     @Test
     fun browserDiagnosticsParseReadyRuntime() {
-        val status = parseEngineRuntimeStatus(JSONObject("""{"browser":{"available":true,"version":"Chromium 131"}}"""))
+        val status = parseEngineRuntimeStatus(available = true, version = "Chromium 131")
         assertEquals(true, status.browserReady)
         assertEquals("Chromium 131", status.browserVersion)
     }
 
     @Test
     fun browserDiagnosticsParseUnavailableRuntime() {
-        val status = parseEngineRuntimeStatus(JSONObject("""{"browser":{"available":false,"error":"BrowserTypeLaunchError"}}"""))
+        val status = parseEngineRuntimeStatus(available = false, version = null)
         assertEquals(false, status.browserReady)
         assertEquals("UNAVAILABLE", status.browserVersion)
     }
 
     @Test
     fun missingBrowserDiagnosticsRemainUnknownForOlderEngine() {
-        val status = parseEngineRuntimeStatus(null)
+        val status = parseEngineRuntimeStatus(available = null, version = null)
         assertEquals(null, status.browserReady)
         assertEquals("NOT CHECKED", status.browserVersion)
     }
