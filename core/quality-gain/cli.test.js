@@ -46,7 +46,7 @@ function run(t, data, options = {}) {
   return spawnSync(process.execPath,[CLI,file],{encoding:"utf8"});
 }
 test("CLI verifies all evidence digests before ACCEPT",t=>{
- const r=run(t,fixture()); assert.equal(r.status,0); assert.equal(JSON.parse(r.stdout).decision,"ACCEPT");
+ const r=run(t,fixture()); assert.equal(r.status,0); const report=JSON.parse(r.stdout); assert.equal(report.decision,"ACCEPT"); assert.equal(report.evidence.localArtifactVerification,"VERIFIED"); assert.equal(report.evidence.verifiedArtifactCount,7);
 });
 test("CLI returns HOLD and REJECT for below-target and regression",t=>{
  const hold=run(t,fixture(.1)); assert.equal(hold.status,2);
