@@ -11,6 +11,7 @@ const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
 const { createSharedQuotaStore, createSharedRateLimiter } = require("./shared-quota");
+const { createRedisRestQuotaStore } = require("./redis-rest-quota");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
@@ -95,12 +96,20 @@ const webIntelligencePreAuthRateLimit = createRateLimiter({
   max: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX", 30, 1, 300),
   maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_PREAUTH_RATE_LIMIT_MAX_BUCKETS", 10000, 100, 100000)
 });
-const webIntelligenceQuotaStore = createSharedQuotaStore({
-  filePath: path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE ||
-    path.join(WEB_INTELLIGENCE_DATA_DIR, "shared-quotas.json")),
-  lockTimeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_LOCK_TIMEOUT_MS", 3000, 100, 30000),
-  maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_MAX_BUCKETS", 50000, 100, 500000)
-});
+const quotaRedisUrl = String(process.env.SAMURAI_QUOTA_REDIS_REST_URL || "").trim();
+const quotaRedisToken = String(process.env.SAMURAI_QUOTA_REDIS_REST_TOKEN || "");
+const webIntelligenceQuotaStore = quotaRedisUrl || quotaRedisToken
+  ? createRedisRestQuotaStore({
+      url: quotaRedisUrl,
+      token: quotaRedisToken,
+      timeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_REDIS_TIMEOUT_MS", 2500, 250, 10000)
+    })
+  : createSharedQuotaStore({
+      filePath: path.resolve(process.env.SAMURAI_WEB_INTELLIGENCE_QUOTA_FILE ||
+        path.join(WEB_INTELLIGENCE_DATA_DIR, "shared-quotas.json")),
+      lockTimeoutMs: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_LOCK_TIMEOUT_MS", 3000, 100, 30000),
+      maxBuckets: boundedIntegerEnv("WEB_INTELLIGENCE_QUOTA_MAX_BUCKETS", 50000, 100, 500000)
+    });
 const webIntelligenceRateLimit = createSharedRateLimiter({
   store: webIntelligenceQuotaStore,
   windowMs: boundedIntegerEnv("WEB_INTELLIGENCE_RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
