@@ -27,7 +27,10 @@ object X10CommandRouter {
         val launchPrefixes = listOf("открой ", "запусти ", "открыть ", "open ", "launch ")
         val target = launchPrefixes.firstOrNull { normalized.startsWith(it) }
             ?.let { raw.substring(it.length).trim() }?.takeIf { it.isNotBlank() } ?: raw
-        val needle = target.lowercase(Locale.ROOT)
+        val needle = when (target.lowercase(Locale.ROOT)) {
+            "телеграм", "телега" -> "telegram"
+            else -> target.lowercase(Locale.ROOT)
+        }
         val match = apps.firstOrNull {
             it.label.lowercase(Locale.ROOT) == needle || it.packageName.lowercase(Locale.ROOT) == needle
         } ?: apps.firstOrNull {
