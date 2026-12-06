@@ -7,6 +7,7 @@ on:
       - security/hamylion-hardening-v1
       - disaster-recovery/hamylion-dr-v1
       - disaster-recovery/redis-rebuild-v1
+      - security/hamylion-encrypted-backups-v1
   pull_request:
     branches:
       - fix/hamylion-reliability-v3
@@ -31,15 +32,17 @@ jobs:
           import yaml
           with open("hamylion-core/docker-compose.yml", encoding="utf-8") as f:
               compose = yaml.safe_load(f)
-          assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker", "backup"}
+          assert set(compose["services"]) >= {"postgres", "redis", "migrate", "api", "worker", "backup", "restore"}
           assert compose["services"]["api"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
           assert compose["services"]["worker"]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
           assert "maintenance" in compose["services"]["backup"]["profiles"]
-          assert "./scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" in compose["services"]["backup"]["volumes"]
+          assert "./backups:/backups" in compose["services"]["backup"]["volumes"]
+          assert "./secrets:/run/age:ro" in compose["services"]["restore"]["volumes"]
+          assert "./backups:/backups:ro" in compose["services"]["restore"]["volumes"]
           print("Compose structure and opt-in backup service: PASS")
           PY
       - name: Validate disaster recovery shell script
-        run: sh -n hamylion-core/scripts/dr.sh
+        run: bash -n hamylion-core/scripts/dr.sh
       - name: Whitespace validation
         run: git diff --check
 
@@ -107,6 +110,7 @@ jobs:
           REDIS_PASSWORD=ci-only-redis-password
           REDIS_URL=redis://:ci-only-redis-password@redis:6379/0
           HAMYLION_API_KEY=ci-only-api-key
+          HAMYLION_BACKUP_AGE_RECIPIENT=age1ci-only-placeholder-recipient
           EOF
       - name: Build and start full Compose stack
         run: |
@@ -191,10 +195,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify version-matched PostgreSQL 16 client image
+      - name: Install age on the ephemeral runner
         run: |
-          docker run --rm postgres:16 pg_dump --version
-          docker run --rm postgres:16 pg_restore --version
+          sudo apt-get update
+          sudo apt-get install -y age
+      - name: Create ephemeral test age identity
+        run: |
+          age-keygen -o "$RUNNER_TEMP/age-identity"
+          chmod 600 "$RUNNER_TEMP/age-identity"
+          age-keygen -y "$RUNNER_TEMP/age-identity" > "$RUNNER_TEMP/age-recipient"
+          echo "HAMYLION_BACKUP_AGE_RECIPIENT=$(cat "$RUNNER_TEMP/age-recipient")" >> "$GITHUB_ENV"
       - name: Install migration dependencies
         working-directory: hamylion-core/backend
         run: python -m pip install --disable-pip-version-check -r requirements.txt
@@ -222,67 +232,71 @@ jobs:
             'hamylion.integration', 0, NOW(), NOW()
           );
           SQL
-      - name: Create and validate a PostgreSQL backup
+      - name: Build encrypted backup image
+        working-directory: hamylion-core
+        run: docker build -f backup/Dockerfile -t hamylion-backup-ci .
+      - name: Create encrypted backup and verify archive is not plaintext
         working-directory: hamylion-core
         run: |
           mkdir -p "$RUNNER_TEMP/hamylion-backups"
-          run_dr() {
-            docker run --rm --network host --user 0:0 \
-              -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
-              -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
-              -e HAMYLION_BACKUP_DIR=/backups \
-              -e HAMYLION_BACKUP_UID="$(id -u)" -e HAMYLION_BACKUP_GID="$(id -g)" \
-              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
-              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
-              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
-          }
-          result="$(run_dr backup)"
-          echo "$result"
-          archive="$(find "$RUNNER_TEMP/hamylion-backups" -maxdepth 1 -type f -name '*.dump' -print -quit)"
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -e HAMYLION_BACKUP_DIR=/backups \
+            -e HAMYLION_BACKUP_UID="$(id -u)" -e HAMYLION_BACKUP_GID="$(id -g)" \
+            -e HAMYLION_BACKUP_AGE_RECIPIENT="$HAMYLION_BACKUP_AGE_RECIPIENT" \
+            -v "$RUNNER_TEMP/hamylion-backups:/backups" \
+            hamylion-backup-ci backup
+          archive="$(find "$RUNNER_TEMP/hamylion-backups" -maxdepth 1 -type f -name '*.dump.age' -print -quit)"
           test -n "$archive"
+          test -s "$archive.sha256"
+          test -s "$archive.meta"
+          test -s "$archive.complete"
+          head -c 5 "$archive" | grep -q 'age-encryption.org'
           echo "DR_ARCHIVE=$archive" >> "$GITHUB_ENV"
-      - name: Restore into a newly created empty database and verify data
+      - name: Restore encrypted backup into a new empty database
         working-directory: hamylion-core
         run: |
-          run_dr() {
-            docker run --rm --network host --user 0:0 \
-              -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
-              -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
-              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
-              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
-              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
-          }
-          archive_in_container="/backups/$(basename "$DR_ARCHIVE")"
-          run_dr create-restore-db restore_hamylion_ci
-          run_dr restore-verify "$archive_in_container" restore_hamylion_ci
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            hamylion-backup-ci create-restore-db restore_hamylion_ci
+          docker run --rm --network host --user 0:0 \
+            -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
+            -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
+            -e HAMYLION_BACKUP_AGE_IDENTITY_FILE=/run/age/identity \
+            -v "$RUNNER_TEMP/hamylion-backups:/backups:ro" \
+            -v "$RUNNER_TEMP/age-identity:/run/age/identity:ro" \
+            hamylion-backup-ci restore-verify "/backups/$(basename "$DR_ARCHIVE")" restore_hamylion_ci
           fixture_count="$(psql -X -q -A -t --dbname restore_hamylion_ci -c "SELECT count(*) FROM events WHERE id = 'evt_dr_v1_fixture'")"
           test "$fixture_count" = "1"
-      - name: Refuse corrupted archives and populated restore targets
+      - name: Reject tampered archive and populated restore target
         working-directory: hamylion-core
         run: |
-          tampered="$RUNNER_TEMP/hamylion-backups/tampered.dump"
+          tampered="$RUNNER_TEMP/hamylion-backups/tampered.dump.age"
           cp "$DR_ARCHIVE" "$tampered"
           cp "$DR_ARCHIVE.sha256" "$tampered.sha256"
           cp "$DR_ARCHIVE.meta" "$tampered.meta"
           cp "$DR_ARCHIVE.complete" "$tampered.complete"
           printf 'tamper' >> "$tampered"
-          run_dr() {
+          restore_cmd() {
             docker run --rm --network host --user 0:0 \
               -e PGHOST="$PGHOST" -e PGPORT="$PGPORT" -e PGDATABASE="$PGDATABASE" \
               -e PGUSER="$PGUSER" -e PGPASSWORD="$PGPASSWORD" \
-              -v "$RUNNER_TEMP/hamylion-backups:/backups" \
-              -v "$GITHUB_WORKSPACE/hamylion-core/scripts/dr.sh:/usr/local/bin/hamylion-dr:ro" \
-              --entrypoint sh postgres:16 /usr/local/bin/hamylion-dr "$@"
+              -e HAMYLION_BACKUP_AGE_IDENTITY_FILE=/run/age/identity \
+              -v "$RUNNER_TEMP/hamylion-backups:/backups:ro" \
+              -v "$RUNNER_TEMP/age-identity:/run/age/identity:ro" \
+              hamylion-backup-ci "$@"
           }
-          if result="$(run_dr restore-verify /backups/tampered.dump restore_hamylion_ci 2>&1)"; then
-            echo "Corrupted archive was unexpectedly accepted"
+          if result="$(restore_cmd restore-verify /backups/tampered.dump.age restore_hamylion_ci 2>&1)"; then
+            echo "Tampered archive was unexpectedly accepted"
             exit 1
           fi
           case "$result" in
-            *"Backup SHA-256 mismatch"*) echo "Corrupted archive refusal: PASS" ;;
+            *"Backup SHA-256 mismatch"*) echo "Tampered archive refusal: PASS" ;;
             *) echo "$result"; exit 1 ;;
           esac
-          if result="$(run_dr restore-verify "/backups/$(basename "$DR_ARCHIVE")" restore_hamylion_ci 2>&1)"; then
+          if result="$(restore_cmd restore-verify "/backups/$(basename "$DR_ARCHIVE")" restore_hamylion_ci 2>&1)"; then
             echo "Populated restore target was unexpectedly accepted"
             exit 1
           fi
