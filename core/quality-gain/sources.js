@@ -215,7 +215,7 @@ function adaptCommercial(report) {
   sourceRef(report.sourceRef, "commercial.sourceRef");
   positiveInteger(report.attributionWindowDays, "commercial.attributionWindowDays", 3650);
   positiveInteger(report.qualifiedLeadCount, "commercial.qualifiedLeadCount");
-  const values = samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: true });
+  const values = samples(report.revenuePerQualifiedLeadSamples, "commercial.revenuePerQualifiedLeadSamples", { positive: false });
   if (values.length > report.qualifiedLeadCount) fail("X18_COMMERCIAL_SAMPLE_COUNT_INVALID", "Revenue sample count cannot exceed qualified lead count");
   return values;
 }
