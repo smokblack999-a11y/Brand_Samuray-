@@ -97,3 +97,28 @@ test("tenant quota is shared across API keys and client IPs for the same tenant"
   assert.equal(sameTenant.res.statusCode, 429);
   assert.equal(otherTenant.next, true);
 });
+
+
+test("pre-authentication limiter blocks invalid credential floods before auth runs", () => {
+  const limiter = createRateLimiter({ windowMs: 60000, max: 2, keyGenerator: req => req.ip });
+  let authCalls = 0;
+  const auth = (_req, _res, next) => { authCalls += 1; next(); };
+  const run = ip => {
+    const req = { ip, requestId: "preauth-test" };
+    const res = {
+      headers: {},
+      setHeader(name, value) { this.headers[name] = value; },
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; }
+    };
+    let next = false;
+    limiter(req, res, () => auth(req, res, () => { next = true; }));
+    return { res, next };
+  };
+  assert.equal(run("198.51.100.7").next, true);
+  assert.equal(run("198.51.100.7").next, true);
+  const blocked = run("198.51.100.7");
+  assert.equal(blocked.next, false);
+  assert.equal(blocked.res.statusCode, 429);
+  assert.equal(authCalls, 2);
+});
