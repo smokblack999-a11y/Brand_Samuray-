@@ -61,7 +61,7 @@ jobs:
           echo "AGE_RECIPIENT=$recipient" >> "$GITHUB_ENV"
       - name: Prepare minimal Event and Outbox schema
         run: |
-          docker run --rm --network host -e PGPASSWORD="$PGPASSWORD" postgres:16 \
+          docker run --rm -i --network host -e PGPASSWORD="$PGPASSWORD" postgres:16 \
             psql -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE events (id text PRIMARY KEY, status text NOT NULL);
           CREATE TABLE outbox (event_id text PRIMARY KEY REFERENCES events(id));
