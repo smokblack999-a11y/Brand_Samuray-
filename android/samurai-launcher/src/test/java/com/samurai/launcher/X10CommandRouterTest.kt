@@ -18,6 +18,13 @@ class X10CommandRouterTest {
     }
 
     @Test
+    fun recognizesRussianTelegramAlias() {
+        val result = X10CommandRouter.resolve("открой телеграм", apps)
+        assertTrue(result is X10LocalCommand.LaunchApp)
+        assertEquals("org.telegram.messenger", (result as X10LocalCommand.LaunchApp).target.packageName)
+    }
+
+    @Test
     fun recognizesLaunchCommandByPackageName() {
         val result = X10CommandRouter.resolve("launch org.telegram.messenger", apps)
         assertTrue(result is X10LocalCommand.LaunchApp)
