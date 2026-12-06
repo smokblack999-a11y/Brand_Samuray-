@@ -38,6 +38,7 @@ class ThemeStudioActivity : Activity() {
     private lateinit var toneDeepButton: Button
     private lateinit var buttonTarget: Spinner
     private lateinit var radius: android.widget.SeekBar
+    private lateinit var wallpaperDim: android.widget.SeekBar
     private var wallpaperUri = ""
     private var buttonImageUri = ""
     private var pendingButtonImageUri: String? = null
@@ -233,6 +234,80 @@ class ThemeStudioActivity : Activity() {
         }
         content.addView(language, match())
 
+        content.addView(section(tr("profiles"), theme))
+        val profileName = EditText(this).apply {
+            hint = tr("profile_name")
+            setSingleLine(true)
+            setTextColor(theme.text)
+            setHintTextColor(theme.muted)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = panel(theme.raised, theme.accentDeep, 9)
+        }
+        content.addView(profileName, match())
+        val profileSlot = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ThemeStudioActivity, android.R.layout.simple_spinner_dropdown_item,
+                (1..5).map { "${tr("profile_slot")} $it" })
+        }
+        content.addView(profileSlot, match())
+        fun editedTheme(): SamuraiTheme {
+            val old = store.load()
+            fun parsed(field: EditText, fallback: Int) =
+                SamuraiThemeColors.parseHex(field.text.toString(), fallback)
+            return old.copy(
+                background = parsed(backgroundInput, old.background),
+                surface = parsed(surfaceInput, old.surface),
+                raised = parsed(raisedInput, old.raised),
+                accent = parsed(accentInput, old.accent),
+                accentDeep = parsed(deepAccentInput, old.accentDeep),
+                text = parsed(textInput, old.text),
+                muted = parsed(mutedInput, old.muted),
+                radiusDp = radius.progress + 4,
+                language = when (language.selectedItemPosition) { 1 -> "kk"; 2 -> "en"; else -> "ru" },
+                wallpaperUri = wallpaperUri,
+                buttonImageUri = pendingButtonImageUri ?: buttonImageUri,
+                paletteId = selectedPaletteId,
+                toneMode = selectedToneMode,
+                wallpaperDim = wallpaperDim.progress
+            )
+        }
+        val profileActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        profileActions.addView(actionButton(tr("profile_save"), theme) {
+            val ok = store.saveProfile(profileSlot.selectedItemPosition + 1, profileName.text.toString(), editedTheme())
+            Toast.makeText(this, if (ok) tr("profile_saved") else tr("profile_name_required"), Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        profileActions.addView(actionButton(tr("profile_apply"), theme) {
+            val saved = store.loadProfile(profileSlot.selectedItemPosition + 1)
+            if (saved == null) Toast.makeText(this, tr("profile_empty"), Toast.LENGTH_SHORT).show()
+            else {
+                store.save(saved.second)
+                Toast.makeText(this, tr("profile_applied") + ": " + saved.first, Toast.LENGTH_SHORT).show()
+                recreate()
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+        content.addView(profileActions, match())
+        content.addView(actionButton(tr("profile_delete"), theme) {
+            store.deleteProfile(profileSlot.selectedItemPosition + 1)
+            Toast.makeText(this, tr("profile_deleted"), Toast.LENGTH_SHORT).show()
+        })
+
+        content.addView(section(tr("automation"), theme))
+        val autoTone = Switch(this).apply {
+            text = tr("auto_tone")
+            setTextColor(theme.text)
+            isChecked = store.autoToneEnabled()
+            setOnCheckedChangeListener { _, enabled -> store.setAutoToneEnabled(enabled) }
+        }
+        content.addView(autoTone, match())
+        content.addView(text(tr("auto_tone_hint"), 10f, theme.muted, false))
+
+        content.addView(section(tr("wallpaper_dim"), theme))
+        wallpaperDim = android.widget.SeekBar(this).apply {
+            max = 90
+            progress = theme.wallpaperDim
+        }
+        content.addView(wallpaperDim, match())
+        content.addView(text(tr("wallpaper_dim_hint"), 10f, theme.muted, false))
+
         content.addView(section(tr("images"), theme))
         content.addView(actionButton(tr("wallpaper"), theme) { pickImage(REQUEST_WALLPAPER) })
         content.addView(text(tr("button_target"), 11f, theme.text, true))
@@ -332,6 +407,7 @@ class ThemeStudioActivity : Activity() {
         content.addView(actionButton(tr("save"), theme) { saveTheme() })
         content.addView(actionButton(tr("reset"), theme) {
             store.save(SamuraiTheme())
+            store.setAutoToneEnabled(false)
             store.clearButtonImages()
             Toast.makeText(this, tr("reset_done"), Toast.LENGTH_SHORT).show()
             recreate()
@@ -381,6 +457,7 @@ class ThemeStudioActivity : Activity() {
             radiusDp = radius.progress + 4,
             language = lang,
             wallpaperUri = wallpaperUri,
+            wallpaperDim = wallpaperDim.progress,
             buttonImageUri = if (buttonTarget.selectedItemPosition == 0) pendingButtonImageUri ?: buttonImageUri else old.buttonImageUri,
             paletteId = selectedPaletteId,
             toneMode = selectedToneMode
