@@ -71,6 +71,28 @@ function validateMetric(metric, index, ids) {
   return Object.freeze({ ...metric });
 }
 
+
+function verifyEvidenceArtifact({ content, expectedHash, maxBytes = 5 * 1024 * 1024 } = {}) {
+  if (typeof expectedHash !== "string" || !HASH.test(expectedHash)) {
+    throw qualityError("QUALITY_EVIDENCE_HASH_INVALID", "A lowercase SHA-256 digest is required");
+  }
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024) {
+    throw qualityError("QUALITY_EVIDENCE_SIZE_LIMIT_INVALID", "Evidence size limit must be between 1 byte and 25 MiB");
+  }
+  let bytes;
+  if (typeof content === "string") bytes = Buffer.from(content, "utf8");
+  else if (Buffer.isBuffer(content) || content instanceof Uint8Array) bytes = Buffer.from(content);
+  else throw qualityError("QUALITY_EVIDENCE_CONTENT_INVALID", "Evidence content must be a string or byte array");
+  if (bytes.length === 0 || bytes.length > maxBytes) {
+    throw qualityError("QUALITY_EVIDENCE_SIZE_INVALID", "Evidence artifact is empty or exceeds its size limit");
+  }
+  const actual = require("node:crypto").createHash("sha256").update(bytes).digest();
+  const expected = Buffer.from(expectedHash, "hex");
+  const verified = require("node:crypto").timingSafeEqual(actual, expected);
+  if (!verified) throw qualityError("QUALITY_EVIDENCE_DIGEST_MISMATCH", "Evidence artifact digest does not match");
+  return deepFreeze({ verified: true, sha256: actual.toString("hex"), byteLength: bytes.length });
+}
+
 function metricUplift(metric) {
   const raw = metric.direction === "higher"
     ? (metric.candidate - metric.baseline) / metric.baseline
@@ -161,4 +183,4 @@ function evaluateQualityGain({ metrics, targetUplift = TARGET_UPLIFT } = {}) {
   });
 }
 
-module.exports = { DIMENSIONS, TARGET_UPLIFT, evaluateQualityGain };
+module.exports = { DIMENSIONS, TARGET_UPLIFT, evaluateQualityGain, verifyEvidenceArtifact };
