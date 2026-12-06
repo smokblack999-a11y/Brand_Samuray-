@@ -72,3 +72,14 @@ test("planner transport failure is represented as a bounded engine block", async
   });
   await assert.rejects(planner("status"), /connection_refused/);
 });
+
+test("model planner rejects unexpected step fields and tool arguments", () => {
+  assert.throws(() => parseModelPlan(JSON.stringify({
+    rationale: "bad",
+    steps: [{ tool: "core.health", input: {}, execute: true }]
+  })), /MODEL_PLAN_STEP_SCHEMA_INVALID/);
+  assert.throws(() => parseModelPlan(JSON.stringify({
+    rationale: "bad",
+    steps: [{ tool: "core.health", input: { path: "/etc" } }]
+  })), /MODEL_PLAN_STEP_SCHEMA_INVALID/);
+});
