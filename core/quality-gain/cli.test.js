@@ -30,10 +30,16 @@ function fixture(uplift = 0.2) {
   });
   return { metrics, evidenceFiles };
 }
-function run(t, data) {
+function run(t, data, options = {}) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-x18-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  for (const m of data.metrics) fs.writeFileSync(path.join(dir,data.evidenceFiles[m.id]),m.bytes,{mode:0o600});
+  for (const m of data.metrics) {
+    if (m.id === options.skipEvidenceId) continue;
+    const name = data.evidenceFiles[m.id];
+    if (typeof name === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) {
+      fs.writeFileSync(path.join(dir,name),m.bytes,{mode:0o600});
+    }
+  }
   const report={metrics:data.metrics.map(({bytes,...m})=>m),evidenceFiles:data.evidenceFiles};
   const file=path.join(dir,"report.json");
   fs.writeFileSync(file,JSON.stringify(report),{mode:0o600});
@@ -50,7 +56,7 @@ test("CLI rejects digest mismatch, absent artifact and path traversal",t=>{
  const mismatch=fixture(); mismatch.metrics[0].bytes=Buffer.from("tampered");
  const a=run(t,mismatch); assert.equal(a.status,64); assert.match(a.stderr,/QUALITY_EVIDENCE_DIGEST_MISMATCH/);
  const absent=fixture(); absent.evidenceFiles[absent.metrics[0].id]="missing.txt";
- const b=run(t,absent); assert.equal(b.status,64); assert.match(b.stderr,/QUALITY_EVIDENCE_READ_FAILED/);
+ const b=run(t,absent,{skipEvidenceId:absent.metrics[0].id}); assert.equal(b.status,64); assert.match(b.stderr,/QUALITY_EVIDENCE_READ_FAILED/);
  const traversal=fixture(); traversal.evidenceFiles[traversal.metrics[0].id]="../outside";
  const c=run(t,traversal); assert.equal(c.status,64); assert.match(c.stderr,/QUALITY_EVIDENCE_FILENAME_UNSAFE/);
 });
