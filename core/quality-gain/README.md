@@ -49,5 +49,8 @@ if (report.decision !== "ACCEPT") {
 From `core/`:
 
 ```bash
-node --test quality-gain/engine.test.js
+node --test quality-gain/engine.test.js quality-gain/cli.test.js
+npm run quality-gate -- ./path/to/quality-report.json
 ```
+
+CLI exit codes: 0 = ACCEPT, 2 = HOLD, 3 = REJECT, 64 = invalid or unsafe input. The CLI reads a local JSON report only, rejects symlinks and files above 1 MiB, and does not modify the report.
