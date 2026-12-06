@@ -79,6 +79,8 @@ test("CI adapter separates test correctness, job reliability and evidence covera
   assert.equal(x.correctness, .8);
   assert.equal(x.reliability, .5);
   assert.equal(x.observability, 1);
+  const partial = S.adaptCi({ schemaVersion: 1, capturedAt: "2026-12-06T10:00:00.000Z", sourceRef: "ci://github.com/x/y/run/1", runId: 1, workflow: "CI", commitSha: "a".repeat(40), runConclusion: "success", tests: { passed: 8, failed: 2, skipped: 0, total: 10 }, jobs: [{ name: "test", conclusion: "success", evidenceSha256: "b".repeat(64) }, { name: "audit", conclusion: "skipped" }] });
+  assert.equal(partial.observability, .5);
 });
 
 test("rejects CI arithmetic mismatch and malformed audit data", t => {
@@ -91,9 +93,12 @@ test("rejects CI arithmetic mismatch and malformed audit data", t => {
 
 test("benchmark is pinned to a commit and returns finite samples", () => {
   const previous = process.env.SAMURAI_COMMIT_SHA;
+  const original = process.env.GITHUB_SHA;
+  delete process.env.GITHUB_SHA;
   process.env.SAMURAI_COMMIT_SHA = "a".repeat(40);
   const b = B.runBenchmark();
   if (previous === undefined) delete process.env.SAMURAI_COMMIT_SHA; else process.env.SAMURAI_COMMIT_SHA = previous;
+  if (original !== undefined) process.env.GITHUB_SHA = original;
   assert.equal(b.benchmarkName, "x18-evaluator-v1");
   assert.equal(b.samplesMs.length, B.RUNS);
   assert.ok(b.samplesMs.every(x => Number.isFinite(x) && x > 0));
