@@ -33,7 +33,7 @@ test("Redis REST quota uses one atomic EVAL with hashed tenant key", async () =>
   assert.equal(request.command[0], "EVAL");
   assert.equal(request.command[1], RATE_LIMIT_SCRIPT);
   assert.equal(request.command[2], 1);
-  assert.match(request.command[3], /^samurai:wi:quota:v1:\\{[a-f0-9]{64}\\}$/);
+  assert.match(request.command[3], /^samurai:wi:quota:v1:\{[a-f0-9]{64}\}$/);
   assert.equal(request.command[3].includes("customer-private-name"), false);
   assert.equal(request.command[4], 60000);
   assert.equal(request.command[5], 10);
