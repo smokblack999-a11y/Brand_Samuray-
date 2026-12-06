@@ -1,15 +1,352 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const {DIMENSIONS}=require("./engine");
-const MAX=10000,ID=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
-function fail(code,message){const e=new Error(message);e.code=code;throw e;}
-function sha(b){return crypto.createHash("sha256").update(b).digest("hex");}
-function median(v){if(!Array.isArray(v)||v.length<1||v.length>MAX||v.some(x=>typeof x!=="number"||!Number.isFinite(x)||x<0))fail("X18_MEASUREMENT_SAMPLES_INVALID","Samples must be 1..10000 finite non-negative numbers");const s=[...v].sort((a,b)=>a-b),m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;}
-function parseSnapshot(file){if(typeof file!=="string"||!file.trim())fail("X18_MEASUREMENT_PATH_REQUIRED","Snapshot path required");const p=path.resolve(file);let fd;try{const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink())fail("X18_MEASUREMENT_FILE_UNSAFE","Snapshot must be regular non-symlink file");if(st.size<2||st.size>5*1024*1024)fail("X18_MEASUREMENT_SIZE_INVALID","Snapshot must be 2 bytes..5 MiB");fd=fs.openSync(p,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));const opened=fs.fstatSync(fd);if(!opened.isFile()||opened.dev!==st.dev||opened.ino!==st.ino)fail("X18_MEASUREMENT_FILE_RACE","Snapshot changed during open");const bytes=fs.readFileSync(fd);if(bytes.length>5*1024*1024)fail("X18_MEASUREMENT_SIZE_INVALID","Snapshot too large");let value;try{value=JSON.parse(bytes.toString("utf8"));}catch{fail("X18_MEASUREMENT_JSON_INVALID","Invalid JSON snapshot");}return{value,bytes,resolved:p};}catch(e){if(e&&e.code&&e.code.startsWith("X18_"))throw e;fail("X18_MEASUREMENT_READ_FAILED","Snapshot could not be read safely");}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}}
-function validateSnapshot(s,label){if(!s||typeof s!=="object"||Array.isArray(s)||Object.keys(s).some(k=>!["schemaVersion","capturedAt","sourceRef","metrics"].includes(k)))fail("X18_MEASUREMENT_SCHEMA_INVALID",label+" schema invalid");if(s.schemaVersion!==1||typeof s.capturedAt!=="string"||!Number.isFinite(Date.parse(s.capturedAt))||new Date(s.capturedAt).toISOString()!==s.capturedAt)fail("X18_MEASUREMENT_METADATA_INVALID",label+" timestamp invalid");if(typeof s.sourceRef!=="string"||s.sourceRef.trim().length<3||s.sourceRef.length>512||/[\r\n]/.test(s.sourceRef))fail("X18_MEASUREMENT_SOURCE_INVALID",label+" sourceRef invalid");if(!Array.isArray(s.metrics)||s.metrics.length<7||s.metrics.length>100)fail("X18_MEASUREMENT_METRICS_INVALID",label+" requires 7..100 metrics");const map=new Map();for(const m of s.metrics){if(!m||typeof m!=="object"||Array.isArray(m)||Object.keys(m).some(k=>!["id","dimension","direction","unit","samples"].includes(k)))fail("X18_MEASUREMENT_METRIC_INVALID",label+" metric shape invalid");if(typeof m.id!=="string"||!ID.test(m.id)||map.has(m.id))fail("X18_MEASUREMENT_ID_INVALID",label+" metric id invalid/duplicate");if(!DIMENSIONS.includes(m.dimension)||!["higher","lower"].includes(m.direction)||typeof m.unit!=="string"||!/^[A-Za-z0-9%._/-]{1,24}$/.test(m.unit))fail("X18_MEASUREMENT_DEFINITION_INVALID",label+" metric definition invalid");map.set(m.id,{id:m.id,dimension:m.dimension,direction:m.direction,unit:m.unit,samples:m.samples,median:median(m.samples)});}if(new Set([...map.values()].map(x=>x.dimension)).size!==7)fail("X18_MEASUREMENT_DIMENSIONS_INCOMPLETE",label+" must cover all seven dimensions");return map;}
-function validatePair(a,b){const before=validateSnapshot(a,"baseline"),after=validateSnapshot(b,"candidate");if(before.size!==after.size)fail("X18_MEASUREMENT_PAIR_MISMATCH","Metric sets differ");for(const [id,x] of before){const y=after.get(id);if(!y||x.dimension!==y.dimension||x.direction!==y.direction||x.unit!==y.unit)fail("X18_MEASUREMENT_PAIR_MISMATCH","Metric definitions differ: "+id);if(x.median<=0)fail("X18_MEASUREMENT_BASELINE_INVALID","Baseline median must be positive: "+id);}return{before,after};}
-function build({baseline,candidate,baselineBytes,candidateBytes,baselineRef,candidateRef}){const pair=validatePair(baseline,candidate),metrics=[],evidenceFiles={},artifacts=[];for(const id of [...pair.before.keys()].sort()){const a=pair.before.get(id),b=pair.after.get(id),filename="evidence-"+id+".json";const evidence={schemaVersion:1,kind:"SAMURAI_X18_RAW_MEASUREMENT_EVIDENCE",metricId:id,dimension:b.dimension,direction:b.direction,unit:b.unit,baseline:{sourceRef:baseline.sourceRef,capturedAt:baseline.capturedAt,samples:a.samples,median:a.median},candidate:{sourceRef:candidate.sourceRef,capturedAt:candidate.capturedAt,samples:b.samples,median:b.median},sourceSnapshots:{baselineSha256:sha(baselineBytes),candidateSha256:sha(candidateBytes),baselineRef,candidateRef}};const bytes=Buffer.from(JSON.stringify(evidence,null,2)+"\n"),digest=sha(bytes);evidenceFiles[id]=filename;metrics.push({id,dimension:b.dimension,baseline:a.median,candidate:b.median,direction:b.direction,weight:1,unit:b.unit,sampleCount:b.samples.length,evidenceRef:"local-evidence://"+filename,evidenceHash:digest,observedAt:candidate.capturedAt});artifacts.push({filename,bytes});}return{report:{schemaVersion:1,targetUplift:.18,metrics,evidenceFiles,measurement:{method:"median-of-raw-samples",baselineCapturedAt:baseline.capturedAt,candidateCapturedAt:candidate.capturedAt,baselineSourceRef:baseline.sourceRef,candidateSourceRef:candidate.sourceRef,baselineSnapshotSha256:sha(baselineBytes),candidateSnapshotSha256:sha(candidateBytes)}},artifacts};}
-function collect({baselinePath,candidatePath,outDir}){const a=parseSnapshot(baselinePath),b=parseSnapshot(candidatePath),built=build({baseline:a.value,candidate:b.value,baselineBytes:a.bytes,candidateBytes:b.bytes,baselineRef:path.basename(a.resolved),candidateRef:path.basename(b.resolved)});if(typeof outDir!=="string"||!outDir.trim())fail("X18_MEASUREMENT_OUTPUT_REQUIRED","Output directory required");const out=path.resolve(outDir),parent=path.dirname(out);try{if(fs.realpathSync(parent)!==parent)fail("X18_MEASUREMENT_OUTPUT_UNSAFE","Output parent has symlink components");if(fs.existsSync(out))fail("X18_MEASUREMENT_OUTPUT_EXISTS","Refusing to overwrite existing output");}catch(e){if(e&&e.code&&e.code.startsWith("X18_"))throw e;fail("X18_MEASUREMENT_OUTPUT_UNSAFE","Output parent cannot be resolved");}fs.mkdirSync(out,{mode:0o700});function write(name,bytes){const fd=fs.openSync(path.join(out,name),fs.constants.O_CREAT|fs.constants.O_EXCL|fs.constants.O_WRONLY,0o600);try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}for(const x of built.artifacts)write(x.filename,x.bytes);const reportBytes=Buffer.from(JSON.stringify(built.report,null,2)+"\n");write("quality-report.json",reportBytes);const result={status:"EVIDENCE_COLLECTED",metricCount:built.report.metrics.length,artifactCount:built.artifacts.length,report:"quality-report.json",reportSha256:sha(reportBytes),decision:"NOT_EVALUATED"};process.stdout.write(JSON.stringify(result,null,2)+"\n");return result;}
-function main(argv=process.argv){const a={};for(let i=2;i<argv.length;i+=2){const k=argv[i],v=argv[i+1];if(!v||!["--baseline","--candidate","--out-dir"].includes(k)||Object.hasOwn(a,k))return 64;a[k]=v;}if(!a["--baseline"]||!a["--candidate"]||!a["--out-dir"])return 64;try{collect({baselinePath:a["--baseline"],candidatePath:a["--candidate"],outDir:a["--out-dir"]});return 0;}catch(e){process.stderr.write((e.code||"X18_MEASUREMENT_ERROR")+": "+e.message+"\n");return 64;}}
-if(require.main===module)process.exitCode=main();
-module.exports={median,parseSnapshot,validateSnapshot,validatePair,build,collect,main,sha};
+
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { DIMENSIONS } = require("./engine");
+
+const MAX_METRICS = 100;
+const MAX_SAMPLES = 10000;
+const MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024;
+const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
+const SAFE_SOURCE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[A-Za-z0-9._:/-]{1,500}$/;
+
+function fail(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  throw error;
+}
+
+function sha256(bytes) {
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+function median(samples) {
+  if (!Array.isArray(samples) || samples.length < 1 || samples.length > MAX_SAMPLES ||
+      samples.some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
+    fail("X18_MEASUREMENT_SAMPLES_INVALID", "Samples must be 1..10000 finite non-negative numbers");
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function parseSnapshot(file) {
+  if (typeof file !== "string" || !file.trim()) {
+    fail("X18_MEASUREMENT_PATH_REQUIRED", "Snapshot path is required");
+  }
+
+  const resolved = path.resolve(file);
+  let descriptor;
+  try {
+    const before = fs.lstatSync(resolved);
+    if (!before.isFile() || before.isSymbolicLink()) {
+      fail("X18_MEASUREMENT_FILE_UNSAFE", "Snapshot must be a regular non-symlink file");
+    }
+    if (before.size < 2 || before.size > MAX_SNAPSHOT_BYTES) {
+      fail("X18_MEASUREMENT_SIZE_INVALID", "Snapshot must be between 2 bytes and 5 MiB");
+    }
+
+    descriptor = fs.openSync(
+      resolved,
+      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)
+    );
+    const opened = fs.fstatSync(descriptor);
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
+      fail("X18_MEASUREMENT_FILE_RACE", "Snapshot changed during safe open");
+    }
+
+    const bytes = fs.readFileSync(descriptor);
+    if (bytes.length > MAX_SNAPSHOT_BYTES) {
+      fail("X18_MEASUREMENT_SIZE_INVALID", "Snapshot exceeds the 5 MiB limit");
+    }
+
+    let value;
+    try {
+      value = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      fail("X18_MEASUREMENT_JSON_INVALID", "Snapshot is not valid JSON");
+    }
+    return { value, bytes, resolved };
+  } catch (error) {
+    if (error && error.code && error.code.startsWith("X18_")) throw error;
+    fail("X18_MEASUREMENT_READ_FAILED", "Snapshot could not be read safely");
+  } finally {
+    if (descriptor !== undefined) {
+      try { fs.closeSync(descriptor); } catch {}
+    }
+  }
+}
+
+function validateSnapshot(snapshot, label) {
+  const allowed = new Set(["schemaVersion", "capturedAt", "sourceRef", "metrics"]);
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+      Object.keys(snapshot).some(key => !allowed.has(key))) {
+    fail("X18_MEASUREMENT_SCHEMA_INVALID", label + " snapshot has an unsupported shape");
+  }
+
+  if (snapshot.schemaVersion !== 1 ||
+      typeof snapshot.capturedAt !== "string" ||
+      !Number.isFinite(Date.parse(snapshot.capturedAt)) ||
+      new Date(snapshot.capturedAt).toISOString() !== snapshot.capturedAt) {
+    fail("X18_MEASUREMENT_METADATA_INVALID", label + " snapshot requires schemaVersion 1 and ISO UTC capturedAt");
+  }
+
+  if (typeof snapshot.sourceRef !== "string" || !SAFE_SOURCE.test(snapshot.sourceRef)) {
+    fail("X18_MEASUREMENT_SOURCE_INVALID", label + " sourceRef must be a safe URI without credentials or query data");
+  }
+
+  if (!Array.isArray(snapshot.metrics) ||
+      snapshot.metrics.length < DIMENSIONS.length ||
+      snapshot.metrics.length > MAX_METRICS) {
+    fail("X18_MEASUREMENT_METRICS_INVALID", label + " snapshot must contain 7..100 metrics");
+  }
+
+  const metrics = new Map();
+  for (const metric of snapshot.metrics) {
+    const fields = new Set(["id", "dimension", "direction", "unit", "samples"]);
+    if (!metric || typeof metric !== "object" || Array.isArray(metric) ||
+        Object.keys(metric).some(key => !fields.has(key))) {
+      fail("X18_MEASUREMENT_METRIC_INVALID", label + " metric has an unsupported shape");
+    }
+    if (typeof metric.id !== "string" || !SAFE_ID.test(metric.id) || metrics.has(metric.id)) {
+      fail("X18_MEASUREMENT_ID_INVALID", label + " metric ID is unsafe or duplicated");
+    }
+    if (!DIMENSIONS.includes(metric.dimension) ||
+        !["higher", "lower"].includes(metric.direction) ||
+        typeof metric.unit !== "string" ||
+        !/^[A-Za-z0-9%._/-]{1,24}$/.test(metric.unit)) {
+      fail("X18_MEASUREMENT_DEFINITION_INVALID", label + " metric definition is invalid");
+    }
+
+    metrics.set(metric.id, Object.freeze({
+      id: metric.id,
+      dimension: metric.dimension,
+      direction: metric.direction,
+      unit: metric.unit,
+      samples: Object.freeze([...metric.samples]),
+      median: median(metric.samples)
+    }));
+  }
+
+  const covered = new Set([...metrics.values()].map(metric => metric.dimension));
+  if (covered.size !== DIMENSIONS.length) {
+    fail("X18_MEASUREMENT_DIMENSIONS_INCOMPLETE", label + " snapshot must cover all seven dimensions");
+  }
+  return metrics;
+}
+
+function validatePair(baseline, candidate) {
+  const before = validateSnapshot(baseline, "baseline");
+  const after = validateSnapshot(candidate, "candidate");
+  if (before.size !== after.size) {
+    fail("X18_MEASUREMENT_PAIR_MISMATCH", "Baseline and candidate metric sets differ");
+  }
+
+  for (const [id, left] of before) {
+    const right = after.get(id);
+    if (!right || left.dimension !== right.dimension ||
+        left.direction !== right.direction || left.unit !== right.unit) {
+      fail("X18_MEASUREMENT_PAIR_MISMATCH", "Metric definitions differ: " + id);
+    }
+    if (left.median <= 0) {
+      fail("X18_MEASUREMENT_BASELINE_INVALID", "Baseline median must be positive: " + id);
+    }
+  }
+  return { before, after };
+}
+
+function buildMeasurementReport({
+  baseline, candidate, baselineBytes, candidateBytes, baselineRef, candidateRef
+}) {
+  const { before, after } = validatePair(baseline, candidate);
+  const metrics = [];
+  const evidenceFiles = {};
+  const artifacts = [];
+
+  for (const id of [...before.keys()].sort()) {
+    const left = before.get(id);
+    const right = after.get(id);
+    const filename = "evidence-" + id + ".json";
+    const evidence = {
+      schemaVersion: 1,
+      kind: "SAMURAI_X18_RAW_MEASUREMENT_EVIDENCE",
+      metricId: id,
+      dimension: right.dimension,
+      direction: right.direction,
+      unit: right.unit,
+      baseline: {
+        sourceRef: baseline.sourceRef,
+        capturedAt: baseline.capturedAt,
+        samples: left.samples,
+        median: left.median
+      },
+      candidate: {
+        sourceRef: candidate.sourceRef,
+        capturedAt: candidate.capturedAt,
+        samples: right.samples,
+        median: right.median
+      },
+      sourceSnapshots: {
+        baselineSha256: sha256(baselineBytes),
+        candidateSha256: sha256(candidateBytes),
+        baselineRef,
+        candidateRef
+      }
+    };
+
+    const bytes = Buffer.from(JSON.stringify(evidence, null, 2) + "\n");
+    const digest = sha256(bytes);
+    evidenceFiles[id] = filename;
+    metrics.push({
+      id,
+      dimension: right.dimension,
+      baseline: left.median,
+      candidate: right.median,
+      direction: right.direction,
+      weight: 1,
+      unit: right.unit,
+      sampleCount: right.samples.length,
+      evidenceRef: "local-evidence://" + filename,
+      evidenceHash: digest,
+      observedAt: candidate.capturedAt
+    });
+    artifacts.push({ filename, bytes, sha256: digest });
+  }
+
+  return {
+    report: {
+      schemaVersion: 1,
+      targetUplift: 0.18,
+      metrics,
+      evidenceFiles,
+      measurement: {
+        method: "median-of-raw-samples",
+        baselineCapturedAt: baseline.capturedAt,
+        candidateCapturedAt: candidate.capturedAt,
+        baselineSourceRef: baseline.sourceRef,
+        candidateSourceRef: candidate.sourceRef,
+        baselineSnapshotSha256: sha256(baselineBytes),
+        candidateSnapshotSha256: sha256(candidateBytes)
+      }
+    },
+    artifacts
+  };
+}
+
+function resolveOutputDirectory(directory) {
+  if (typeof directory !== "string" || !directory.trim()) {
+    fail("X18_MEASUREMENT_OUTPUT_REQUIRED", "Output directory is required");
+  }
+
+  const output = path.resolve(directory);
+  const parent = path.dirname(output);
+  try {
+    if (fs.realpathSync(parent) !== parent) {
+      fail("X18_MEASUREMENT_OUTPUT_UNSAFE", "Output parent contains symlink components");
+    }
+    if (fs.existsSync(output)) {
+      fail("X18_MEASUREMENT_OUTPUT_EXISTS", "Output directory already exists; refusing to overwrite");
+    }
+  } catch (error) {
+    if (error && error.code && error.code.startsWith("X18_")) throw error;
+    fail("X18_MEASUREMENT_OUTPUT_UNSAFE", "Output parent could not be resolved safely");
+  }
+  return output;
+}
+
+function writeExclusive(directory, filename, bytes) {
+  const file = path.join(directory, filename);
+  const descriptor = fs.openSync(
+    file,
+    fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY,
+    0o600
+  );
+  try {
+    fs.writeFileSync(descriptor, bytes);
+    fs.fsyncSync(descriptor);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+function collect({ baselinePath, candidatePath, outDir }) {
+  const baseline = parseSnapshot(baselinePath);
+  const candidate = parseSnapshot(candidatePath);
+  const built = buildMeasurementReport({
+    baseline: baseline.value,
+    candidate: candidate.value,
+    baselineBytes: baseline.bytes,
+    candidateBytes: candidate.bytes,
+    baselineRef: path.basename(baseline.resolved),
+    candidateRef: path.basename(candidate.resolved)
+  });
+
+  const output = resolveOutputDirectory(outDir);
+  fs.mkdirSync(output, { mode: 0o700 });
+
+  // The report is the commit marker and is written last. If interrupted,
+  // partial artifacts remain for inspection but cannot be evaluated as a run.
+  for (const artifact of built.artifacts) {
+    writeExclusive(output, artifact.filename, artifact.bytes);
+  }
+  const reportBytes = Buffer.from(JSON.stringify(built.report, null, 2) + "\n");
+  writeExclusive(output, "quality-report.json", reportBytes);
+
+  const result = {
+    status: "EVIDENCE_COLLECTED",
+    metricCount: built.report.metrics.length,
+    artifactCount: built.artifacts.length,
+    report: "quality-report.json",
+    reportSha256: sha256(reportBytes),
+    decision: "NOT_EVALUATED"
+  };
+  process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+  return result;
+}
+
+function main(argv = process.argv) {
+  const args = {};
+  for (let index = 2; index < argv.length; index += 2) {
+    const key = argv[index];
+    const value = argv[index + 1];
+    if (!value || !["--baseline", "--candidate", "--out-dir"].includes(key) ||
+        Object.hasOwn(args, key)) {
+      process.stderr.write("Usage: node quality-gain/measurement.js --baseline <file> --candidate <file> --out-dir <new-dir>\n");
+      return 64;
+    }
+    args[key] = value;
+  }
+
+  if (!args["--baseline"] || !args["--candidate"] || !args["--out-dir"]) {
+    process.stderr.write("Usage: node quality-gain/measurement.js --baseline <file> --candidate <file> --out-dir <new-dir>\n");
+    return 64;
+  }
+
+  try {
+    collect({
+      baselinePath: args["--baseline"],
+      candidatePath: args["--candidate"],
+      outDir: args["--out-dir"]
+    });
+    return 0;
+  } catch (error) {
+    process.stderr.write((error.code || "X18_MEASUREMENT_ERROR") + ": " + error.message + "\n");
+    return 64;
+  }
+}
+
+if (require.main === module) process.exitCode = main();
+
+module.exports = {
+  median,
+  parseSnapshot,
+  validateSnapshot,
+  validatePair,
+  buildMeasurementReport,
+  collect,
+  main,
+  sha256
+};
