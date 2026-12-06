@@ -106,6 +106,31 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Separate restore-only runner: private age identity is mounted read-only and
+  # never exposed to the routine backup command/container.
+  restore:
+    build:
+      context: .
+      dockerfile: backup/Dockerfile
+    profiles: ["maintenance"]
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/hamylion-dr"]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_ADMIN_USER:?set POSTGRES_ADMIN_USER in .env}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      HAMYLION_BACKUP_DIR: /backups
+      HAMYLION_BACKUP_AGE_IDENTITY_FILE: /run/age/identity
+    volumes:
+      - ./backups:/backups:ro
+      - ./secrets:/run/age:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   pgdata:
   redisdata:
