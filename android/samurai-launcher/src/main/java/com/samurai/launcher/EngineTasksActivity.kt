@@ -127,8 +127,9 @@ class EngineTasksActivity : Activity() {
                                 null -> "NOT CHECKED"
                             }) +
                             " · LIVE MODE BLOCKED"
-                    } else if (tasksList.childCount == 0) {
-                        status.text = "ENGINE PREFLIGHT · PLANNER + CHROMIUM READY"
+                    } else {
+                        status.text = status.text.toString() +
+                            "\nENGINE PREFLIGHT · PLANNER + CHROMIUM READY · LIVE MODE AVAILABLE"
                     }
                 }.onFailure {
                     liveConsent.isEnabled = false
