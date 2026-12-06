@@ -127,7 +127,15 @@ function main(argv = process.argv) {
       throw error;
     }
     verifyEvidenceFiles(input, argv[2]);
-    const report = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
+    const evaluated = evaluateQualityGain({ metrics: input.metrics, targetUplift: input.targetUplift });
+    const report = {
+      ...evaluated,
+      evidence: {
+        ...evaluated.evidence,
+        localArtifactVerification: "VERIFIED",
+        verifiedArtifactCount: input.metrics.length
+      }
+    };
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     if (report.decision === "ACCEPT") return EXIT.ACCEPT;
     if (report.decision === "HOLD") return EXIT.HOLD;
