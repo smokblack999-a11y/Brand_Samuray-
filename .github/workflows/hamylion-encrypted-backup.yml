@@ -46,7 +46,9 @@ jobs:
           assert backup["build"]["dockerfile"] == "backup/Dockerfile"
           assert "HAMYLION_BACKUP_AGE_RECIPIENT" in backup["environment"]
           assert not any("dr.sh" in volume for volume in backup["volumes"])
-          print("Encrypted maintenance service configuration: PASS")
+          ignore = open("hamylion-core/.dockerignore", encoding="utf-8").read()
+          assert "secrets/" in ignore and "backups/" in ignore and ".env" in ignore
+          print("Encrypted maintenance service configuration and secret-excluding build context: PASS")
           PY
       - name: Build age-enabled backup image
         working-directory: hamylion-core
