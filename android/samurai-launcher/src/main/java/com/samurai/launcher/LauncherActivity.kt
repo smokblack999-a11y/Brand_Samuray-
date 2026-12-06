@@ -249,6 +249,13 @@ class LauncherActivity : Activity() {
         setContentView(root)
         if (wallpaper == null && previousTheme != null && previousTheme.background != black) {
             themeTransition?.cancel()
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                root.setBackgroundColor(black)
+                window.statusBarColor = black
+                window.navigationBarColor = black
+                renderedThemeSnapshot = theme
+                return
+            }
             themeTransition = ValueAnimator.ofArgb(previousTheme.background, black).apply {
                 duration = 260L
                 addUpdateListener { animation ->
