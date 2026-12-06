@@ -175,3 +175,16 @@ test("rejects unsupported evidence content and unsafe size limits", () => {
   assert.throws(() => verifyEvidenceArtifact({ content: "x", expectedHash: HASH, maxBytes: 30 * 1024 * 1024 }),
     error => error.code === "QUALITY_EVIDENCE_SIZE_LIMIT_INVALID");
 });
+
+test("rejects a regressed metric even when another metric hides it in the same dimension", () => {
+  const metrics = fixture(0.2);
+  const security = metrics.find(item => item.dimension === "security");
+  security.candidate = 150;
+  metrics.push({ ...security, id: "security.regressed", candidate: 90, weight: 1 });
+  const report = evaluateQualityGain({ metrics });
+  const dimension = report.dimensions.find(item => item.dimension === "security");
+  assert.equal(dimension.uplift, 0.2);
+  assert.equal(dimension.status, "REGRESSION");
+  assert.deepEqual(dimension.regressedMetrics, ["security.regressed"]);
+  assert.equal(report.decision, "REJECT");
+});
