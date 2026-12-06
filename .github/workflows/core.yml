@@ -80,19 +80,12 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee "$RUNNER_TEMP/x18-tests.tap"
 
-      - name: Capture CI evidence
-        if: always()
-        env:
-          X18_TEST_STEP_OUTCOME: ${{ steps.unit-tests.outcome }}
-        run: |
-          node quality-gain/ci-summary.js --tap "$RUNNER_TEMP/x18-tests.tap" --out "$RUNNER_TEMP/ci-summary.json"
-
       - name: Capture evaluator benchmark
-        if: success()
+        if: always()
         run: node quality-gain/benchmark.js --out "$RUNNER_TEMP/benchmark.json"
 
       - name: Capture dependency audit
-        if: success()
+        if: always()
         shell: bash
         run: |
           set +e
@@ -104,6 +97,13 @@ jobs:
             exit 1
           fi
           echo "npm audit evidence captured (exit $audit_status)"
+
+      - name: Capture CI evidence
+        if: always()
+        env:
+          X18_TEST_STEP_OUTCOME: ${{ steps.unit-tests.outcome }}
+        run: |
+          node quality-gain/ci-summary.js --tap "$RUNNER_TEMP/x18-tests.tap" --benchmark "$RUNNER_TEMP/benchmark.json" --audit "$RUNNER_TEMP/npm-audit.json" --out "$RUNNER_TEMP/ci-summary.json"
 
       - name: Upload X18 source evidence
         if: always()
