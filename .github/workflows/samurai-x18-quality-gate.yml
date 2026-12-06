@@ -1,0 +1,46 @@
+name: SAMURAI X18 Quality Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      report_path:
+        description: "Committed report under core/quality-gain/reports/*.json"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: core/package-lock.json
+      - name: Install dependencies
+        working-directory: core
+        run: npm ci
+      - name: Validate report path
+        env:
+          REPORT_PATH: ${{ inputs.report_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$REPORT_PATH" in
+            core/quality-gain/reports/*.json) ;;
+            *) echo "Report must be under core/quality-gain/reports/*.json"; exit 64 ;;
+          esac
+          test -f "$REPORT_PATH"
+          if [ -L "$REPORT_PATH" ]; then echo "Report symlinks are forbidden"; exit 64; fi
+      - name: Run X18 quality gate
+        working-directory: core
+        env:
+          REPORT_PATH: ${{ inputs.report_path }}
+        run: npm run quality-gate -- "../$REPORT_PATH"
