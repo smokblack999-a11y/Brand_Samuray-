@@ -6,7 +6,7 @@ This is an opt-in PostgreSQL logical-backup and restore-rehearsal path. It is no
 
 - PostgreSQL custom-format dump is streamed directly into `age`; no plaintext dump is written to the backup volume.
 - Each completed backup has four files: `.dump.age`, `.sha256`, `.meta`, and `.complete`.
-- The SHA-256 digest detects accidental or malicious archive modification; age encryption protects confidentiality. SHA-256 is not an authenticity signature.
+- The SHA-256 digest detects archive modification; age encryption protects confidentiality. SHA-256 is not an authenticity signature.
 - Backup refuses an inconsistent Event/Outbox relationship.
 - Restore checks the completion marker, metadata and checksum, decrypts using a private age identity, validates the archive, and restores only into a separate empty database prefixed `restore_`.
 - Restore uses a single PostgreSQL transaction. It never drops a database or overwrites a populated target.
@@ -62,6 +62,13 @@ The restore container streams decryption directly into `pg_restore` twice (once 
 
 ## CI evidence and release gate
 
-The prior PostgreSQL 16 CI rehearsal (run [47553430268](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47553430268)) tested the earlier unencrypted backup implementation. It does **not** verify the current age-encrypted flow or the restore-only private-key mount introduced in this branch. A fresh CI run must pass before this encrypted implementation can be marked VERIFIED.
+The age-encrypted backup implementation has passed isolated CI round-trip verification:
 
-Do not merge or deploy to production until encrypted backup creation, decryption/restore, tamper rejection, populated-target refusal, secret isolation, off-host replication and timed restore drills are verified.
+- Encrypted backup/restore run [47639590818](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47639590818), tested code commit `a1ed059d751701dd04fc249ed86c70dba9404ea1`: encrypted archive creation, restore into a fresh empty database, Event data integrity, tampered archive rejection, and populated-target refusal passed.
+- Follow-up encrypted backup/restore run [47639672902](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47639672902): PASS.
+- Reliability workflow run [47639672897](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47639672897): static validation, PostgreSQL/Redis integration tests, backup/restore, and full Compose startup/API health all PASS.
+- The separate HAMYLION Core CI run [47639590822](https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/47639590822): Python and Docker jobs PASS.
+
+These are isolated CI tests. No production database, Redis instance, host volume, or operator key was used. The CI evidence does not verify a live operator's key management or external replication.
+
+Do not merge or deploy to production until off-host encrypted replication, private-key escrow/rotation, secret isolation under the actual deployment, timed restore drills, and measured RPO/RTO are verified. Production TLS/reverse-proxy review and Redis AOF backup/recovery remain separate release gates.
