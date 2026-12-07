@@ -98,6 +98,7 @@ internal object ThemeStudioStrings {
             "family_ocean" to "Мұхит",
             "family_emerald" to "Изумруд",
             "family_violet" to "Күлгін",
+            "family_indigo" to "Қою индиго",
             "family_crimson" to "Қызыл күрең",
             "family_amber" to "Кәріптас",
             "family_solar" to "Күн",
