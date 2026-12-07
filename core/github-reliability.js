@@ -1,0 +1,140 @@
+"use strict";
+
+const UPTIME_API = "https://api.uptimeproject.org/v1";
+const GITHUB_STATUS_API = "https://www.githubstatus.com/api/v2";
+
+function normalizeOfficialStatus(indicator) {
+  if (indicator === "none") return "operational";
+  if (indicator === "minor") return "degraded";
+  if (indicator === "major" || indicator === "critical") return "outage";
+  return "unknown";
+}
+function normalizeUptimeStatus(status) {
+  if (status === "up") return "operational";
+  if (status === "degraded") return "degraded";
+  if (status === "down") return "outage";
+  return "unknown";
+}
+function combineStatuses(statuses) {
+  const known = statuses.filter(status => status !== "unknown");
+  if (known.includes("outage")) return "outage";
+  if (known.includes("degraded")) return "degraded";
+  if (known.length === 2 && known.every(status => status === "operational")) return "operational";
+  if (known.length) return "partial_data";
+  return "unknown";
+}
+
+function createGithubReliabilityMonitor(options = {}) {
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const timeoutMs = Math.max(1000, Math.min(Number(options.timeoutMs) || 8000, 30000));
+  const uptimeApi = String(options.uptimeApi || UPTIME_API).replace(/\/+$/, "");
+  const githubStatusApi = String(options.githubStatusApi || GITHUB_STATUS_API).replace(/\/+$/, "");
+  if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
+
+  async function getJson(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET", headers: { Accept: "application/json" }, signal: controller.signal
+      });
+      if (!response || !response.ok) {
+        const error = new Error("UPSTREAM_HTTP_ERROR");
+        error.code = "UPSTREAM_HTTP_ERROR";
+        error.status = response ? response.status : 0;
+        throw error;
+      }
+      return await response.json();
+    } catch (error) {
+      if (error && error.name === "AbortError") {
+        const timeout = new Error("UPSTREAM_TIMEOUT");
+        timeout.code = "UPSTREAM_TIMEOUT";
+        throw timeout;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function getUptimeProject() {
+    const services = await getJson(uptimeApi + "/services");
+    if (!Array.isArray(services)) throw new Error("UPTIME_SERVICES_INVALID");
+    const github = services.find(item =>
+      String(item && item.name || "").trim().toLowerCase() === "github" ||
+      String(item && item.id || "").trim().toLowerCase() === "github"
+    );
+    if (!github || !github.id) throw new Error("UPTIME_GITHUB_SERVICE_NOT_FOUND");
+    const id = encodeURIComponent(String(github.id));
+    const [detail, incidents] = await Promise.all([
+      getJson(uptimeApi + "/services/" + id),
+      getJson(uptimeApi + "/services/" + id + "/incidents?limit=20")
+    ]);
+    return {
+      service: {
+        id: detail.id || github.id,
+        name: detail.name || github.name || "GitHub",
+        currentStatus: detail.current_status || github.current_status || "unknown",
+        availability: {
+          "24h": detail.availability_24h ?? null,
+          "7d": detail.availability_7d ?? null,
+          "30d": detail.availability_30d ?? null,
+          "90d": detail.availability_90d ?? null
+        },
+        periodStats: detail.period_stats || null,
+        checks: Array.isArray(detail.checks) ? detail.checks : [],
+        probes: Array.isArray(detail.probes) ? detail.probes : []
+      },
+      incidents: Array.isArray(incidents.incidents) ? incidents.incidents : [],
+      generatedAt: incidents.generated_at || null
+    };
+  }
+
+  async function getOfficialStatus() {
+    const [status, components] = await Promise.all([
+      getJson(githubStatusApi + "/status.json"),
+      getJson(githubStatusApi + "/components.json")
+    ]);
+    const rows = Array.isArray(components.components) ? components.components : [];
+    return {
+      indicator: status.status && status.status.indicator || "unknown",
+      description: status.status && status.status.description || "Unknown",
+      updatedAt: status.page && status.page.updated_at || null,
+      components: rows.map(item => ({
+        name: item.name, status: item.status, updatedAt: item.updated_at || null
+      }))
+    };
+  }
+
+  async function check() {
+    const [uptimeResult, officialResult] = await Promise.allSettled([
+      getUptimeProject(), getOfficialStatus()
+    ]);
+    const uptime = uptimeResult.status === "fulfilled" ? uptimeResult.value : null;
+    const official = officialResult.status === "fulfilled" ? officialResult.value : null;
+    const uptimeState = uptime ? normalizeUptimeStatus(uptime.service.currentStatus) : "unknown";
+    const officialState = official ? normalizeOfficialStatus(official.indicator) : "unknown";
+    return {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      status: combineStatuses([uptimeState, officialState]),
+      sources: {
+        uptimeProject: {
+          state: uptime ? "ok" : "error", status: uptimeState, data: uptime,
+          error: uptime ? null : String(uptimeResult.reason && (uptimeResult.reason.code || uptimeResult.reason.message) || "UPTIME_SOURCE_FAILED")
+        },
+        githubStatus: {
+          state: official ? "ok" : "error", status: officialState, data: official,
+          error: official ? null : String(officialResult.reason && (officialResult.reason.code || officialResult.reason.message) || "GITHUB_STATUS_SOURCE_FAILED")
+        }
+      },
+      policy: {
+        readOnly: true, automaticRemediation: false, secretsRequired: false,
+        note: "External provider status is evidence, not proof that a specific SAMURAI endpoint or repository is healthy."
+      }
+    };
+  }
+  return { check };
+}
+
+module.exports = { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses };
