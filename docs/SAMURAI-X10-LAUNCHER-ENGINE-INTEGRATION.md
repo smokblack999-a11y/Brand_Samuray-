@@ -4,7 +4,7 @@
 
 The native Android HOME launcher remains an independent module (:samurai-launcher, package com.samurai.launcher). The X10 Core runtime runs inside the SAMURAI OS Core Node.js service. The launcher connects to that service over HTTPS; it does not embed or pretend to host the engine on Android.
 
-X10HomeActivity shows the Core chip from an actual authenticated GET /api/x10/engine/health request. The animated LIVE CORE background is a separate visual effect and is never used as a backend health signal.
+X10HomeActivity shows the Core chip from an actual authenticated GET /api/x10/engine/health request. The animated NEURAL FIELD background is a separate visual effect and is never used as a backend health signal.
 
 ## Connection and credentials
 
@@ -40,7 +40,7 @@ The launcher V1 currently uses health, list, create, and run. Task creation does
 ## Visual and functional launcher
 
 - X10 HUD: clock/date, battery, selected profile, and real Core connectivity.
-- Theme Studio: 9 palette families × Normal/Deep, profiles, wallpaper dimmer.
+- Theme Studio: 10 palette families × Normal/Deep (20 presets), profiles, wallpaper dimmer.
 - Command Center: Android system panels and power-save status.
 - Icon Forge: local icon frame styles.
 - X10 Command: deterministic offline app launch/search.
