@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses, deriveUptimeEvidence } = require("./github-reliability");
+const { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, normalizeComponentStatus, combineStatuses, deriveUptimeEvidence } = require("./github-reliability");
 
 function response(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return payload; } };
@@ -14,6 +14,10 @@ test("status normalization is conservative", () => {
   assert.equal(normalizeOfficialStatus("unexpected"), "unknown");
   assert.equal(normalizeUptimeStatus("up"), "operational");
   assert.equal(normalizeUptimeStatus("down"), "outage");
+  assert.equal(normalizeComponentStatus("operational"), "operational");
+  assert.equal(normalizeComponentStatus("degraded_performance"), "degraded");
+  assert.equal(normalizeComponentStatus("partial_outage"), "degraded");
+  assert.equal(normalizeComponentStatus("major_outage"), "outage");
   assert.equal(combineStatuses(["operational", "unknown"]), "partial_data");
   assert.equal(combineStatuses(["operational", "outage"]), "outage");
   assert.deepEqual(deriveUptimeEvidence({ currentStatus: "up", probes: [{ status: "up" }, { status: "degraded" }] }), {
@@ -34,7 +38,7 @@ test("fetches independent sources and preserves probe evidence", async () => {
     });
     if (url.includes("/services/github/incidents")) return response({ incidents: [], generated_at: "2026-12-08T00:00:00Z" });
     if (url.endsWith("/status.json")) return response({ status: { indicator: "none", description: "All Systems Operational" } });
-    if (url.endsWith("/components.json")) return response({ components: [{ name: "Actions", status: "operational" }] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "Actions", status: "degraded_performance" }] });
     throw new Error("UNEXPECTED_URL");
   };
   const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
@@ -44,6 +48,9 @@ test("fetches independent sources and preserves probe evidence", async () => {
   assert.equal(snapshot.sources.uptimeProject.data.service.availability["30d"], 99.96);
   assert.equal(snapshot.sources.uptimeProject.data.service.probes[0].status, "degraded");
   assert.equal(snapshot.sources.githubStatus.data.components[0].name, "Actions");
+  assert.equal(snapshot.sources.githubStatus.consensusStatus, "operational");
+  assert.equal(snapshot.sources.githubStatus.componentStatus, "degraded");
+  assert.equal(snapshot.sources.githubStatus.status, "degraded");
   assert.equal(snapshot.policy.automaticRemediation, false);
   assert.equal(calls.length, 5);
 });
@@ -128,4 +135,20 @@ test("cache returns isolated snapshots so callers cannot mutate cached evidence"
   const second = await monitor.check();
   assert.equal(second.sources.uptimeProject.data.service.probes[0].status, "up");
   assert.equal(calls, 5);
+});
+
+test("official component outage is not hidden by healthy rollup indicator", async () => {
+  const fetchImpl = async url => {
+    if (url.endsWith("/services")) return response([{ id: "github", name: "GitHub", current_status: "up" }]);
+    if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
+    if (url.includes("/incidents")) return response({ incidents: [] });
+    if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "GitHub Actions", status: "major_outage" }] });
+    throw new Error("UNEXPECTED_URL");
+  };
+  const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
+  assert.equal(snapshot.sources.githubStatus.consensusStatus, "operational");
+  assert.equal(snapshot.sources.githubStatus.componentStatus, "outage");
+  assert.equal(snapshot.sources.githubStatus.status, "outage");
+  assert.equal(snapshot.status, "outage");
 });
