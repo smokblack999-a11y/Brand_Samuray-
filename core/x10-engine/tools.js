@@ -6,6 +6,7 @@ function createToolRegistry({ store }) {
   const tools = new Map();
   tools.set("core.health", {
     risk: "READ_ONLY",
+    enabled: true,
     idempotent: true,
     timeoutMs: 3000,
     run: async () => {
