@@ -11,6 +11,7 @@ class TelegramNotificationListener : NotificationListenerService() {
         if (sbn.packageName !in supportedPackages || !MonitorConfig.isEnabled(this)) return
         val selectedTitle = MonitorConfig.selectedChatTitle(this) ?: return
         val extras = sbn.notification.extras ?: return
+        if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return
         val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
         val notificationTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
         val chatTitle = conversationTitle?.takeIf { it.isNotBlank() } ?: notificationTitle?.takeIf { it.isNotBlank() } ?: return
