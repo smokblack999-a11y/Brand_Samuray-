@@ -58,7 +58,7 @@ test("fetches independent sources and preserves probe evidence", async () => {
 test("one failed source does not erase evidence from the other", async () => {
   const fetchImpl = async url => {
     if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
-    if (url.endsWith("/components.json")) return response({ components: [] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "Actions", status: "operational" }, { name: "Git Operations", status: "operational" }, { name: "API Requests", status: "operational" }] });
     throw new Error("UPTIME_TEMPORARILY_UNAVAILABLE");
   };
   const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
@@ -151,4 +151,24 @@ test("official component outage is not hidden by healthy rollup indicator", asyn
   assert.equal(snapshot.sources.githubStatus.componentStatus, "outage");
   assert.equal(snapshot.sources.githubStatus.status, "outage");
   assert.equal(snapshot.status, "outage");
+});
+
+test("all official components operational remain operational with more than two components", async () => {
+  const fetchImpl = async url => {
+    if (url.endsWith("/services")) return response([{ id: "github", name: "GitHub", current_status: "up" }]);
+    if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
+    if (url.includes("/incidents")) return response({ incidents: [] });
+    if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
+    if (url.endsWith("/components.json")) return response({ components: [
+      { name: "Actions", status: "operational" },
+      { name: "Git Operations", status: "operational" },
+      { name: "API Requests", status: "operational" },
+      { name: "Webhooks", status: "operational" }
+    ] });
+    throw new Error("UNEXPECTED_URL");
+  };
+  const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
+  assert.equal(snapshot.sources.githubStatus.componentStatus, "operational");
+  assert.equal(snapshot.sources.githubStatus.status, "operational");
+  assert.equal(snapshot.status, "operational");
 });
