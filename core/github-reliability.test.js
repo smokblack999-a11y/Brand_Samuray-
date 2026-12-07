@@ -72,7 +72,7 @@ test("missing GitHub service is not treated as healthy", async () => {
   const fetchImpl = async url => {
     if (url.endsWith("/services")) return response([{ id: "gitlab", name: "GitLab" }]);
     if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
-    if (url.endsWith("/components.json")) return response({ components: [] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "API Requests", status: "operational" }] });
     throw new Error("UNEXPECTED_URL");
   };
   const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
