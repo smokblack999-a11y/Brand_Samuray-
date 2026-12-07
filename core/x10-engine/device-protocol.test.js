@@ -13,7 +13,9 @@ const ids = {
 function command(action = "observe", payload = {}, snapshotEpoch = 0, overrides = {}) {
   return {
     schema: "samurai-device-command/v1",
-    ...ids,
+    deviceId: ids.deviceId,
+    taskId: ids.taskId,
+    commandId: ids.commandId,
     sequence: 1,
     issuedAt: 1_000,
     expiresAt: 10_000,
