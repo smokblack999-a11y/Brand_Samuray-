@@ -13,7 +13,7 @@
 ## Two independent sources
 
 1. UptimeProject API: independent probes, GitHub availability, latency, check metadata, and incident history.
-2. GitHub Status API: official component-level status, including Actions, Git Operations, API Requests, Webhooks, and other components.
+2. GitHub Status API: official component-level status, including Actions, Git Operations, API Requests, Webhooks, and other components. Component degradation or outage is retained even if the overall status-page rollup still reports operational.
 
 UptimeProject's service consensus and each probe are retained separately. A degraded or down minority probe downgrades the UptimeProject source to `degraded`; all known probes down means `outage`. The raw consensus is still present as `consensusStatus`, so a regional issue is not hidden.
 
@@ -66,7 +66,7 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 - No GitHub token or webhook secret.
 - No automatic repair, restart, merge, deployment, or branch mutation.
 - Upstream failures remain explicit and never become healthy status.
-- Probe-level degradation is preserved even if provider-wide consensus is up.
+- Probe-level degradation and official component-level degradation/outage are preserved even if provider-wide rollup status is up.
 - Incident history persists in the local JSONL journal; snapshot cache is process-local and resets on restart.
 - Journal writes assume a single Core process. Multi-process deployments require a transactional shared store.
 - Journal capacity exhaustion or corruption is surfaced as an explicit 503; old evidence is never truncated automatically.
