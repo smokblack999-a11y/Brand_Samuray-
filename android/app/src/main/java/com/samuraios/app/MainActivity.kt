@@ -121,6 +121,13 @@ class MainActivity : ComponentActivity() {
                 devicePackageInput.setText("")
             } else showToast("Некорректный package name")
         } })
+        root.addView(Button(this).apply { text = "УДАЛИТЬ ПРИЛОЖЕНИЕ ИЗ ALLOWLIST"; setOnClickListener {
+            val packageName = devicePackageInput.text.toString().trim()
+            if (SamuraiAccessibilityService.removeAllowedPackage(this@MainActivity, packageName)) {
+                outputText.text = "Удалено из allowlist: $packageName"
+                devicePackageInput.setText("")
+            } else showToast("Не удалось обновить allowlist")
+        } })
         root.addView(Button(this).apply { text = "ЗАПУСТИТЬ DEVICE AGENT"; setOnClickListener {
             SamuraiAccessibilityService.resume(this@MainActivity)
             val service = SamuraiAccessibilityService.current()

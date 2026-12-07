@@ -101,7 +101,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
         val stack = ArrayDeque<Pair<AccessibilityNodeInfo, IntArray>>()
         try {
             val packageName = root.packageName?.toString().orEmpty()
-            if (packageName.isBlank()) return null
+            if (packageName.isBlank() || !isPackageAllowed(packageName)) return null
             val display = resources.displayMetrics
             val screenWidth = display.widthPixels
             val screenHeight = display.heightPixels
@@ -295,6 +295,16 @@ class SamuraiAccessibilityService : AccessibilityService() {
             val packages = prefs.getStringSet(KEY_ALLOWED_PACKAGES, emptySet()).orEmpty().toMutableSet()
             packages.add(packageName)
             return prefs.edit().putStringSet(KEY_ALLOWED_PACKAGES, packages).commit()
+        }
+
+        fun removeAllowedPackage(context: android.content.Context, packageName: String): Boolean {
+            if (!SamuraiDeviceActionPolicy.validPackageName(packageName)) return false
+            val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            val packages = prefs.getStringSet(KEY_ALLOWED_PACKAGES, emptySet()).orEmpty().toMutableSet()
+            packages.remove(packageName)
+            val saved = prefs.edit().putStringSet(KEY_ALLOWED_PACKAGES, packages).commit()
+            if (saved && instance?.snapshotPackage == packageName) instance?.clearPendingActions()
+            return saved
         }
 
         fun resume(context: android.content.Context) {
