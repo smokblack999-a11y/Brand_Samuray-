@@ -32,6 +32,10 @@ class MonitorSetupActivity : ComponentActivity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "ОТКРЫТЬ ЛОКАЛЬНЫЙ АРХИВ"
+            setOnClickListener { startActivity(Intent(this@MonitorSetupActivity, MonitorInboxActivity::class.java)) }
+        })
+        root.addView(Button(this).apply {
             text = "ОСТАНОВИТЬ МОНИТОРИНГ"
             setOnClickListener { getSharedPreferences("samurai_telegram_monitor_v1", MODE_PRIVATE).edit().putBoolean("enabled", false).apply(); updateStatus() }
         })
