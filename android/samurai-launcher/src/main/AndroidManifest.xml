@@ -12,13 +12,22 @@
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
     </queries>
-    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="SAMURAI X10" android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="SAMURAI X10"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false">
         <activity android:name=".EngineTasksActivity" android:exported="false" />
         <activity android:name=".EngineTaskDetailActivity" android:exported="false" />
         <activity android:name=".EngineConnectionActivity" android:exported="false" />
         <activity android:name=".ThemeStudioActivity" android:exported="false" />
-        <activity android:name=".LauncherActivity" android:exported="true"
+        <activity android:name=".X10CommandActivity" android:exported="false" />
+        <activity android:name=".X10ControlCenterActivity" android:exported="false" />
+        <activity android:name=".LauncherActivity" android:exported="false" />
+        <activity android:name=".X10HomeActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
