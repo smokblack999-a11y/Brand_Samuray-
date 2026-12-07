@@ -26,6 +26,9 @@
         <activity
             android:name=".monitor.MonitorSetupActivity"
             android:exported="false" />
+        <activity
+            android:name=".monitor.MonitorInboxActivity"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"
