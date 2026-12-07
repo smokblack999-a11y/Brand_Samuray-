@@ -117,7 +117,10 @@ function createGithubReliabilityMonitor(options = {}) {
     ]);
     const rows = Array.isArray(components.components) ? components.components : [];
     const componentStates = rows.map(item => normalizeComponentStatus(item.status));
-    const componentStatus = componentStates.length ? combineStatuses(componentStates) : "unknown";
+    const componentStatus = componentStates.includes("outage") ? "outage"
+      : componentStates.includes("degraded") ? "degraded"
+      : componentStates.length && componentStates.every(state => state === "operational") ? "operational"
+      : componentStates.some(state => state === "operational") ? "partial_data" : "unknown";
     return {
       indicator: status.status && status.status.indicator || "unknown",
       description: status.status && status.status.description || "Unknown",
