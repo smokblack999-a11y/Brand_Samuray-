@@ -24,6 +24,7 @@ test("status normalization is conservative", () => {
     consensus: "operational", probeStatus: "degraded", status: "degraded"
   });
   assert.equal(deriveUptimeEvidence({ currentStatus: "up", probes: [{ status: "down" }, { status: "down" }] }).status, "outage");
+  assert.equal(deriveUptimeEvidence({ currentStatus: "up", probes: [{ status: "up" }, { status: "unknown" }] }).status, "partial_data");
 });
 
 test("fetches independent sources and preserves probe evidence", async () => {
