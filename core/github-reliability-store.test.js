@@ -65,7 +65,7 @@ test("new incident starts after recovery", () => {
     const result = store.record(snapshot("outage", "2026-12-08T03:10:00.000Z"));
     assert.equal(result.incidents.length, 2);
     assert.notEqual(result.incidents[0].id, result.incidents[1].id);
-    assert.equal(result.active.id, result.incidents[0].id);
+    assert.equal(result.active.id, result.incidents.at(-1).id);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
