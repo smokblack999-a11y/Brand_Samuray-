@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var chatIdInput: EditText
     private lateinit var messageInput: EditText
     private lateinit var galleryContainer: LinearLayout
+    private lateinit var devicePackageInput: EditText
     private var imageCapture: ImageCapture? = null
     private var selectedPhoto: File? = null
     private var pendingTimestamp: Long = 0L
@@ -107,6 +108,34 @@ class MainActivity : ComponentActivity() {
         root.addView(messageInput, LinearLayout.LayoutParams(-1, -2))
         root.addView(Button(this).apply { text = "ОТПРАВИТЬ СООБЩЕНИЕ"; setOnClickListener { sendTelegramMessage() } })
         root.addView(Button(this).apply { text = "ОТПРАВИТЬ ВЫБРАННОЕ ФОТО"; setOnClickListener { sendSelectedPhoto() } })
+        root.addView(TextView(this).apply { text = "SAMURAI X10 — Android Device Agent"; textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 24, 0, 8) })
+        root.addView(Button(this).apply { text = "ВКЛЮЧИТЬ ACCESSIBILITY SERVICE"; setOnClickListener {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } })
+        devicePackageInput = EditText(this).apply { hint = "Разрешённый package, например com.android.settings"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
+        root.addView(devicePackageInput, LinearLayout.LayoutParams(-1, -2))
+        root.addView(Button(this).apply { text = "ДОБАВИТЬ ПРИЛОЖЕНИЕ В ALLOWLIST"; setOnClickListener {
+            val packageName = devicePackageInput.text.toString().trim()
+            if (SamuraiAccessibilityService.setAllowedPackage(this@MainActivity, packageName)) {
+                outputText.text = "Разрешено: $packageName"
+                devicePackageInput.setText("")
+            } else showToast("Некорректный package name")
+        } })
+        root.addView(Button(this).apply { text = "ЗАПУСТИТЬ DEVICE AGENT"; setOnClickListener {
+            SamuraiAccessibilityService.resume(this@MainActivity)
+            val service = SamuraiAccessibilityService.current()
+            outputText.text = if (service == null) "Сначала включи SamuraiOS в системных настройках Accessibility." else
+                "Device Agent активирован. Разрешённые пакеты: ${SamuraiAccessibilityService.allowedPackages(this@MainActivity).joinToString()}"
+        } })
+        root.addView(Button(this).apply { text = "OBSERVE CURRENT SCREEN"; setOnClickListener {
+            val service = SamuraiAccessibilityService.current()
+            val observation = service?.observe()
+            outputText.text = observation?.summary() ?: "Нет активного Accessibility Service, нет разрешённого приложения или Agent остановлен."
+        } })
+        root.addView(Button(this).apply { text = "EMERGENCY STOP"; setOnClickListener {
+            SamuraiAccessibilityService.emergencyStop(this@MainActivity)
+            outputText.text = "DEVICE AGENT STOPPED. Pending action tokens invalidated."
+        } })
         outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
         root.addView(outputText)
         setContentView(ScrollView(this).apply { addView(root) })
