@@ -39,7 +39,7 @@ class X10ControlCenterActivity : Activity() {
             12f, theme.muted, true
         ).apply { setPadding(0, dp(12), 0, dp(16)) })
 
-        root.addView(text("LIVE CORE", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        root.addView(text("NEURAL FIELD / VISUAL EFFECT", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
         root.addView(Switch(this).apply {
             text = "Анимированный фон"
             setTextColor(theme.text)
