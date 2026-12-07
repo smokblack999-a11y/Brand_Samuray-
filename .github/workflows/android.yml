@@ -105,6 +105,14 @@ jobs:
 
           grep -Fq 'com/samurai/launcher/LauncherActivity' <<< "$LAUNCHER_DEX"
           grep -Fq 'com/samurai/launcher/LauncherActivity' <<< "$PREVIEW_DEX"
+          for class_name in \
+            'com/samurai/launcher/X10HomeActivity' \
+            'com/samurai/launcher/X10EngineActivity' \
+            'com/samurai/launcher/X10EngineApiClient' \
+            'com/samurai/launcher/X10CoreConnectionStore'; do
+            grep -Fq "$class_name" <<< "$LAUNCHER_DEX" || { echo "Missing X10 launcher class: $class_name"; exit 1; }
+            grep -Fq "$class_name" <<< "$PREVIEW_DEX" || { echo "Missing X10 preview class: $class_name"; exit 1; }
+          done
 
           MANIFEST="samurai-whatsapp/src/main/AndroidManifest.xml"
           grep -Fq 'android:name="com.whatsapp"' "$MANIFEST"
