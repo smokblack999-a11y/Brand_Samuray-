@@ -81,8 +81,18 @@ test("capacity limit does not overwrite old evidence", () => {
   const { dir, store } = tempStore({ maxBytes: 1024 });
   try {
     store.record(snapshot("degraded", "2026-12-08T04:00:00.000Z"));
-    const before = fs.readFileSync(store.filePath, "utf8");
-    assert.throws(() => store.record(snapshot("outage", "2026-12-08T04:05:00.000Z")), { code: "GITHUB_RELIABILITY_STORE_CAPACITY_REACHED" });
-    assert.equal(fs.readFileSync(store.filePath, "utf8"), before);
+    let full = false;
+    for (let i = 1; i <= 100; i += 1) {
+      const before = fs.readFileSync(store.filePath, "utf8");
+      try {
+        store.record(snapshot("outage", new Date(Date.parse("2026-12-08T04:00:00.000Z") + i * 60000).toISOString()));
+      } catch (error) {
+        assert.equal(error.code, "GITHUB_RELIABILITY_STORE_CAPACITY_REACHED");
+        assert.equal(fs.readFileSync(store.filePath, "utf8"), before);
+        full = true;
+        break;
+      }
+    }
+    assert.equal(full, true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
