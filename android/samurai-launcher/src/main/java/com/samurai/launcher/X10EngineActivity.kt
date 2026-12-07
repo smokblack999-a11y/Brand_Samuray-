@@ -241,7 +241,7 @@ class X10EngineActivity : Activity() {
         connectButton.isEnabled = !connected
     }
 
-    private fun setBusy(busy: Boolean, message: String) {
+    private fun setBusy(busy: Boolean, message: String = status.text.toString()) {
         status.text = message
         connectButton.isEnabled = !busy && !connected
         refreshButton.isEnabled = !busy && connected
