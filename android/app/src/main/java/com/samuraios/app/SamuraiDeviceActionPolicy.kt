@@ -6,6 +6,9 @@ object SamuraiDeviceActionPolicy {
     fun validPackageName(value: String): Boolean =
         value.length in 3..255 && packagePattern.matches(value)
 
+    fun validTextInput(value: String): Boolean =
+        value.isNotEmpty() && value.length <= 2048 && '\u0000' !in value
+
     fun validSwipe(
         x1: Float, y1: Float, x2: Float, y2: Float,
         width: Int, height: Int, durationMs: Long

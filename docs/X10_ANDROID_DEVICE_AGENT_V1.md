@@ -19,6 +19,7 @@ A native, user-enabled Android accessibility bridge for the SAMURAI X10 runtime:
 - Editable/password field contents are redacted. Raw observations are not written to disk or logs.
 - Action tokens are random, in-memory, tied to a single snapshot epoch and invalidated by a new observation or emergency stop.
 - A click re-resolves the node path from the current active window and checks package, class, label signature, bounds, visibility and enabled state.
+- Text entry is restricted to explicitly observed, editable, non-password fields; payloads are bounded to 2,048 characters and never logged or persisted.
 - Scroll and swipe actions require a fresh snapshot, a package allowlist match and valid screen bounds.
 - Emergency Stop persists a stopped flag and invalidates all pending tokens.
 - Unit tests cover package-name validation and gesture boundary/duration checks; CI runs unit tests and builds the debug APK.

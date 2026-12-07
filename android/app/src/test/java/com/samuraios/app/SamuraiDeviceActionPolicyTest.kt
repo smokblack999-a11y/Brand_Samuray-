@@ -15,6 +15,13 @@ class SamuraiDeviceActionPolicyTest {
             .forEach { assertFalse("accepted: $it", SamuraiDeviceActionPolicy.validPackageName(it)) }
     }
 
+    @Test fun textInputIsBoundedAndRejectsNul() {
+        assertTrue(SamuraiDeviceActionPolicy.validTextInput("hello"))
+        assertFalse(SamuraiDeviceActionPolicy.validTextInput(""))
+        assertFalse(SamuraiDeviceActionPolicy.validTextInput("x".repeat(2049)))
+        assertFalse(SamuraiDeviceActionPolicy.validTextInput("bad\u0000text"))
+    }
+
     @Test fun swipeMustStayInsideScreenAndHaveSafeDuration() {
         assertTrue(SamuraiDeviceActionPolicy.validSwipe(20f, 300f, 20f, 100f, 400, 800, 350))
         assertFalse(SamuraiDeviceActionPolicy.validSwipe(-1f, 300f, 20f, 100f, 400, 800, 350))

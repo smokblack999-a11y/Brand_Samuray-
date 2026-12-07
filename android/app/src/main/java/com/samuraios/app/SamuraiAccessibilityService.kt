@@ -192,6 +192,28 @@ class SamuraiAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun typeText(token: String, expectedEpoch: Long, value: String): Boolean {
+        if (!SamuraiDeviceActionPolicy.validTextInput(value) || !actionContextValid(expectedEpoch)) return false
+        val target = targets[token] ?: return false
+        val root = rootInActiveWindow ?: return false
+        try {
+            if (root.packageName?.toString() != snapshotPackage || root.windowId != snapshotWindowId) return false
+            val node = resolve(root, target.path) ?: return false
+            try {
+                if (!matches(node, target) || !node.isVisibleToUser || !node.isEnabled ||
+                    !node.isEditable || node.isPassword) return false
+                val args = android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                node.recycle()
+            }
+        } finally {
+            root.recycle()
+        }
+    }
+
     fun scroll(token: String, expectedEpoch: Long, forward: Boolean): Boolean {
         if (!actionContextValid(expectedEpoch)) return false
         val target = targets[token] ?: return false
