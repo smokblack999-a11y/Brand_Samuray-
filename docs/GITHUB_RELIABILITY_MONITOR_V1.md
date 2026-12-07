@@ -15,13 +15,13 @@
 1. UptimeProject API: independent probes, GitHub availability, latency, check metadata, and incident history.
 2. GitHub Status API: official component-level status, including Actions, Git Operations, API Requests, Webhooks, and other components. Component degradation or outage is retained even if the overall status-page rollup still reports operational.
 
-UptimeProject's service consensus and each probe are retained separately. A degraded or down minority probe downgrades the UptimeProject source to `degraded`; all known probes down means `outage`. The raw consensus is still present as `consensusStatus`, so a regional issue is not hidden.
+UptimeProject's service consensus and each probe are retained separately. A degraded or down minority probe downgrades the UptimeProject source to `degraded`; all known probes down means `outage`. Missing probe states produce `partial_data`. The raw consensus is still present as `consensusStatus`, so a regional issue is not hidden.
 
 Combined status is conservative:
 - `operational`: both sources and known probes report healthy;
 - `degraded`: at least one reports degradation and neither reports outage;
 - `outage`: at least one reports outage;
-- `partial_data`: only one source is available and it reports healthy;
+- `partial_data`: one or more required evidence groups are missing or incomplete while some usable evidence remains;
 - `unknown`: neither source provides usable status.
 
 The UptimeProject Git endpoint is not GitHub API, Actions, or a specific SAMURAI repository. Provider health must never imply that a CI run or repository operation succeeded.
