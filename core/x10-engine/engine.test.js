@@ -166,3 +166,30 @@ test("persists planning state before awaiting an async planner and rejects dupli
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("atomically claims a task across engine instances and avoids recovering a live owner", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-cross-engine-"));
+  let release;
+  const planner = () => new Promise(resolve => {
+    release = () => resolve({
+      accepted: true,
+      planner: "test-cross-engine-planner",
+      steps: [{ tool: "core.health", input: {} }]
+    });
+  });
+  const first = createEngine({ dataDir: dir, planner });
+  const second = createEngine({ dataDir: dir, planner });
+  try {
+    const task = first.createTask({ goal: "inspect core" });
+    const firstRun = first.runTask(task.id);
+    assert.equal(first.getTask(task.id).state, "PLANNING");
+    await assert.rejects(second.runTask(task.id), /TASK_ALREADY_RUNNING/);
+    assert.deepEqual(second.recoverInterrupted(), []);
+    release();
+    const completed = await firstRun;
+    assert.equal(completed.state, "COMPLETED");
+    assert.equal(completed.claimOwner, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
