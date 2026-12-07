@@ -22,12 +22,14 @@ else
 fi
 
 # Exercise both the normal launcher and the isolated side-by-side preview package.
+mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
 LAUNCHER_TEST_EXIT=0
 smoke_test_launcher() {
   local apk="$1"
   local label="$2"
   shift 2
   local components=("$@")
+  local index=0
 
   if ! adb install -r "$apk"; then
     echo "$label smoke test: APK install failed"
@@ -47,6 +49,9 @@ smoke_test_launcher() {
       return 1
     fi
     echo "$label smoke test: launched $component without fatal AndroidRuntime exception"
+    local safe_label="${label// /-}"
+    adb exec-out screencap -p > "$GITHUB_WORKSPACE/artifacts/diagnostics/${safe_label}-${index}.png"
+    index=$((index + 1))
   done
   return 0
 }
