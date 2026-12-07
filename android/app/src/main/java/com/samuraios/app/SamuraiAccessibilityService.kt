@@ -175,14 +175,21 @@ class SamuraiAccessibilityService : AccessibilityService() {
                 if (!matches(node, target) || !node.isVisibleToUser || !node.isEnabled) return false
                 if (node.isClickable) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 var parent = node.parent
-                repeat(3) {
-                    if (parent != null) {
-                        if (parent.isClickable && parent.isEnabled && parent.isVisibleToUser) {
-                            return parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        }
-                        parent = parent.parent
+                var depth = 0
+                while (parent != null && depth < 3) {
+                    val candidate = parent
+                    val next = candidate.parent
+                    if (candidate.isClickable && candidate.isEnabled && candidate.isVisibleToUser) {
+                        val clicked = candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        candidate.recycle()
+                        next?.recycle()
+                        return clicked
                     }
+                    candidate.recycle()
+                    parent = next
+                    depth++
                 }
+                parent?.recycle()
                 return false
             } finally {
                 node.recycle()
