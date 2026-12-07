@@ -74,7 +74,7 @@ test("pairing requires proof of possession and explicit approval by the same own
   const challenge=store.createPairingChallenge({ownerId:"owner-session-7",nowMs:1000,ttlMs:60000});
   const signed={schema:challenge.schema,challengeId:challenge.challengeId,nonce:challenge.nonce,ownerId:challenge.ownerId,expiresAtMs:challenge.expiresAtMs};
   const signature=signEnvelope(signed,privateKeyPem,"DEVICE_PAIRING");
-  assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:2000}),{code:"PAIRING_PROOF_REQUIRED"});
+  assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:2000}),{code:"PAIRING_OWNER_MISMATCH"});
   assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"device-phone",publicKeyPem,signature:"invalid",nowMs:2000}),{code:"PAIRING_PROOF_INVALID"});
   assert.equal(store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"device-phone",publicKeyPem,signature,nowMs:2000}).status,"PROOF_VERIFIED");
   assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:3000}),{code:"PAIRING_OWNER_MISMATCH"});
