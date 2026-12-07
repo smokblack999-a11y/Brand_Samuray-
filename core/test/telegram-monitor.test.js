@@ -82,14 +82,14 @@ test("monitor rejects non-numeric IDs and non-private entities", async () => {
   const fakeClient = {
     connected: true,
     async getMe() { return { id: 1 }; },
-    async getEntity(id) { return { className: id === "group" ? "Chat" : "User" }; },
+    async getEntity(id) { return { className: id === "456" ? "Chat" : "User" }; },
     addEventHandler() {},
     removeEventHandler() {}
   };
   const monitor = createTelegramMonitor({ client: fakeClient, rootDir });
   try {
     await assert.rejects(() => monitor.start("not-a-number"), /numeric private-chat ID/);
-    await assert.rejects(() => monitor.start("123"), /private user dialog/);
+    await assert.rejects(() => monitor.start("456"), /private user dialog/);
     assert.equal(monitor.status().running, false);
   } finally {
     await fs.rm(rootDir, { recursive: true, force: true });
