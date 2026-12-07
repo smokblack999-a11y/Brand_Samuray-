@@ -13,6 +13,7 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const telegramMonitor = require("./telegram-monitor").createTelegramMonitor();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -51,6 +52,12 @@ function requireApiKey(req, res, next) {
   return res.status(401).json(errorBody("UNAUTHORIZED", "Unauthorized", req.requestId));
 }
 function telegramUser() { return require("./telegram"); }
+function requireLoopback(req, res, next) {
+  const address = String(req.socket?.remoteAddress || "");
+  const loopback = address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+  if (!loopback) return res.status(403).json(errorBody("LOCAL_ONLY", "Telegram Monitor endpoints are restricted to this device", req.requestId));
+  return next();
+}
 function requireWebhookSecret(req, res, next) {
   if (!WEBHOOK_SECRET) return res.status(503).json(errorBody("WEBHOOK_AUTH_NOT_CONFIGURED", "Webhook authentication is not configured", req.requestId));
   if (safeEqual(WEBHOOK_SECRET, req.get("X-Telegram-Bot-Api-Secret-Token"))) return next();
@@ -271,6 +278,51 @@ app.post("/api/lead/analyze", requireApiKey, leadRateLimit, async (req, res) => 
     const code = error.code || (upstream ? "UPSTREAM_UNAVAILABLE" : "INTERNAL_ERROR");
     const message = status === 500 ? "Internal server error" : status === 503 ? "Upstream service unavailable" : error.message;
     res.status(status).json(errorBody(code, message, req.requestId));
+  }
+});
+
+app.get("/api/telegram/monitor/status", requireApiKey, requireLoopback, (_req, res) => {
+  return res.json({ ok: true, monitor: telegramMonitor.status() });
+});
+
+app.post("/api/telegram/monitor/start", requireApiKey, requireLoopback, async (req, res) => {
+  try {
+    const chatId = String(req.body?.chatId || "").trim();
+    if (!chatId) return res.status(400).json(errorBody("INVALID_CHAT_ID", "chatId is required", req.requestId));
+    const monitor = await telegramMonitor.start(chatId);
+    return res.json({ ok: true, monitor, requestId: req.requestId });
+  } catch (error) {
+    const status = /already active|numeric private-chat ID|not a private user dialog/i.test(error.message) ? 400 : 503;
+    return res.status(status).json(errorBody("TELEGRAM_MONITOR_START_FAILED", status === 400 ? error.message : "Telegram monitor unavailable", req.requestId));
+  }
+});
+
+app.post("/api/telegram/monitor/stop", requireApiKey, requireLoopback, async (_req, res) => {
+  try {
+    const monitor = await telegramMonitor.stop();
+    return res.json({ ok: true, monitor });
+  } catch {
+    return res.status(503).json(errorBody("TELEGRAM_MONITOR_STOP_FAILED", "Unable to stop Telegram monitor", null));
+  }
+});
+
+app.get("/api/telegram/monitor/events", requireApiKey, requireLoopback, async (req, res) => {
+  try {
+    const events = await telegramMonitor.listEvents(req.query.limit);
+    return res.json({ ok: true, events, requestId: req.requestId });
+  } catch {
+    return res.status(503).json(errorBody("TELEGRAM_MONITOR_STORE_UNAVAILABLE", "Local monitor storage unavailable", req.requestId));
+  }
+});
+
+app.get("/api/telegram/monitor/media/:eventId", requireApiKey, requireLoopback, async (req, res) => {
+  try {
+    const media = await telegramMonitor.readMedia(req.params.eventId);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/octet-stream");
+    return res.status(200).send(media);
+  } catch {
+    return res.status(404).json(errorBody("TELEGRAM_MONITOR_MEDIA_NOT_FOUND", "Media not found", req.requestId));
   }
 });
 
