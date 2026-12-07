@@ -60,3 +60,41 @@ test("health reports SQLite backend and restrictive file mode",t=>{
   const {store}=fixture(t); const health=store.health();
   assert.equal(health.backend,"sqlite"); assert.equal(health.transactional,true); assert.equal(health.fileMode,"600");
 });
+
+const { signEnvelope } = require("./device-signatures");
+
+test("pairing requires proof of possession and explicit approval by the same owner", t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-pairing-"));
+  const file=path.join(dir,"trust.sqlite");
+  const pair=crypto.generateKeyPairSync("ed25519");
+  const privateKeyPem=pair.privateKey.export({type:"pkcs8",format:"pem"});
+  const publicKeyPem=pair.publicKey.export({type:"spki",format:"pem"});
+  const store=createDeviceTrustStore(file);
+  t.after(()=>{try{store.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});});
+  const challenge=store.createPairingChallenge({ownerId:"owner-session-7",nowMs:1000,ttlMs:60000});
+  const signed={schema:challenge.schema,challengeId:challenge.challengeId,nonce:challenge.nonce,ownerId:challenge.ownerId,expiresAtMs:challenge.expiresAtMs,deviceId:"11111111-1111-4111-8111-111111111111"};
+  const signature=signEnvelope(signed,privateKeyPem,"DEVICE_PAIRING");
+  assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:2000}),{code:"PAIRING_OWNER_MISMATCH"});
+  assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"11111111-1111-4111-8111-111111111111",publicKeyPem,signature:"invalid",nowMs:2000}),{code:"PAIRING_PROOF_INVALID"});
+  assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"33333333-3333-4333-8333-333333333333",publicKeyPem,signature,nowMs:2000}),{code:"PAIRING_PROOF_INVALID"});
+  assert.equal(store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"11111111-1111-4111-8111-111111111111",publicKeyPem,signature,nowMs:2000}).status,"PROOF_VERIFIED");
+  assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:3000}),{code:"PAIRING_OWNER_MISMATCH"});
+  const approved=store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"owner-session-7",nowMs:3000});
+  assert.equal(approved.status,"ACTIVE");
+  assert.equal(store.getDevice("11111111-1111-4111-8111-111111111111").status,"ACTIVE");
+  assert.equal(store.getPairingChallenge(challenge.challengeId).status,"CONSUMED");
+  assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"owner-session-7",nowMs:4000}),{code:"PAIRING_PROOF_REQUIRED"});
+});
+
+test("pairing challenges expire and cannot be reused", t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-pairing-expiry-"));
+  const file=path.join(dir,"trust.sqlite");
+  const store=createDeviceTrustStore(file);
+  t.after(()=>{try{store.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});});
+  const challenge=store.createPairingChallenge({ownerId:"owner-session-1",nowMs:1000,ttlMs:30000});
+  const keys=crypto.generateKeyPairSync("ed25519");
+  const publicKeyPem=keys.publicKey.export({type:"spki",format:"pem"});
+  const signature=signEnvelope({schema:challenge.schema,challengeId:challenge.challengeId,nonce:challenge.nonce,ownerId:challenge.ownerId,expiresAtMs:challenge.expiresAtMs,deviceId:"22222222-2222-4222-8222-222222222222"},keys.privateKey.export({type:"pkcs8",format:"pem"}),"DEVICE_PAIRING");
+  assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"22222222-2222-4222-8222-222222222222",publicKeyPem,signature,nowMs:challenge.expiresAtMs}),{code:"PAIRING_CHALLENGE_EXPIRED"});
+  assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"22222222-2222-4222-8222-222222222222",publicKeyPem,signature,nowMs:challenge.expiresAtMs+1}),{code:"PAIRING_CHALLENGE_EXPIRED"});
+});
