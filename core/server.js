@@ -15,6 +15,8 @@ const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 const { createGithubReliabilityMonitor } = require("./github-reliability");
 const githubReliabilityMonitor = createGithubReliabilityMonitor();
+const { createGithubReliabilityStore } = require("./github-reliability-store");
+const githubReliabilityStore = createGithubReliabilityStore();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -83,10 +85,29 @@ app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core"
 app.get("/api/infra/github", requireApiKey, infraRateLimit, async (req, res) => {
   try {
     const reliability = await githubReliabilityMonitor.check();
-    return res.json({ ok: true, reliability, requestId: req.requestId });
+    let journal;
+    try {
+      const result = githubReliabilityStore.record(reliability);
+      journal = { state: "ok", recorded: result.recorded, duplicate: result.duplicate, activeIncident: result.active };
+    } catch (error) {
+      journal = { state: "error", code: error.code || "GITHUB_RELIABILITY_JOURNAL_FAILED" };
+    }
+    return res.status(journal.state === "ok" ? 200 : 503).json({
+      ok: journal.state === "ok", reliability, journal, requestId: req.requestId
+    });
   } catch (error) {
     console.error(JSON.stringify({ event: "github_reliability_check_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
     return res.status(503).json(errorBody("GITHUB_RELIABILITY_CHECK_FAILED", "GitHub reliability data is unavailable", req.requestId));
+  }
+});
+
+app.get("/api/infra/github/incidents", requireApiKey, infraRateLimit, (req, res) => {
+  try {
+    const result = githubReliabilityStore.list(req.query.limit);
+    return res.json({ ok: true, ...result, requestId: req.requestId });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "github_reliability_journal_read_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
+    return res.status(503).json(errorBody(error.code || "GITHUB_RELIABILITY_JOURNAL_FAILED", "Incident history is unavailable", req.requestId));
   }
 });
 

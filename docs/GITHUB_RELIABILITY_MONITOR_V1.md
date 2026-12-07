@@ -38,6 +38,12 @@ UptimeProject documents its API as read-only and unauthenticated, with a default
 
 `GET /api/infra/github` requires the existing `X-API-Key` header. It is rate-limited by `INFRA_RATE_LIMIT_MAX` (default 6 requests) per `INFRA_RATE_LIMIT_WINDOW_MS` (default 60 seconds). A successful HTTP response means the collector ran; inspect `reliability.status` and each source state for provider health. A `partial_data` or `unknown` snapshot is not silently converted to `operational`.
 
+## Incident journal
+
+The collector records incident lifecycle events to `DATA_DIR/github-reliability-events.jsonl`. It stores status metadata only, not provider response bodies, repository content, credentials, or user data. The journal is append-only, created with restrictive file permissions where supported, bounded at 10 MiB by default, and fails closed on malformed records or capacity exhaustion. It does not truncate or rotate old evidence automatically. `partial_data` and `unknown` never close an active incident; recovery is recorded only after a fully `operational` snapshot.
+
+Protected route: `GET /api/infra/github/incidents?limit=50`.
+
 ## Direct module usage
 
 ```js
