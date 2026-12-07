@@ -25,39 +25,47 @@ fi
 LAUNCHER_TEST_EXIT=0
 smoke_test_launcher() {
   local apk="$1"
-  local component="$2"
-  local label="$3"
+  local label="$2"
+  shift 2
+  local components=("$@")
 
   if ! adb install -r "$apk"; then
     echo "$label smoke test: APK install failed"
     return 1
   fi
 
-  adb logcat -c
-  if ! adb shell am start -n "$component"; then
-    echo "$label smoke test: activity start failed"
-    return 1
-  fi
+  for component in "${components[@]}"; do
+    adb logcat -c
+    if ! adb shell am start -n "$component"; then
+      echo "$label smoke test: activity start failed: $component"
+      return 1
+    fi
 
-  sleep 5
-  if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-    echo "$label smoke test: fatal AndroidRuntime exception detected"
-    return 1
-  fi
-
-  echo "$label smoke test: launched; no fatal AndroidRuntime exception detected"
+    sleep 3
+    if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+      echo "$label smoke test: fatal AndroidRuntime exception detected: $component"
+      return 1
+    fi
+    echo "$label smoke test: launched $component without fatal AndroidRuntime exception"
+  done
   return 0
 }
 
 smoke_test_launcher \
   "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk" \
-  "com.samurai.launcher/.LauncherActivity" \
-  "Launcher debug" || LAUNCHER_TEST_EXIT=1
+  "Launcher debug" \
+  "com.samurai.launcher/.X10HomeActivity" \
+  "com.samurai.launcher/.X10EngineActivity" \
+  "com.samurai.launcher/.X10CommandActivity" \
+  "com.samurai.launcher/.X10ControlCenterActivity" || LAUNCHER_TEST_EXIT=1
 
 smoke_test_launcher \
   "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk" \
-  "com.samurai.launcher.preview/com.samurai.launcher.LauncherActivity" \
-  "Launcher preview" || LAUNCHER_TEST_EXIT=1
+  "Launcher preview" \
+  "com.samurai.launcher.preview/com.samurai.launcher.X10HomeActivity" \
+  "com.samurai.launcher.preview/com.samurai.launcher.X10EngineActivity" \
+  "com.samurai.launcher.preview/com.samurai.launcher.X10CommandActivity" \
+  "com.samurai.launcher.preview/com.samurai.launcher.X10ControlCenterActivity" || LAUNCHER_TEST_EXIT=1
 
 mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
 adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true
