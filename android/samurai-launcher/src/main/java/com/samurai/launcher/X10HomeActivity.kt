@@ -49,6 +49,7 @@ class X10HomeActivity : Activity() {
     private lateinit var coreStatusValue: TextView
     private val engineStatusExecutor = Executors.newSingleThreadExecutor()
     private var activityDestroyed = false
+    private var engineStatusRequestId = 0
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
     private data class AppEntry(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
 
@@ -62,6 +63,7 @@ class X10HomeActivity : Activity() {
                     buildHome()
                     refreshApps()
                     startLiveCore()
+                    refreshEngineStatus()
                 }
             }
             handler.postDelayed(this, 30_000L)
@@ -154,7 +156,17 @@ class X10HomeActivity : Activity() {
         hud.addView(statusChip("BATTERY", batteryLabel(), t), weighted())
         hud.addView(statusChip("PROFILE", t.paletteId.uppercase(Locale.ROOT), t), weighted(left = 6))
         hud.addView(statusChip("CORE", "CHECKING", t), weighted(left = 6))
-        content.addView(hud, fullWidth(bottom = 18))
+        content.addView(hud, fullWidth(bottom = 14))
+
+        content.addView(section("QUICK ACCESS  /  БЫСТРЫЙ ДОСТУП", t))
+        val quickAccess = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickAccess.addView(featureCard("SAMURAI OS", "CAMERA + GPS · PRIVATE GALLERY", t) {
+            launchSystemApp("com.samuraios.app", "SAMURAI OS")
+        }, weighted())
+        quickAccess.addView(featureCard("TELEGRAM", "MESSENGER APP", t) {
+            launchSystemApp("org.telegram.messenger", "Telegram")
+        }, weighted(left = 8))
+        content.addView(quickAccess, fullWidth(bottom = 18))
 
         content.addView(section("X10 HUD  /  CONTROL DECK", t))
         val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -313,6 +325,17 @@ class X10HomeActivity : Activity() {
         }
     }
 
+    private fun launchSystemApp(packageName: String, label: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            Toast.makeText(this, "$label не установлен", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, "Не удалось открыть $label", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun launch(packageName: String) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
         if (intent == null) {
@@ -375,6 +398,7 @@ class X10HomeActivity : Activity() {
         }
 
     private fun refreshEngineStatus() {
+        val requestId = ++engineStatusRequestId
         val connection = X10CoreConnectionStore(this).load()
         if (connection == null) {
             if (::coreStatusValue.isInitialized) coreStatusValue.text = "OFFLINE"
@@ -386,7 +410,7 @@ class X10HomeActivity : Activity() {
                 X10EngineApiClient.verify(connection.endpoint, connection.apiKey)
             }.isSuccess
             runOnUiThread {
-                if (!activityDestroyed && ::coreStatusValue.isInitialized) {
+                if (!activityDestroyed && requestId == engineStatusRequestId && ::coreStatusValue.isInitialized) {
                     coreStatusValue.text = if (reachable) "ONLINE" else "UNREACHABLE"
                 }
             }
