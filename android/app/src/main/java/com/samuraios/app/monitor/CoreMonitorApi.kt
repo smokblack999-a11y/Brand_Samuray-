@@ -69,7 +69,7 @@ object CoreMonitorApi {
         }
         val directory = File(context.cacheDir, "telegram-monitor").apply { mkdirs() }
         val safeName = (originalName ?: "telegram-media.bin").replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
-        val file = File(directory, safeName)
+        val file = File(directory, eventId.take(12) + "_" + safeName)
         file.writeBytes(bytes)
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
