@@ -66,6 +66,7 @@ jobs:
           node --check dual-ai/engine.js
           node --check agent-control.js
           node --check github-reliability.js
+          node --check github-reliability-store.js
 
       - name: Unit tests
         run: npm test
