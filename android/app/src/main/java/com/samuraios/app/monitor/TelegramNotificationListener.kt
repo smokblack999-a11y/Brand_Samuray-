@@ -3,10 +3,12 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 
 /** Captures only text exposed in notifications for one explicitly selected chat. */
 class TelegramNotificationListener : NotificationListenerService() {
     private val supportedPackages = setOf("org.telegram.messenger", "org.thunderdog.challegram")
+    private val ioExecutor = Executors.newSingleThreadExecutor()
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in supportedPackages || !MonitorConfig.isEnabled(this)) return
         val selectedTitle = MonitorConfig.selectedChatTitle(this) ?: return
@@ -24,9 +26,10 @@ class TelegramNotificationListener : NotificationListenerService() {
         val timestamp = latest?.timestamp ?: sbn.postTime
         val chatKey = MonitorCrypto.encodeChatKey(chatTitle)
         val eventId = MessageDigest.getInstance("SHA-256").digest(listOf(sbn.packageName, chatKey, timestamp.toString(), sender.orEmpty(), text).joinToString("|").toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        runCatching {
-            MonitorStore(this).use { store ->
-                store.insert(MonitorEvent(eventId, chatKey, chatTitle, sender, text, timestamp, "android_notification"))
+        val event = MonitorEvent(eventId, chatKey, chatTitle, sender, text, timestamp, "android_notification")
+        ioExecutor.execute {
+            runCatching {
+                MonitorStore(applicationContext).use { store -> store.insert(event) }
             }
         }
     }
