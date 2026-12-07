@@ -32,6 +32,7 @@ internal object ThemeStudioStrings {
             "family_ocean" to "Океан",
             "family_emerald" to "Изумруд",
             "family_violet" to "Фиолетовый",
+            "family_indigo" to "Глубокий индиго",
             "family_crimson" to "Малиновый",
             "family_amber" to "Янтарный",
             "family_solar" to "Солнечный",
