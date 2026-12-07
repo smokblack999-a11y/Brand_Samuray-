@@ -76,6 +76,7 @@ test("pairing requires proof of possession and explicit approval by the same own
   const signature=signEnvelope(signed,privateKeyPem,"DEVICE_PAIRING");
   assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:2000}),{code:"PAIRING_OWNER_MISMATCH"});
   assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"11111111-1111-4111-8111-111111111111",publicKeyPem,signature:"invalid",nowMs:2000}),{code:"PAIRING_PROOF_INVALID"});
+  assert.throws(()=>store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"33333333-3333-4333-8333-333333333333",publicKeyPem,signature,nowMs:2000}),{code:"PAIRING_PROOF_INVALID"});
   assert.equal(store.submitPairingProof({challengeId:challenge.challengeId,deviceId:"11111111-1111-4111-8111-111111111111",publicKeyPem,signature,nowMs:2000}).status,"PROOF_VERIFIED");
   assert.throws(()=>store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"attacker",nowMs:3000}),{code:"PAIRING_OWNER_MISMATCH"});
   const approved=store.approvePairingChallenge({challengeId:challenge.challengeId,ownerId:"owner-session-7",nowMs:3000});
