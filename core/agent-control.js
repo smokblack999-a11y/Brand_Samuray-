@@ -187,20 +187,29 @@ function diagnose(job, evidence = {}) {
   ];
   const matches = patterns.filter(([, re]) => re.test(logs)).map(([name]) => name);
   const category = matches[0] || job.classification.category || "unknown";
-  const reproduction = evidence.reproduction === true;
-  const causality = evidence.causality === true;
+  // Client-supplied booleans and source labels are claims, not trusted diagnosis.
+  // No trusted diagnosis attestation verifier is wired into this path yet, so fail closed.
+  const claimedReproduction = evidence.reproduction === true;
+  const claimedCausality = evidence.causality === true;
+  const reproduction = false;
+  const causality = false;
 
   const updated = {
     ...job,
     updatedAt: now(),
-    state: reproduction && causality ? "REPAIR_ELIGIBLE" : "EVIDENCE_PENDING",
+    state: "EVIDENCE_PENDING",
     diagnosis: {
-      status: reproduction && causality ? "confirmed" : "insufficient_evidence",
+      status: "unverified",
       category,
       matches,
       reproduction,
       causality,
-      source: evidence.source || "manual-or-external-evidence"
+      source: "unverified-evidence",
+      reason: "trusted_diagnosis_verifier_not_configured",
+      untrustedClaims: {
+        reproduction: claimedReproduction,
+        causality: claimedCausality
+      }
     }
   };
 
@@ -254,6 +263,11 @@ function proposeRepair(job, proposal = {}) {
     throw error;
   }
   if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
+  if (job.state !== "REPAIR_ELIGIBLE" ||
+      job.diagnosis?.status !== "verified" ||
+      job.diagnosis?.trusted !== true) {
+    throw new Error("trusted_diagnosis_required");
+  }
   const result = orchestrator.evaluateRepair(job.orchestrator, proposal);
   const updated = {...job, updatedAt: now(), orchestrator: result.job};
   append({ type: "STATE", at: now(), jobId: job.id, job: updated });
