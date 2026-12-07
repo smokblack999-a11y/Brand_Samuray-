@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses } = require("./github-reliability");
+const { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses, deriveUptimeEvidence } = require("./github-reliability");
 
 function response(payload, status = 200) {
   return { ok: status >= 200 && status < 300, status, async json() { return payload; } };
@@ -16,6 +16,10 @@ test("status normalization is conservative", () => {
   assert.equal(normalizeUptimeStatus("down"), "outage");
   assert.equal(combineStatuses(["operational", "unknown"]), "partial_data");
   assert.equal(combineStatuses(["operational", "outage"]), "outage");
+  assert.deepEqual(deriveUptimeEvidence({ currentStatus: "up", probes: [{ status: "up" }, { status: "degraded" }] }), {
+    consensus: "operational", probeStatus: "degraded", status: "degraded"
+  });
+  assert.equal(deriveUptimeEvidence({ currentStatus: "up", probes: [{ status: "down" }, { status: "down" }] }).status, "outage");
 });
 
 test("fetches independent sources and preserves probe evidence", async () => {
@@ -34,7 +38,9 @@ test("fetches independent sources and preserves probe evidence", async () => {
     throw new Error("UNEXPECTED_URL");
   };
   const snapshot = await createGithubReliabilityMonitor({ fetchImpl }).check();
-  assert.equal(snapshot.status, "operational");
+  assert.equal(snapshot.status, "degraded");
+  assert.equal(snapshot.sources.uptimeProject.consensusStatus, "operational");
+  assert.equal(snapshot.sources.uptimeProject.probeStatus, "degraded");
   assert.equal(snapshot.sources.uptimeProject.data.service.availability["30d"], 99.96);
   assert.equal(snapshot.sources.uptimeProject.data.service.probes[0].status, "degraded");
   assert.equal(snapshot.sources.githubStatus.data.components[0].name, "Actions");
@@ -78,4 +84,48 @@ test("non-2xx responses become explicit source failures", async () => {
   assert.equal(snapshot.sources.githubStatus.state, "error");
   assert.equal(snapshot.sources.uptimeProject.state, "error");
   assert.equal(snapshot.status, "unknown");
+});
+
+test("snapshot cache coalesces concurrent checks and expires at TTL", async () => {
+  let now = 1000;
+  let calls = 0;
+  const fetchImpl = async url => {
+    calls += 1;
+    if (url.endsWith("/services")) return response([{ id: "github", name: "GitHub", current_status: "up" }]);
+    if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
+    if (url.includes("/incidents")) return response({ incidents: [] });
+    if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
+    if (url.endsWith("/components.json")) return response({ components: [] });
+    throw new Error("UNEXPECTED_URL");
+  };
+  const monitor = createGithubReliabilityMonitor({ fetchImpl, cacheTtlMs: 5000, now: () => now });
+  const [first, concurrent] = await Promise.all([monitor.check(), monitor.check()]);
+  assert.equal(first.status, "operational");
+  assert.deepEqual(concurrent, first);
+  assert.equal(calls, 5);
+  now += 4000;
+  await monitor.check();
+  assert.equal(calls, 5);
+  now += 1001;
+  await monitor.check();
+  assert.equal(calls, 10);
+});
+
+test("cache returns isolated snapshots so callers cannot mutate cached evidence", async () => {
+  let calls = 0;
+  const fetchImpl = async url => {
+    calls += 1;
+    if (url.endsWith("/services")) return response([{ id: "github", name: "GitHub", current_status: "up" }]);
+    if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
+    if (url.includes("/incidents")) return response({ incidents: [] });
+    if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
+    if (url.endsWith("/components.json")) return response({ components: [] });
+    throw new Error("UNEXPECTED_URL");
+  };
+  const monitor = createGithubReliabilityMonitor({ fetchImpl, cacheTtlMs: 5000 });
+  const first = await monitor.check();
+  first.sources.uptimeProject.data.service.probes[0].status = "down";
+  const second = await monitor.check();
+  assert.equal(second.sources.uptimeProject.data.service.probes[0].status, "up");
+  assert.equal(calls, 5);
 });
