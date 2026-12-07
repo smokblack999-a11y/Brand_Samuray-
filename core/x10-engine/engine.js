@@ -8,7 +8,11 @@ const { verifyStep, verifyTask } = require("./critic");
 const { createToolRegistry } = require("./tools");
 
 const TERMINAL = new Set(["COMPLETED", "BLOCKED", "FAILED", "CANCELLED"]);
-const ALLOWED = new Set(["core.health"]);
+function isToolEnabled(name, tool) {
+  if (!tool || tool.enabled !== true || tool.risk !== "READ_ONLY") return false;
+  const disabled = new Set(String(process.env.X10_DISABLED_TOOLS || "").split(",").map(value => value.trim()).filter(Boolean));
+  return !disabled.has(name);
+}
 const MAX_GOAL_CHARS = 2000;
 const MAX_OUTPUT_BYTES = 32 * 1024;
 
@@ -94,7 +98,7 @@ function createEngine(options = {}) {
       return task;
     }
     const validation = validatePlan(planned, tools);
-    if (!validation.ok || planned.steps.some(step => !ALLOWED.has(step.tool))) {
+    if (!validation.ok || planned.steps.some(step => !isToolEnabled(step.tool, tools.get(step.tool)))) {
       task.state = "BLOCKED";
       task.result = { ok: false, code: validation.reason || "TOOL_POLICY_BLOCKED" };
       event(task, "PLAN_REJECTED", task.result);
@@ -111,7 +115,7 @@ function createEngine(options = {}) {
 
   async function executeStep(task, step) {
     const tool = tools.get(step.tool);
-    if (!tool || !ALLOWED.has(step.tool)) {
+    if (!tool || !isToolEnabled(step.tool, tools.get(step.tool))) {
       step.status = "BLOCKED";
       step.error = "TOOL_NOT_ALLOWED";
       return;
@@ -255,7 +259,7 @@ function createEngine(options = {}) {
           ? (String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama" ? "LOCAL_OLLAMA" : "INJECTED")
           : "OFFLINE_RULES",
       plannerConfigurationError,
-      tools: [...tools.keys()].filter(name => ALLOWED.has(name)),
+      tools: [...tools.keys()].filter(name => isToolEnabled(name, tools.get(name))),
       policies: { maxSteps: 5, maxGoalChars: MAX_GOAL_CHARS, defaultRisk: "READ_ONLY", arbitraryCodeExecution: false },
       storage
     };
