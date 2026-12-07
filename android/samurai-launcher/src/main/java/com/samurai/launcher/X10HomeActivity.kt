@@ -186,7 +186,7 @@ class X10HomeActivity : Activity() {
         }, weighted(left = 8))
         content.addView(rowTwo, fullWidth(bottom = 8))
         content.addView(featureCard(
-            "LIVE CORE  /  " + if (featureStore.liveCoreEnabled()) "ON" else "OFF",
+            "NEURAL FIELD  /  " + if (featureStore.liveCoreEnabled()) "ON" else "OFF",
             "ПЛАВНЫЙ ФОНОВЫЙ ЭФФЕКТ · AUTO POWER-SAVE",
             t
         ) {
