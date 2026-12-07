@@ -11,6 +11,7 @@ const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
+const expertRouter = require("./expert-router");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 
@@ -23,6 +24,8 @@ const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS || 30000));
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
+const EXPERT_ROUTER_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.EXPERT_ROUTER_RATE_LIMIT_WINDOW_MS || 60000));
+const EXPERT_ROUTER_RATE_LIMIT_MAX = Math.max(1, Number(process.env.EXPERT_ROUTER_RATE_LIMIT_MAX || 30));
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -74,6 +77,7 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const expertRouterRateLimit = createRateLimiter({ windowMs: EXPERT_ROUTER_RATE_LIMIT_WINDOW_MS, max: EXPERT_ROUTER_RATE_LIMIT_MAX });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -189,6 +193,20 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
 });
 
 app.get("/api/dual-ai/config", requireApiKey, (req, res) => res.json({ ok: true, config: dualAI.config(), requestId: req.requestId }));
+
+app.post("/api/expert-router/route", requireApiKey, expertRouterRateLimit, (req, res) => {
+  try {
+    const result = expertRouter.routeTask(req.body?.task);
+    return res.json({ ok: true, route: result, requestId: req.requestId });
+  } catch (error) {
+    const status = ["TASK_REQUIRED", "TASK_TOO_LONG"].includes(error.code) ? 400 : 500;
+    return res.status(status).json(errorBody(
+      error.code || "EXPERT_ROUTER_FAILED",
+      status === 500 ? "Internal server error" : error.message,
+      req.requestId
+    ));
+  }
+});
 
 app.get("/api/dual-ai/sessions", requireApiKey, (req, res) => res.json({ ok: true, sessions: dualAI.list(), requestId: req.requestId }));
 
