@@ -25,6 +25,15 @@ test("routes source-based investigation to research expert", () => {
   assert.equal(result.expert.id, "research");
 });
 
+test("recognizes Russian specialist signals and risky actions", () => {
+  assert.equal(classifyTask("Проверь безопасность и уязвимости авторизации").expert.id, "security");
+  assert.equal(classifyTask("Исправь ошибку в коде и добавь тесты").expert.id, "code");
+  assert.equal(classifyTask("Увеличь продажи и конверсию клиентов").expert.id, "revenue");
+  assert.equal(classifyTask("Сделай исследование и сравни источники").expert.id, "research");
+  assert.equal(classifyTask("Проанализируй скриншот").expert.id, "vision");
+  assert.equal(classifyTask("Удалить базу данных").risk, "high");
+});
+
 test("routes visual input tasks to vision expert", () => {
   const result = classifyTask("Analyze this screenshot and extract text with OCR");
   assert.equal(result.expert.id, "vision");
