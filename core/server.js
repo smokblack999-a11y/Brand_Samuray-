@@ -297,12 +297,12 @@ app.post("/api/telegram/monitor/start", requireApiKey, requireLoopback, async (r
   }
 });
 
-app.post("/api/telegram/monitor/stop", requireApiKey, requireLoopback, async (_req, res) => {
+app.post("/api/telegram/monitor/stop", requireApiKey, requireLoopback, async (req, res) => {
   try {
     const monitor = await telegramMonitor.stop();
-    return res.json({ ok: true, monitor });
+    return res.json({ ok: true, monitor, requestId: req.requestId });
   } catch {
-    return res.status(503).json(errorBody("TELEGRAM_MONITOR_STOP_FAILED", "Unable to stop Telegram monitor", null));
+    return res.status(503).json(errorBody("TELEGRAM_MONITOR_STOP_FAILED", "Unable to stop Telegram monitor", req.requestId));
   }
 });
 
