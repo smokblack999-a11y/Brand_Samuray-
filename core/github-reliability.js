@@ -15,6 +15,14 @@ function normalizeUptimeStatus(status) {
   if (status === "down") return "outage";
   return "unknown";
 }
+
+function normalizeComponentStatus(status) {
+  if (status === "operational") return "operational";
+  if (status === "degraded_performance" || status === "under_maintenance") return "degraded";
+  if (status === "partial_outage") return "degraded";
+  if (status === "major_outage") return "outage";
+  return "unknown";
+}
 function combineStatuses(statuses) {
   const known = statuses.filter(status => status !== "unknown");
   if (known.includes("outage")) return "outage";
