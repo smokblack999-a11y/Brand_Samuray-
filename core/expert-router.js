@@ -45,7 +45,7 @@ const SIGNALS = Object.freeze([
   ["security", /(?:\b(?:security|secure|vulnerab\w*|exploit\w*|threat\w*|attack\w*|auth\w*|permission\w*|secret\w*|token\w*|credential\w*)\b|шифр|безопас|уязвим|угроз|атак|доступ|авторизац|парол)/gi],
   ["code", /(?:\b(?:code|coding|program|debug|bug|stack trace|compile|build|test|refactor|api|function|class)\b|код|программ|ошибк[аиу]|сборк|тест|рефактор|функци)/gi],
   ["revenue", /(?:\b(?:revenue|sales|sell|customer|client|lead|conversion|pricing|profit|crm)\b|выручк|продаж|клиент|лид|конверс|цен[аыу]|прибыл)/gi],
-  ["research", /(?:\b(?:research|source|citation|evidence|compare|benchmark|latest|study|paper)\b|исслед|источник|ссылк|доказательств|сравн|анализ|стать[яи])/gi],
+  ["research", /(?:\b(?:research|source|citation|evidence|compare|benchmark|latest|study|paper)\b|исслед|источник|ссылк|доказательств|сравн|стать[яи])/gi],
   ["vision", /(?:\b(?:image|photo|picture|screenshot|scan|visual|ocr)\b|изображен|фото|скриншот|скан|картинк)/gi]
 ]);
 
