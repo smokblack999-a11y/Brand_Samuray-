@@ -4,7 +4,9 @@
 
 **CODE EXISTS**: read-only Node.js collector and deterministic unit tests.
 
-**NOT IMPLEMENTED**: HTTP route, scheduler, persistent history, Telegram alerts, dashboard, production deployment, and live monitoring. This phase does not modify `server.js` or change runtime behavior.
+**CODE EXISTS**: protected `GET /api/infra/github` route behind `requireApiKey` and a dedicated in-memory rate limiter. The route is opt-in by invocation; no background polling starts.
+
+**NOT IMPLEMENTED**: scheduler, persistent history, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run.
 
 ## Two independent sources
 
@@ -30,7 +32,11 @@ The UptimeProject Git endpoint is not GitHub API, Actions, or a specific SAMURAI
 
 UptimeProject documents its API as read-only and unauthenticated, with a default five-minute cache policy. No HTML scraping, credentials, or user data are used.
 
-## Usage
+## HTTP endpoint
+
+`GET /api/infra/github` requires the existing `X-API-Key` header. It is rate-limited by `INFRA_RATE_LIMIT_MAX` (default 6 requests) per `INFRA_RATE_LIMIT_WINDOW_MS` (default 60 seconds). A successful HTTP response means the collector ran; inspect `reliability.status` and each source state for provider health. A `partial_data` or `unknown` snapshot is not silently converted to `operational`.
+
+## Direct module usage
 
 ```js
 const { createGithubReliabilityMonitor } = require("./github-reliability");
@@ -53,8 +59,7 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 
 ## Next integration gate
 
-1. Run `node --test` in `core/`.
-2. Review existing auth and rate-limit conventions.
-3. Add `GET /api/infra/github` behind `requireApiKey`.
-4. Test success, partial failure, timeout, and auth rejection over local HTTP.
-5. Only then design scheduled polling and durable incident deduplication. Do not add a background timer to the Core request process until lifecycle and storage ownership are defined.
+1. Run `node --test` in `core/` and syntax checks in CI.
+2. Add local HTTP tests for auth rejection, rate limiting, and endpoint response shape.
+3. Add cache/deduplication policy before scheduled polling.
+4. Only then design durable incident history and Telegram alert delivery. Do not add a background timer to the Core request process until lifecycle and storage ownership are defined.
