@@ -67,6 +67,21 @@ test('readiness endpoint verifies critical configuration', async () => {
   assert.equal(body.ready, true);
 });
 
+test('Telegram Monitor local status and events endpoints require API authentication', async () => {
+  const denied = await fetch(`http://127.0.0.1:${port}/api/telegram/monitor/status`);
+  assert.equal(denied.status, 401);
+  const status = await api('/api/telegram/monitor/status');
+  assert.equal(status.status, 200);
+  const statusBody = await status.json();
+  assert.equal(statusBody.ok, true);
+  assert.equal(statusBody.monitor.running, false);
+  const events = await api('/api/telegram/monitor/events');
+  assert.equal(events.status, 200);
+  const eventsBody = await events.json();
+  assert.equal(eventsBody.ok, true);
+  assert.deepEqual(eventsBody.events, []);
+});
+
 test('protected API rejects missing key', async () => {
   const r = await fetch(`http://127.0.0.1:${port}/api/stats`);
   assert.equal(r.status, 401);
