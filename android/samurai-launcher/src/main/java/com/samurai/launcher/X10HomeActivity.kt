@@ -249,7 +249,8 @@ class X10HomeActivity : Activity() {
     private fun renderFavorites() {
         favoriteRow.removeAllViews()
         val saved = favoritePackages()
-        val pinned = apps.filter { it.packageName in saved }
+        val appsByPackage = apps.associateBy { it.packageName }
+        val pinned = saved.mapNotNull { appsByPackage[it] }
         if (pinned.isEmpty()) {
             favoriteRow.addView(label("Удерживай иконку приложения, чтобы закрепить её здесь", 10f, theme.muted, false))
             return
