@@ -19,6 +19,21 @@ const MAX_OUTPUT_BYTES = 32 * 1024;
 function now() { return new Date().toISOString(); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 
+function claimOwnerIsAlive(owner) {
+  if (!owner || !Number.isInteger(owner.pid) || owner.pid < 1) return false;
+  if (owner.pid === process.pid) {
+    const processStartedAt = Date.now() - process.uptime() * 1000;
+    const claimedAt = Date.parse(owner.claimedAt || "");
+    return Number.isFinite(claimedAt) && claimedAt >= processStartedAt;
+  }
+  try {
+    process.kill(owner.pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
 function createEngine(options = {}) {
   const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || path.join(__dirname, "..", "data"));
   const store = options.store || createStore(options.storeFile || path.join(dataDir, "x10-engine.json"));
@@ -169,11 +184,24 @@ function createEngine(options = {}) {
       throw Object.assign(new Error("TASK_ALREADY_RUNNING"), { code: "TASK_ALREADY_RUNNING" });
     }
     if (task.state === "RECOVERY_REQUIRED") throw Object.assign(new Error("TASK_RECOVERY_REQUIRED"), { code: "TASK_RECOVERY_REQUIRED" });
+    if (task.state !== "QUEUED") throw Object.assign(new Error("TASK_NOT_RUNNABLE"), { code: "TASK_NOT_RUNNABLE" });
 
-    if (task.state === "QUEUED") {
-      task = await planTask(task);
-      store.update(task);
-      if (task.state === "BLOCKED") return task;
+    const claimed = store.claimTask(id, "QUEUED", {
+      pid: process.pid,
+      token: crypto.randomUUID(),
+      claimedAt: new Date().toISOString()
+    });
+    if (!claimed) {
+      const latest = store.get(id);
+      if (!latest) throw Object.assign(new Error("TASK_NOT_FOUND"), { code: "TASK_NOT_FOUND" });
+      if (TERMINAL.has(latest.state)) return latest;
+      throw Object.assign(new Error("TASK_ALREADY_RUNNING"), { code: "TASK_ALREADY_RUNNING" });
+    }
+    task = await planTask(claimed);
+    store.update(task);
+    if (task.state === "BLOCKED") {
+      task.claimOwner = null;
+      return store.update(task);
     }
 
     task.state = "RUNNING";
@@ -208,6 +236,7 @@ function createEngine(options = {}) {
       task.result = { ok: task.state === "COMPLETED", code: task.state };
       event(task, "TASK_VERIFIED", { decision: task.proof.decision, proofHash: task.proof.proofHash });
     }
+    task.claimOwner = null;
     task.updatedAt = clock();
     return store.update(task);
   }
@@ -216,7 +245,8 @@ function createEngine(options = {}) {
     const recovered = [];
     for (const original of store.list(200)) {
       if (original.state !== "RUNNING" && original.state !== "PLANNING" && original.state !== "VERIFYING") continue;
-      const task = { ...original, state: "RECOVERY_REQUIRED", updatedAt: clock() };
+      if (claimOwnerIsAlive(original.claimOwner)) continue;
+      const task = { ...original, state: "RECOVERY_REQUIRED", claimOwner: null, updatedAt: clock() };
       event(task, "RECOVERY_REQUIRED", { reason: "process_interrupted" });
       store.update(task);
       recovered.push(task.id);
@@ -241,6 +271,7 @@ function createEngine(options = {}) {
       return store.update(task);
     }
     task.state = "QUEUED";
+    task.claimOwner = null;
     event(task, "RECOVERY_RESUMED");
     task.updatedAt = clock();
     return store.update(task);
