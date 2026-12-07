@@ -97,6 +97,7 @@ function createDeviceTrustStore(filePath) {
     if (!input || typeof input !== "object") fail("PAIRING_INPUT_INVALID");
     validateId(input.challengeId,"PAIRING_CHALLENGE_INVALID");
     validateId(input.deviceId,"DEVICE_ID_INVALID");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.deviceId)) fail("DEVICE_ID_INVALID");
     if (!Number.isSafeInteger(input.nowMs)) fail("PAIRING_TIME_INVALID");
     const key = publicKeyInfo(input.publicKeyPem);
     db.exec("BEGIN IMMEDIATE");
@@ -108,7 +109,7 @@ function createDeviceTrustStore(filePath) {
         db.prepare("UPDATE pairing_challenges SET status='EXPIRED' WHERE challenge_id=? AND status='PENDING'").run(input.challengeId);
         fail("PAIRING_CHALLENGE_EXPIRED");
       }
-      const signedChallenge = { schema:"samurai-device-pairing/v1", challengeId:challenge.challenge_id, nonce:challenge.nonce, ownerId:challenge.owner_id, expiresAtMs:challenge.expires_at_ms };
+      const signedChallenge = { schema:"samurai-device-pairing/v1", challengeId:challenge.challenge_id, nonce:challenge.nonce, ownerId:challenge.owner_id, expiresAtMs:challenge.expires_at_ms, deviceId:input.deviceId };
       if (!verifyEnvelopeSignature(signedChallenge,input.signature,key.pem,"DEVICE_PAIRING")) fail("PAIRING_PROOF_INVALID");
       db.prepare("UPDATE pairing_challenges SET status='PROOF_VERIFIED',device_id=?,public_key_pem=?,key_id=?,proof_at_ms=? WHERE challenge_id=? AND status='PENDING'")
         .run(input.deviceId,key.pem,key.keyId,input.nowMs,input.challengeId);
