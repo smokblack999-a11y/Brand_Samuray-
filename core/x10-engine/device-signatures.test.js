@@ -54,3 +54,15 @@ test("rejects unsupported serialization values and excessive complexity", () => 
 test("signature purpose must be explicitly allowlisted", () => {
   assert.throws(() => signEnvelope(command, privatePem, "ARBITRARY"), /SIGNATURE_PURPOSE_INVALID/);
 });
+
+test("rejects sparse arrays, symbol keys and accessor properties", () => {
+  const sparse = [];
+  sparse.length = 1;
+  assert.throws(() => canonicalize(sparse), /SIGNED_ENVELOPE_VALUE_INVALID/);
+  assert.throws(() => canonicalize({ [Symbol("hidden")]: "value" }), /SIGNED_ENVELOPE_VALUE_INVALID/);
+  let invoked = false;
+  const accessor = {};
+  Object.defineProperty(accessor, "secret", { enumerable: true, get() { invoked = true; return "value"; } });
+  assert.throws(() => canonicalize(accessor), /SIGNED_ENVELOPE_VALUE_INVALID/);
+  assert.equal(invoked, false);
+});
