@@ -10,7 +10,7 @@ Interrupted in-flight work is moved to `RECOVERY_REQUIRED`. Unknown in-flight to
 
 ## Current capability
 
-- Persistent local task store (atomic JSON replacement, exclusive directory lock for writers, restrictive file mode, 5 MiB store limit).
+- Persistent local task store (atomic JSON replacement, exclusive directory lock for writers, restrictive file mode, 5 MiB store limit; if a process crashes while holding the lock, writes fail closed after a timeout and require operator inspection before lock removal).
 - Offline rule planner with one supported intent: inspect engine/host health.
 - Optional local Ollama planner (`X10_PLANNER_PROVIDER=ollama`, `X10_OLLAMA_MODEL=<installed-model>`); Ollama endpoint is restricted to loopback addresses. No cloud provider is used by this planner.
 - Explicitly registered read-only `core.health` tool; tools are enabled only when their registry entry declares `enabled: true`.
