@@ -23,7 +23,7 @@ function decryptBuffer(payload, key) {
 }
 
 function createTelegramMonitor(options = {}) {
-  const rootDir = options.rootDir || path.join(__dirname, "data", "telegram-monitor");
+  const rootDir = options.rootDir || process.env.TELEGRAM_MONITOR_DIR || path.join(process.env.DATA_DIR || path.join(__dirname, "data"), "telegram-monitor");
   const maxMediaBytes = Math.max(1024 * 1024, Math.min(Number(options.maxMediaBytes || 20 * 1024 * 1024), 50 * 1024 * 1024));
   let client = options.client || null;
   let active = null;
