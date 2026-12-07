@@ -164,6 +164,7 @@ internal object ThemeStudioStrings {
             "family_ocean" to "Ocean",
             "family_emerald" to "Emerald",
             "family_violet" to "Violet",
+            "family_indigo" to "Deep Indigo",
             "family_crimson" to "Crimson",
             "family_amber" to "Amber",
             "family_solar" to "Solar",
