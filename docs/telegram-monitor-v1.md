@@ -14,9 +14,9 @@ The user must open Monitor setup, enter the exact private-chat title shown in Te
 The listener does not capture other chats, read Telegram's private app database, or bypass Telegram session visibility.
 
 ## Hybrid transport status
-The existing Core contains a GramJS user MTProto client in core/telegram.js. It already exposes dialog/message retrieval functions. This is an existing third-party MTProto implementation, not TDLib. The Android notification capture does not yet integrate a live MTProto event stream or media download.
+The existing Core contains a GramJS user MTProto client in core/telegram.js. It already exposes dialog/message retrieval functions. This is an existing third-party MTProto implementation, not TDLib. The Core now has a GramJS NewMessage listener for one numeric private-chat ID. It reuses the existing Core MTProto client/session; it does not create a second session when that existing session is already authorized. The session remains a normal Telegram active session and is not hidden. Incoming private messages and media are encrypted with AES-256-GCM and stored under the configured local DATA_DIR. Core Monitor API routes require the API key and reject non-loopback network clients.
 
-TDLib is the preferred official client library for a future native Android transport. It requires a native TDLib build/binary and explicit authorization; it creates a normal Telegram session visible in Telegram active sessions. Do not describe hybrid transport as complete until its event stream, selected-chat filter, media download, local transfer, and session logout have tests.
+This is not TDLib: GramJS is a third-party MTProto implementation already present in the project. The Android app inbox currently displays notification-captured text only; wiring the app UI to the local Core Monitor events/media endpoints remains NOT IMPLEMENTED. TDLib is a future alternative, not a current dependency.
 
 ## Known limitations
 - Notification capture only sees content exposed by Android notifications.
