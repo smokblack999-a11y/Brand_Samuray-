@@ -13,6 +13,8 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { createGithubReliabilityMonitor } = require("./github-reliability");
+const githubReliabilityMonitor = createGithubReliabilityMonitor();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -74,9 +76,20 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const infraRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.INFRA_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.INFRA_RATE_LIMIT_MAX || 6)) });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
+app.get("/api/infra/github", requireApiKey, infraRateLimit, async (req, res) => {
+  try {
+    const reliability = await githubReliabilityMonitor.check();
+    return res.json({ ok: true, reliability, requestId: req.requestId });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "github_reliability_check_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
+    return res.status(503).json(errorBody("GITHUB_RELIABILITY_CHECK_FAILED", "GitHub reliability data is unavailable", req.requestId));
+  }
+});
+
 app.get("/ready", (req, res) => {
   try {
     const current = stats();
