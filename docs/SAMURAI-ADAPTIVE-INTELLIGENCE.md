@@ -4,7 +4,7 @@
 
 - Deterministic expert classification: implemented in `core/expert-router.js`.
 - Automated tests: implemented in `core/expert-router.test.js`.
-- Provider/model dispatch: not implemented.
+- Authenticated API route (`POST /api/expert-router/route`): implemented; provider/model dispatch: not implemented.
 - Learning from production outcomes: not implemented.
 - Automatic prompt/model updates: explicitly out of scope.
 
@@ -33,4 +33,4 @@ Supported expert labels:
 
 ## Next measurable stage
 
-Add an authenticated API endpoint, then collect an explicitly consented evaluation dataset. Benchmark routing accuracy against human-labeled tasks before connecting provider dispatch. Any future dispatch must have per-provider budget limits, timeouts, data classification, and explicit approval for external side effects.
+Collect an explicitly consented evaluation dataset and benchmark routing accuracy against human-labeled tasks. Benchmark routing accuracy against human-labeled tasks before connecting provider dispatch. Any future dispatch must have per-provider budget limits, timeouts, data classification, and explicit approval for external side effects.
