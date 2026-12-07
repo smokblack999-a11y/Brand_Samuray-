@@ -80,8 +80,25 @@ test("health exposes bounded capabilities and durable store status", () => {
     assert.equal(health.tools.includes("core.health"), true);
     assert.equal(health.storage.persistent, true);
     assert.equal(health.storage.atomicReplace, true);
-    assert.equal(health.storage.multiProcessSafe, false);
+    assert.equal(health.storage.multiProcessSafe, true);
   } finally { f.cleanup(); }
+});
+
+test("registered tools can be disabled by configuration without changing code", async () => {
+  const previous = process.env.X10_DISABLED_TOOLS;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-modules-"));
+  try {
+    process.env.X10_DISABLED_TOOLS = "core.health";
+    const engine = createEngine({ dataDir: dir });
+    assert.deepEqual(engine.health().tools, []);
+    const task = engine.createTask({ goal: "проверь состояние ядра" });
+    const result = await engine.runTask(task.id);
+    assert.equal(result.state, "BLOCKED");
+  } finally {
+    if (previous === undefined) delete process.env.X10_DISABLED_TOOLS;
+    else process.env.X10_DISABLED_TOOLS = previous;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("store advertises exclusive cross-process locking and bounded storage", () => {
