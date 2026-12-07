@@ -1,6 +1,7 @@
 package com.samurai.launcher
 
 import android.app.Activity
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -35,7 +36,7 @@ import java.util.Locale
  */
 class LauncherActivity : Activity() {
     private val themeStore by lazy { SamuraiThemeStore(this) }
-    private val theme: SamuraiTheme get() = themeStore.load()
+    private val theme: SamuraiTheme get() = themeStore.loadForDisplay()
     private val black: Int get() = theme.background
     private val surface: Int get() = theme.surface
     private val surfaceRaised: Int get() = theme.raised
@@ -44,6 +45,7 @@ class LauncherActivity : Activity() {
     private val white: Int get() = theme.text
     private val muted: Int get() = theme.muted
     private var renderedThemeSnapshot: SamuraiTheme? = null
+    private var themeTransition: ValueAnimator? = null
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
 
     private lateinit var clockView: TextView
@@ -68,6 +70,10 @@ class LauncherActivity : Activity() {
                 clockView.text = SimpleDateFormat("HH:mm", themeLocale()).format(Date())
                 dateView.text = SimpleDateFormat("EEEE  /  dd.MM.yyyy", themeLocale())
                     .format(Date()).uppercase(themeLocale())
+                if (renderedThemeSnapshot != theme) {
+                    buildHome()
+                    refreshApps()
+                }
             }
             handler.postDelayed(this, 30_000L)
         }
@@ -98,15 +104,18 @@ class LauncherActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(clockTick)
+        themeTransition?.cancel()
         super.onDestroy()
     }
 
     private fun buildHome() {
-        window.statusBarColor = black
-        window.navigationBarColor = black
+        val previousTheme = renderedThemeSnapshot
+        val wallpaper = themeStore.wallpaper(this, theme)
+        window.statusBarColor = previousTheme?.background ?: black
+        window.navigationBarColor = previousTheme?.background ?: black
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = themeStore.wallpaper(this@LauncherActivity, theme) ?: ColorDrawable(black)
+            background = wallpaper ?: ColorDrawable(previousTheme?.background ?: black)
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val content = LinearLayout(this).apply {
@@ -242,6 +251,29 @@ class LauncherActivity : Activity() {
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        if (wallpaper == null && previousTheme != null && previousTheme.background != black) {
+            themeTransition?.cancel()
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                root.setBackgroundColor(black)
+                window.statusBarColor = black
+                window.navigationBarColor = black
+                renderedThemeSnapshot = theme
+                return
+            }
+            themeTransition = ValueAnimator.ofArgb(previousTheme.background, black).apply {
+                duration = 260L
+                addUpdateListener { animation ->
+                    val color = animation.animatedValue as Int
+                    root.setBackgroundColor(color)
+                    window.statusBarColor = color
+                    window.navigationBarColor = color
+                }
+                start()
+            }
+        } else {
+            window.statusBarColor = black
+            window.navigationBarColor = black
+        }
         renderedThemeSnapshot = theme
     }
 

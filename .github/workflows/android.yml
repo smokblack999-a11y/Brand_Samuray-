@@ -50,7 +50,7 @@ jobs:
 
       - name: Build Android applications and run launcher unit tests
         working-directory: android
-        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin :samurai-whatsapp:assembleDebug :samurai-launcher:testDebugUnitTest --stacktrace
+        run: ./gradlew clean assembleDebug :samurai-whatsapp:compileDebugKotlin :samurai-whatsapp:assembleDebug :samurai-launcher:assemblePreview :samurai-launcher:testDebugUnitTest --stacktrace
 
       - name: Verify APKs and packaged classes
         id: verify-apks
@@ -62,11 +62,13 @@ jobs:
           APP_APK="app/build/outputs/apk/debug/app-debug.apk"
           WHATSAPP_APK="samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk"
           LAUNCHER_APK="samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk"
+          PREVIEW_APK="samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk"
 
           test -s "$APP_APK"
           test -s "$WHATSAPP_APK"
           test -s "$LAUNCHER_APK"
-          ls -lh "$APP_APK" "$WHATSAPP_APK" "$LAUNCHER_APK"
+          test -s "$PREVIEW_APK"
+          ls -lh "$APP_APK" "$WHATSAPP_APK" "$LAUNCHER_APK" "$PREVIEW_APK"
 
           extract_dex_strings() {
             local apk="$1"
@@ -80,6 +82,7 @@ jobs:
 
           WHATSAPP_DEX="$(extract_dex_strings "$WHATSAPP_APK")"
           LAUNCHER_DEX="$(extract_dex_strings "$LAUNCHER_APK")"
+          PREVIEW_DEX="$(extract_dex_strings "$PREVIEW_APK")"
 
           for class_name in \
             'com/samurai/whatsapp/MainActivity' \
@@ -101,6 +104,7 @@ jobs:
           done
 
           grep -Fq 'com/samurai/launcher/LauncherActivity' <<< "$LAUNCHER_DEX"
+          grep -Fq 'com/samurai/launcher/LauncherActivity' <<< "$PREVIEW_DEX"
 
           MANIFEST="samurai-whatsapp/src/main/AndroidManifest.xml"
           grep -Fq 'android:name="com.whatsapp"' "$MANIFEST"
@@ -120,6 +124,7 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/SamuraiOS-debug.apk
           cp android/samurai-launcher/build/outputs/apk/debug/samurai-launcher-debug.apk dist/SAMURAI-X10-Launcher-debug.apk
+          cp android/samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk dist/SAMURAI-X10-Launcher-preview.apk
           cp android/samurai-whatsapp/build/outputs/apk/debug/samurai-whatsapp-debug.apk dist/SAMURAI-WhatsApp-debug.apk
           git archive --format=zip --output=dist/SAMURAI-source.zip HEAD
           {
@@ -130,11 +135,12 @@ jobs:
             echo "SamuraiOS APK: SamuraiOS-debug.apk"
             echo "SAMURAI WhatsApp APK: SAMURAI-WhatsApp-debug.apk"
             echo "SAMURAI X10 Launcher APK: SAMURAI-X10-Launcher-debug.apk"
+            echo "SAMURAI X10 Launcher safe side-by-side preview APK: SAMURAI-X10-Launcher-preview.apk (applicationId com.samurai.launcher.preview)"
             echo "Source archive: SAMURAI-source.zip"
             echo
-            sha256sum dist/SamuraiOS-debug.apk dist/SAMURAI-WhatsApp-debug.apk dist/SAMURAI-X10-Launcher-debug.apk dist/SAMURAI-source.zip
+            sha256sum dist/SamuraiOS-debug.apk dist/SAMURAI-WhatsApp-debug.apk dist/SAMURAI-X10-Launcher-debug.apk dist/SAMURAI-X10-Launcher-preview.apk dist/SAMURAI-source.zip
           } > dist/BUILD-MANIFEST.txt
-          (cd dist && zip -9 SAMURAI-FULL-BUNDLE.zip SamuraiOS-debug.apk SAMURAI-WhatsApp-debug.apk SAMURAI-X10-Launcher-debug.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
+          (cd dist && zip -9 SAMURAI-FULL-BUNDLE.zip SamuraiOS-debug.apk SAMURAI-WhatsApp-debug.apk SAMURAI-X10-Launcher-debug.apk SAMURAI-X10-Launcher-preview.apk SAMURAI-source.zip BUILD-MANIFEST.txt)
 
       - name: Upload full SAMURAI bundle
         if: steps.verify-apks.outcome == 'success'
@@ -153,6 +159,7 @@ jobs:
             dist/SamuraiOS-debug.apk
             dist/SAMURAI-WhatsApp-debug.apk
             dist/SAMURAI-X10-Launcher-debug.apk
+            dist/SAMURAI-X10-Launcher-preview.apk
             dist/BUILD-MANIFEST.txt
           if-no-files-found: error
 
