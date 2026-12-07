@@ -132,7 +132,7 @@ function createTelegramMonitor(options = {}) {
     if (!entity || entity.className !== "User") throw new Error("Selected chat is not a private user dialog");
 
     const builder = new NewMessage({ chats: [entity], incoming: true });
-    const handler = (event) => { void onNewMessage(event); };
+    const handler = (event) => onNewMessage(event);
     telegram.addEventHandler(handler, builder);
     active = { chatId, startedAt: new Date().toISOString(), handler, builder };
     return status();
