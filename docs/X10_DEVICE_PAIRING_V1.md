@@ -5,7 +5,7 @@
 1. An authenticated owner session requests a pairing challenge from Core.
 2. Core generates a UUID challenge ID, 256-bit random nonce, owner-session binding and short expiry (30–300 seconds). Challenge state is persisted in SQLite as PENDING.
 3. The phone generates an Ed25519 key pair locally. The private key must be generated and retained by Android Keystore; it must never leave the device.
-4. The phone signs the exact challenge envelope with the domain-separated DEVICE_PAIRING purpose and submits the public key plus signature.
+4. The phone adds its generated device UUID to the challenge envelope, signs the exact envelope (including that device UUID) with the domain-separated DEVICE_PAIRING purpose, and submits the public key plus signature. Core rejects a proof replayed under a different device UUID.
 5. Core verifies the signature using the submitted public key, then stores the public key fingerprint and changes the challenge to PROOF_VERIFIED. This is proof of possession, not yet trust.
 6. The owner explicitly approves the pending device in an authenticated owner session. Core requires the same owner identity that created the challenge.
 7. In one SQLite transaction, Core registers the device ACTIVE and marks the challenge CONSUMED. Duplicate registration, expired challenges, replay and owner mismatch fail closed.
