@@ -31,11 +31,16 @@ function createStore(filePath, options = {}) {
     const started = Date.now();
     let acquired = false;
     while (!acquired) {
+      let lockCreated = false;
       try {
         fs.mkdirSync(lockDir, { mode: 0o700 });
+        lockCreated = true;
         fs.writeFileSync(path.join(lockDir, "owner.json"), JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }), { mode: 0o600, flag: "wx" });
         acquired = true;
       } catch (error) {
+        if (lockCreated) {
+          try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
+        }
         if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
         if (Date.now() - started >= waitMs) {
           const lockError = new Error("X10_STORE_LOCK_TIMEOUT");
@@ -115,6 +120,19 @@ function createStore(filePath, options = {}) {
     });
   }
 
+  function claimTask(id, expectedState, owner) {
+    return withLock(() => {
+      const data = read();
+      const task = data.tasks[String(id)];
+      if (!task || task.state !== expectedState) return null;
+      task.state = "PLANNING";
+      task.claimOwner = owner;
+      task.updatedAt = owner.claimedAt;
+      write(data);
+      return task;
+    });
+  }
+
   function list(limit = 50) {
     const n = Math.max(1, Math.min(Number(limit) || 50, 200));
     return Object.values(read().tasks).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
@@ -135,7 +153,7 @@ function createStore(filePath, options = {}) {
     };
   }
 
-  return { create, get, update, list, health, file };
+  return { create, get, update, claimTask, list, health, file };
 }
 
 module.exports = { createStore };

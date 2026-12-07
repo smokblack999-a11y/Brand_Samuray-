@@ -11,6 +11,8 @@ Interrupted in-flight work is moved to `RECOVERY_REQUIRED`. Unknown in-flight to
 ## Current capability
 
 - Persistent local task store (atomic JSON replacement, exclusive directory lock for writers, restrictive file mode, 5 MiB store limit; if a process crashes while holding the lock, writes fail closed after a timeout and require operator inspection before lock removal).
+- Atomic task claim under the store lock: only one engine instance can transition a `QUEUED` task into `PLANNING`; concurrent attempts are rejected.
+- Recovery checks the recorded local process owner and does not mark a task from a live process as interrupted. Unknown outcomes after the owner process exits are not replayed automatically.
 - Offline rule planner with one supported intent: inspect engine/host health.
 - Optional local Ollama planner (`X10_PLANNER_PROVIDER=ollama`, `X10_OLLAMA_MODEL=<installed-model>`); Ollama endpoint is restricted to loopback addresses. No cloud provider is used by this planner.
 - Explicitly registered read-only `core.health` tool; tools are enabled only when their registry entry declares `enabled: true`.
