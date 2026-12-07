@@ -116,10 +116,13 @@ function createGithubReliabilityMonitor(options = {}) {
       getJson(githubStatusApi + "/components.json")
     ]);
     const rows = Array.isArray(components.components) ? components.components : [];
+    const componentStates = rows.map(item => normalizeComponentStatus(item.status));
+    const componentStatus = componentStates.length ? combineStatuses(componentStates) : "unknown";
     return {
       indicator: status.status && status.status.indicator || "unknown",
       description: status.status && status.status.description || "Unknown",
       updatedAt: status.page && status.page.updated_at || null,
+      componentStatus,
       components: rows.map(item => ({
         name: item.name, status: item.status, updatedAt: item.updated_at || null
       }))
@@ -133,7 +136,8 @@ function createGithubReliabilityMonitor(options = {}) {
     const uptime = uptimeResult.status === "fulfilled" ? uptimeResult.value : null;
     const official = officialResult.status === "fulfilled" ? officialResult.value : null;
     const uptimeEvidence = uptime ? deriveUptimeEvidence(uptime.service) : { consensus: "unknown", probeStatus: "unknown", status: "unknown" };
-    const officialState = official ? normalizeOfficialStatus(official.indicator) : "unknown";
+    const officialConsensus = official ? normalizeOfficialStatus(official.indicator) : "unknown";
+    const officialState = official ? combineStatuses([officialConsensus, official.componentStatus]) : "unknown";
     return {
       schemaVersion: 1,
       generatedAt: new Date(now()).toISOString(),
@@ -148,7 +152,8 @@ function createGithubReliabilityMonitor(options = {}) {
           error: uptime ? null : String(uptimeResult.reason && (uptimeResult.reason.code || uptimeResult.reason.message) || "UPTIME_SOURCE_FAILED")
         },
         githubStatus: {
-          state: official ? "ok" : "error", status: officialState, data: official,
+          state: official ? "ok" : "error", status: officialState, consensusStatus: officialConsensus,
+          componentStatus: official ? official.componentStatus : "unknown", data: official,
           error: official ? null : String(officialResult.reason && (officialResult.reason.code || officialResult.reason.message) || "GITHUB_STATUS_SOURCE_FAILED")
         }
       },
@@ -177,4 +182,4 @@ function createGithubReliabilityMonitor(options = {}) {
   return { check };
 }
 
-module.exports = { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses, deriveUptimeEvidence };
+module.exports = { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, normalizeComponentStatus, combineStatuses, deriveUptimeEvidence };
