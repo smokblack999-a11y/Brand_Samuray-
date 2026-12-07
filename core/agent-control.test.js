@@ -25,17 +25,35 @@ test("verifies GitHub HMAC SHA-256 signatures", () => {
   assert.equal(ac.verifyGithubSignature(body, signature, "wrong"), false);
 });
 
-test("requires reproduction and causality before repair eligibility", () => {
+test("client-supplied reproduction and causality claims never grant repair eligibility", () => {
   const job = {
     id: "test-job",
     state: "EVIDENCE_PENDING",
     classification: { category: "ci_failure" }
   };
-  const first = ac.diagnose(job, { logs: "AssertionError: expected 1", reproduction: true, causality: false });
+  const first = ac.diagnose(job, {
+    logs: "AssertionError: expected 1",
+    reproduction: true,
+    causality: false
+  });
   assert.equal(first.state, "EVIDENCE_PENDING");
+  assert.equal(first.diagnosis.reproduction, false);
+  assert.equal(first.diagnosis.causality, false);
 
-  const second = ac.diagnose(job, { logs: "AssertionError: expected 1", reproduction: true, causality: true });
-  assert.equal(second.state, "REPAIR_ELIGIBLE");
+  const second = ac.diagnose(job, {
+    logs: "AssertionError: expected 1",
+    reproduction: true,
+    causality: true,
+    source: "sandbox-reproduction"
+  });
+  assert.equal(second.state, "EVIDENCE_PENDING");
+  assert.equal(second.diagnosis.status, "unverified");
+  assert.equal(second.diagnosis.source, "unverified-evidence");
+  assert.equal(second.diagnosis.reason, "trusted_diagnosis_verifier_not_configured");
+  assert.deepEqual(second.diagnosis.untrustedClaims, {
+    reproduction: true,
+    causality: true
+  });
 });
 
 test("GitHub evidence collection never grants repair eligibility without reproduction and causality", async () => {
@@ -57,17 +75,14 @@ test("GitHub evidence collection never grants repair eligibility without reprodu
     diagnosis: { status: "pending", reproduction: false, causality: false }
   };
   const updated = await ac.collectGithubEvidence(job, fakeClient);
-  assert.equal(updated.diagnosis.source, "github-actions");
+  assert.equal(updated.diagnosis.source, "unverified-evidence");
   assert.equal(updated.diagnosis.reproduction, false);
   assert.equal(updated.diagnosis.causality, false);
   assert.equal(updated.state, "EVIDENCE_PENDING");
 });
 
 
-test("X19 E2E fail-closed path reaches proof only after evidence, sandbox and CI", async () => {
-  const recovery = require("./nexus-recovery");
-  const orchestrator = require("./nexus-repair-orchestrator");
-
+test("X19 E2E blocks client diagnosis claims before repair proposal", async () => {
   const workflowPayload = {
     workflow_run: {
       id: 991001,
@@ -76,18 +91,17 @@ test("X19 E2E fail-closed path reaches proof only after evidence, sandbox and CI
       status: "completed",
       conclusion: "failure",
       head_branch: "x10think-agent-control-mvp",
-      head_sha: "before-sha",
-      base: { sha: "base-sha" },
+      head_sha: "b".repeat(40),
+      base: { sha: "a".repeat(40) },
       repository: { full_name: "smokblack999-a11y/Brand_Samuray-" },
       actor: { login: "x10think" },
       html_url: "https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/991001"
     }
   };
-
   const ingested = ac.ingestWorkflowRun(workflowPayload, "x19-e2e-test-" + Date.now());
   assert.equal(ingested.job.state, "EVIDENCE_PENDING");
 
-  const evidenceClient = {
+  const observed = await ac.collectGithubEvidence(ingested.job, {
     async collectFailureEvidence(repository, runId) {
       return {
         repository,
@@ -101,112 +115,52 @@ test("X19 E2E fail-closed path reaches proof only after evidence, sandbox and CI
         }]
       };
     }
-  };
-
-  const observed = await ac.collectGithubEvidence(ingested.job, evidenceClient);
+  });
   assert.equal(observed.state, "EVIDENCE_PENDING");
-  assert.equal(observed.diagnosis.source, "github-actions");
-  assert.equal(observed.diagnosis.reproduction, false);
-  assert.equal(observed.diagnosis.causality, false);
+  assert.equal(observed.diagnosis.source, "unverified-evidence");
 
-  const confirmed = ac.diagnose(observed, {
+  const claimed = ac.diagnose(observed, {
     logs: "AssertionError: expected repairable result",
     reproduction: true,
     causality: true,
     source: "sandbox-reproduction"
   });
-  assert.equal(confirmed.state, "REPAIR_ELIGIBLE");
-
-  const recoveryBlocked = recovery.evaluateRecovery({
-    workflow: {
-      id: confirmed.workflow.id,
-      conclusion: confirmed.workflow.conclusion,
-      repository: confirmed.workflow.repository
-    },
-    resource: confirmed.resource,
-    diagnosis: confirmed.diagnosis,
-    retryCount: 0,
-    changedFiles: ["src/crypto/key.js"],
-    proposal: {
-      changedFiles: ["core/agent-control.test.js"],
-      diff: "--- a/src/crypto/key.js\n+++ b/src/crypto/key.js\n@@ -1,1 +1,2 @@\n const existing = true;\n+const repaired = true;",
-      source: "x19-e2e-test"
-    }
-  });
-  assert.equal(recoveryBlocked.decision, "BLOCK");
-  assert.equal(recoveryBlocked.reason, "policy_gate_evidence_required");
-
-  const recoveryAllowed = recovery.evaluateRecovery({
-    workflow: {
-      id: confirmed.workflow.id,
-      conclusion: confirmed.workflow.conclusion,
-      repository: confirmed.workflow.repository
-    },
-    resource: confirmed.resource,
-    diagnosis: confirmed.diagnosis,
-    retryCount: 0,
+  assert.equal(claimed.state, "EVIDENCE_PENDING");
+  assert.equal(claimed.diagnosis.reproduction, false);
+  assert.equal(claimed.diagnosis.causality, false);
+  assert.equal(claimed.orchestrator.state, "QUEUED");
+  assert.throws(() => ac.proposeRepair(claimed, {
     changedFiles: ["core/agent-control.js"],
-    policyGateEvidence: { checks: ["sandbox", "ci", "proof_receipt"] },
-    proposal: {
-      changedFiles: ["core/agent-control.js"],
-      diff: "--- a/core/agent-control.js\n+++ b/core/agent-control.js\n@@ -1,1 +1,2 @@\n const existing = true;\n+const repaired = true;",
-      source: "x19-e2e-test"
-    }
-  });
-  assert.equal(recoveryAllowed.decision, "ALLOW");
-  assert.equal(recoveryAllowed.candidateAccepted, true);
-
-  const job = orchestrator.createJob({
-    resource: confirmed.resource,
-    workflowRunId: confirmed.workflow.id,
-    changedFiles: ["core/agent-control.js"],
-    headSha: confirmed.workflow.headSha,
-    conclusion: "failure"
-  });
-
-  const diagnosedJob = orchestrator.nextState(job, "DIAGNOSING", {
-    evidence: "github-actions",
-    reproduction: true,
-    causality: true
-  });
-  const proposedJob = orchestrator.nextState(diagnosedJob, "REPAIR_PROPOSED", {
-    proposal: "validated"
-  });
-  const repair = orchestrator.evaluateRepair(proposedJob, {
-    changedFiles: ["core/agent-control.js"],
-    diff: "--- a/core/agent-control.js\n+++ b/core/agent-control.js\n@@ -1,1 +1,2 @@\n const existing = true;\n+const repaired = true;",
-    actor: "x19-e2e-test"
-  });
-  assert.equal(repair.job.state, "SANDBOX_REQUIRED");
-
-  const sandboxed = orchestrator.recordSandbox(repair.job, {
-    passed: true,
-    runId: 991003
-  });
-  assert.equal(sandboxed.state, "CI_REQUIRED");
-
-  const ci = orchestrator.recordCI(sandboxed, {
-    conclusion: "success",
-    runId: 991004
-  });
-  assert.equal(ci.state, "PROOF_READY");
-
-  const proof = orchestrator.finalizeProof(ci, {
-    afterSha: "after-sha",
-    validations: ["evidence", "reproduction", "causality"]
-  });
-
-  assert.equal(proof.job.state, "READY_FOR_REVIEW");
-  assert.equal(proof.receipt.transition.to, "READY_FOR_REVIEW");
-  assert.ok(proof.receipt.proofHash);
-  assert.deepEqual(
-    proof.receipt.checks,
-    ["critic", "sandbox", "ci", "evidence", "reproduction", "causality"]
-  );
+    diff: "+ const repaired = true;"
+  }), /trusted_diagnosis_required/);
+  assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "QUEUED");
 });
 
+test("legacy persisted diagnosis state cannot bypass the trusted diagnosis gate", () => {
+  const orchestrator = require("./nexus-repair-orchestrator");
+  const forged = {
+    id: "legacy-forged-diagnosis",
+    state: "REPAIR_ELIGIBLE",
+    diagnosis: {
+      status: "confirmed",
+      reproduction: true,
+      causality: true,
+      source: "manual-or-external-evidence"
+    },
+    orchestrator: orchestrator.createJob({
+      resource: "github://smokblack999-a11y/Brand_Samuray-/pull/999",
+      changedFiles: ["core/agent-control.js"],
+      headSha: "b".repeat(40),
+      conclusion: "failure"
+    })
+  };
+  assert.throws(() => ac.proposeRepair(forged, {
+    changedFiles: ["core/agent-control.js"],
+    diff: "+ const repaired = true;"
+  }), /trusted_diagnosis_required/);
+});
 
-test("X19 runtime job persists orchestrator state through proof receipt", async () => {
+test("X19 runtime job persists fail-closed diagnosis state", async () => {
   const payload = {
     workflow_run: {
       id: 992001,
@@ -215,54 +169,24 @@ test("X19 runtime job persists orchestrator state through proof receipt", async 
       status: "completed",
       conclusion: "failure",
       head_branch: "x10think-agent-control-mvp",
-      head_sha: "runtime-before",
-      base: { sha: "base-sha" },
+      head_sha: "d".repeat(40),
+      base: { sha: "c".repeat(40) },
       repository: { full_name: "smokblack999-a11y/Brand_Samuray-" },
       actor: { login: "x10think" },
       html_url: "https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/992001"
     }
   };
-
   const ingested = ac.ingestWorkflowRun(payload, "x19-runtime-" + Date.now());
-  const observed = await ac.collectGithubEvidence(ingested.job, {
-    async collectFailureEvidence(repository, runId) {
-      return {
-        repository,
-        runId,
-        jobs: [{ id: 992002, name: "Core tests", conclusion: "failure" }],
-        failedLogs: [{ jobId: 992002, name: "Core tests", conclusion: "failure", content: "AssertionError: runtime proof" }]
-      };
-    }
-  });
-
-  const diagnosed = ac.diagnose(observed, {
+  const diagnosed = ac.diagnose(ingested.job, {
     logs: "AssertionError: runtime proof",
     reproduction: true,
     causality: true,
     source: "sandbox-reproduction"
   });
-  assert.equal(diagnosed.orchestrator.state, "DIAGNOSING");
-
-  const proposed = ac.proposeRepair(diagnosed, {
-    changedFiles: ["core/agent-control.js"],
-    diff: "--- a/core/agent-control.js\n+++ b/core/agent-control.js\n@@ -1,1 +1,2 @@\n const existing = true;\n+const repaired = true;",
-    actor: "x19-runtime-test"
-  });
-  assert.equal(proposed.orchestrator.state, "SANDBOX_REQUIRED");
-
-  const sandboxed = ac.recordSandbox(proposed, { passed: true, runId: 992003 });
-  assert.equal(sandboxed.orchestrator.state, "CI_REQUIRED");
-
-  const ci = ac.recordCI(sandboxed, { conclusion: "success", runId: 992004 });
-  assert.equal(ci.orchestrator.state, "PROOF_READY");
-
-  const proof = ac.finalizeProof(ci, {
-    afterSha: "runtime-after",
-    validations: ["evidence", "reproduction", "causality"]
-  });
-  assert.equal(proof.job.orchestrator.state, "READY_FOR_REVIEW");
-  assert.ok(proof.receipt.proofHash);
-  assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "READY_FOR_REVIEW");
+  assert.equal(diagnosed.state, "EVIDENCE_PENDING");
+  assert.equal(diagnosed.diagnosis.status, "unverified");
+  assert.equal(diagnosed.orchestrator.state, "QUEUED");
+  assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "QUEUED");
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousWrite, false);
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousMerge, false);
 });
