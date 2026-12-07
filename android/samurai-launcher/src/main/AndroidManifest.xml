@@ -21,6 +21,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity android:name=".EngineTasksActivity" android:exported="false" />
+        <activity android:name=".X10EngineActivity" android:exported="false" />
         <activity android:name=".EngineTaskDetailActivity" android:exported="false" />
         <activity android:name=".EngineConnectionActivity" android:exported="false" />
         <activity android:name=".ThemeStudioActivity" android:exported="false" />
