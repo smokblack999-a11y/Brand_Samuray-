@@ -22,7 +22,7 @@ class TelegramNotificationListener : NotificationListenerService() {
         val text = latest?.text?.toString()?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return
-        val sender = latest?.sender?.name?.toString() ?: notificationTitle
+        val sender = latest?.sender?.toString() ?: notificationTitle
         val timestamp = latest?.timestamp ?: sbn.postTime
         val chatKey = MonitorCrypto.encodeChatKey(chatTitle)
         val eventId = MessageDigest.getInstance("SHA-256").digest(listOf(sbn.packageName, chatKey, timestamp.toString(), sender.orEmpty(), text).joinToString("|").toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
