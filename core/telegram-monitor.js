@@ -35,6 +35,7 @@ function createTelegramMonitor(options = {}) {
 
   async function loadKey() {
     await fs.mkdir(rootDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(rootDir, 0o700);
     const keyPath = path.join(rootDir, "monitor.key");
     try {
       const key = await fs.readFile(keyPath);
