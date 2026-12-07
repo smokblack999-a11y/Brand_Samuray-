@@ -6,7 +6,9 @@
 
 **CODE EXISTS**: protected `GET /api/infra/github` route behind `requireApiKey` and a dedicated in-memory rate limiter. The route is opt-in by invocation; no background polling starts.
 
-**NOT IMPLEMENTED**: scheduler, persistent history, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run.
+**CODE EXISTS**: append-only local JSONL incident journal, incident lifecycle reconstruction, duplicate-snapshot suppression, and protected incident-list endpoint.
+
+**NOT IMPLEMENTED**: scheduler, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run. Unit tests are authored but have not been executed in this session.
 
 ## Two independent sources
 
@@ -65,11 +67,13 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 - No automatic repair, restart, merge, deployment, or branch mutation.
 - Upstream failures remain explicit and never become healthy status.
 - Probe-level degradation is preserved even if provider-wide consensus is up.
-- No persistence; cache is process-local and resets on restart.
+- Incident history persists in the local JSONL journal; snapshot cache is process-local and resets on restart.
+- Journal writes assume a single Core process. Multi-process deployments require a transactional shared store.
+- Journal capacity exhaustion or corruption is surfaced as an explicit 503; old evidence is never truncated automatically.
 
 ## Next integration gate
 
 1. Run `node --test` in `core/` and syntax checks in CI.
-2. Add local HTTP tests for auth rejection, rate limiting, and endpoint response shape.
-3. Add cache/deduplication policy before scheduled polling.
-4. Only then design durable incident history and Telegram alert delivery. Do not add a background timer to the Core request process until lifecycle and storage ownership are defined.
+2. Add local HTTP tests for API-key rejection, rate limiting, response shape, and journal failure behavior.
+3. Add a supervised scheduler with explicit shutdown and polling ownership; do not use an unmanaged background timer.
+4. Add Telegram alerts with incident deduplication and recovery messages only after end-to-end delivery tests.
