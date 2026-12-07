@@ -84,6 +84,25 @@ test("health exposes bounded capabilities and durable store status", () => {
   } finally { f.cleanup(); }
 });
 
+test("store advertises exclusive cross-process locking and bounded storage", () => {
+  const f = fixture();
+  try {
+    const health = f.engine.store.health();
+    assert.equal(health.multiProcessSafe, true);
+    assert.equal(health.locking, "EXCLUSIVE_DIRECTORY_LOCK");
+    assert.equal(health.maxStoreBytes, 5 * 1024 * 1024);
+  } finally { f.cleanup(); }
+});
+
+test("store rejects corrupt JSON without overwriting the original file", () => {
+  const f = fixture();
+  try {
+    fs.writeFileSync(f.engine.store.file, "{corrupt", "utf8");
+    assert.throws(() => f.engine.store.list(), /X10_STORE_CORRUPT/);
+    assert.equal(fs.readFileSync(f.engine.store.file, "utf8"), "{corrupt");
+  } finally { f.cleanup(); }
+});
+
 test("keeps engine initialization available when Ollama is selected without a model", async () => {
   const previousProvider = process.env.X10_PLANNER_PROVIDER;
   const previousModel = process.env.X10_OLLAMA_MODEL;
