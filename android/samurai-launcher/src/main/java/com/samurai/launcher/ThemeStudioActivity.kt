@@ -286,8 +286,12 @@ class ThemeStudioActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
         content.addView(profileActions, match())
         content.addView(actionButton(tr("profile_delete"), theme) {
-            store.deleteProfile(profileSlot.selectedItemPosition + 1)
-            Toast.makeText(this, tr("profile_deleted"), Toast.LENGTH_SHORT).show()
+            val deleted = store.deleteProfile(profileSlot.selectedItemPosition + 1)
+            Toast.makeText(
+                this,
+                tr(if (deleted) "profile_deleted" else "profile_empty"),
+                Toast.LENGTH_SHORT
+            ).show()
         })
 
         content.addView(section(tr("automation"), theme))
