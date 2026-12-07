@@ -90,6 +90,13 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     fun observe(): SamuraiDeviceObservation? {
         if (!isAutomationResumed()) return null
+        // Invalidate prior capabilities before attempting a new read; a failed read must not leave stale actions live.
+        targets.clear()
+        snapshotAt = 0L
+        snapshotPackage = ""
+        snapshotWindowId = -1
+        lastScreen = null
+        epoch++
         val root = rootInActiveWindow ?: return null
         val stack = ArrayDeque<Pair<AccessibilityNodeInfo, IntArray>>()
         try {
