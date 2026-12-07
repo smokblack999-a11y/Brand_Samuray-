@@ -150,12 +150,13 @@ class X10EngineActivity : Activity() {
         }
     }
 
-    private fun refreshTasks(connection: X10CoreConnection = store.load() ?: return) {
+    private fun refreshTasks(connection: X10CoreConnection? = store.load()) {
+        val activeConnection = connection ?: return
         executor.execute {
-            val result = runCatching { X10EngineApiClient.listTasks(connection.endpoint, connection.apiKey) }
+            val result = runCatching { X10EngineApiClient.listTasks(activeConnection.endpoint, activeConnection.apiKey) }
             runOnUiThread {
                 if (destroyed || isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess { renderTasks(it, connection) }
+                result.onSuccess { renderTasks(it, activeConnection) }
                     .onFailure { tasks.removeAllViews(); tasks.addView(text("TASK LIST FAILED · ${it.message}", 10f, theme.muted, false)) }
             }
         }
