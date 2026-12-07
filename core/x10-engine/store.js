@@ -2,42 +2,103 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { Atomics, Int32Array, SharedArrayBuffer } = globalThis;
 
-function createStore(filePath) {
+const LOCK_WAIT_MS = 3000;
+const LOCK_POLL_MS = 15;
+const MAX_STORE_BYTES = 5 * 1024 * 1024;
+
+function createStore(filePath, options = {}) {
   const file = path.resolve(filePath);
   const dir = path.dirname(file);
+  const lockDir = file + ".lock";
+  const waitMs = Math.max(100, Math.min(Number(options.lockWaitMs) || LOCK_WAIT_MS, 15000));
 
   function ensure() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!fs.existsSync(file)) {
-      fs.writeFileSync(file, JSON.stringify({ schema: "samurai-x10-store/v1", tasks: {} }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      try {
+        fs.writeFileSync(file, JSON.stringify({ schema: "samurai-x10-store/v1", tasks: {} }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    }
+  }
+
+  function withLock(operation) {
+    ensure();
+    const started = Date.now();
+    let acquired = false;
+    while (!acquired) {
+      try {
+        fs.mkdirSync(lockDir, { mode: 0o700 });
+        fs.writeFileSync(path.join(lockDir, "owner.json"), JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }), { mode: 0o600, flag: "wx" });
+        acquired = true;
+      } catch (error) {
+        if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
+        if (Date.now() - started >= waitMs) {
+          const lockError = new Error("X10_STORE_LOCK_TIMEOUT");
+          lockError.code = "X10_STORE_LOCK_TIMEOUT";
+          throw lockError;
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+      }
+    }
+    try {
+      return operation();
+    } finally {
+      try {
+        fs.rmSync(lockDir, { recursive: true, force: true });
+      } catch {
+        // Keep the original operation result/error; a leftover lock fails closed on next write.
+      }
     }
   }
 
   function read() {
     ensure();
-    const raw = fs.readFileSync(file, "utf8");
-    const data = JSON.parse(raw);
-    if (data.schema !== "samurai-x10-store/v1" || !data.tasks || typeof data.tasks !== "object") {
-      throw new Error("X10_STORE_SCHEMA_INVALID");
+    const stat = fs.statSync(file);
+    if (stat.size > MAX_STORE_BYTES) {
+      const error = new Error("X10_STORE_TOO_LARGE");
+      error.code = "X10_STORE_TOO_LARGE";
+      throw error;
+    }
+    let data;
+    try {
+      data = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      const error = new Error("X10_STORE_CORRUPT");
+      error.code = "X10_STORE_CORRUPT";
+      throw error;
+    }
+    if (!data || data.schema !== "samurai-x10-store/v1" || !data.tasks || typeof data.tasks !== "object" || Array.isArray(data.tasks)) {
+      const error = new Error("X10_STORE_SCHEMA_INVALID");
+      error.code = "X10_STORE_SCHEMA_INVALID";
+      throw error;
     }
     return data;
   }
 
   function write(data) {
-    ensure();
-    const temp = file + "." + process.pid + ".tmp";
-    fs.writeFileSync(temp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
-    fs.renameSync(temp, file);
-    try { fs.chmodSync(file, 0o600); } catch {}
+    const temp = file + "." + process.pid + "." + randomUUID() + ".tmp";
+    try {
+      fs.writeFileSync(temp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      fs.renameSync(temp, file);
+      try { fs.chmodSync(file, 0o600); } catch {}
+    } finally {
+      try { fs.rmSync(temp, { force: true }); } catch {}
+    }
   }
 
   function create(task) {
-    const data = read();
-    if (data.tasks[task.id]) throw new Error("X10_TASK_ALREADY_EXISTS");
-    data.tasks[task.id] = task;
-    write(data);
-    return task;
+    return withLock(() => {
+      const data = read();
+      if (data.tasks[task.id]) throw new Error("X10_TASK_ALREADY_EXISTS");
+      data.tasks[task.id] = task;
+      write(data);
+      return task;
+    });
   }
 
   function get(id) {
@@ -45,11 +106,13 @@ function createStore(filePath) {
   }
 
   function update(task) {
-    const data = read();
-    if (!data.tasks[task.id]) throw new Error("X10_TASK_NOT_FOUND");
-    data.tasks[task.id] = task;
-    write(data);
-    return task;
+    return withLock(() => {
+      const data = read();
+      if (!data.tasks[task.id]) throw new Error("X10_TASK_NOT_FOUND");
+      data.tasks[task.id] = task;
+      write(data);
+      return task;
+    });
   }
 
   function list(limit = 50) {
@@ -60,7 +123,16 @@ function createStore(filePath) {
   function health() {
     ensure();
     const stat = fs.statSync(file);
-    return { ok: true, persistent: true, atomicReplace: true, multiProcessSafe: false, storeBytes: stat.size, mode: (stat.mode & 0o777).toString(8) };
+    return {
+      ok: true,
+      persistent: true,
+      atomicReplace: true,
+      multiProcessSafe: true,
+      locking: "EXCLUSIVE_DIRECTORY_LOCK",
+      storeBytes: stat.size,
+      maxStoreBytes: MAX_STORE_BYTES,
+      mode: (stat.mode & 0o777).toString(8)
+    };
   }
 
   return { create, get, update, list, health, file };
