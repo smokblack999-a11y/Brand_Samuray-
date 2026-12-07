@@ -24,9 +24,29 @@ function combineStatuses(statuses) {
   return "unknown";
 }
 
+function deriveUptimeEvidence(service) {
+  const consensus = normalizeUptimeStatus(service && service.currentStatus);
+  const probes = Array.isArray(service && service.probes) ? service.probes : [];
+  const probeStates = probes.map(probe => normalizeUptimeStatus(probe && probe.status));
+  const known = probeStates.filter(state => state !== "unknown");
+  let probeStatus = "unknown";
+  if (known.length) {
+    if (known.every(state => state === "outage")) probeStatus = "outage";
+    else if (known.some(state => state !== "operational")) probeStatus = "degraded";
+    else probeStatus = "operational";
+  }
+  const status = combineStatuses([consensus, probeStatus]);
+  return { consensus, probeStatus, status };
+}
+
 function createGithubReliabilityMonitor(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const timeoutMs = Math.max(1000, Math.min(Number(options.timeoutMs) || 8000, 30000));
+  const cacheTtlMs = Math.max(0, Math.min(Number(options.cacheTtlMs ?? 300000), 3600000));
+  const now = typeof options.now === "function" ? options.now : Date.now;
+  let cachedSnapshot = null;
+  let cachedAt = 0;
+  let inFlight = null;
   const uptimeApi = String(options.uptimeApi || UPTIME_API).replace(/\/+$/, "");
   const githubStatusApi = String(options.githubStatusApi || GITHUB_STATUS_API).replace(/\/+$/, "");
   if (typeof fetchImpl !== "function") throw new TypeError("fetch implementation is required");
@@ -106,21 +126,25 @@ function createGithubReliabilityMonitor(options = {}) {
     };
   }
 
-  async function check() {
+  async function fetchSnapshot() {
     const [uptimeResult, officialResult] = await Promise.allSettled([
       getUptimeProject(), getOfficialStatus()
     ]);
     const uptime = uptimeResult.status === "fulfilled" ? uptimeResult.value : null;
     const official = officialResult.status === "fulfilled" ? officialResult.value : null;
-    const uptimeState = uptime ? normalizeUptimeStatus(uptime.service.currentStatus) : "unknown";
+    const uptimeEvidence = uptime ? deriveUptimeEvidence(uptime.service) : { consensus: "unknown", probeStatus: "unknown", status: "unknown" };
     const officialState = official ? normalizeOfficialStatus(official.indicator) : "unknown";
     return {
       schemaVersion: 1,
-      generatedAt: new Date().toISOString(),
-      status: combineStatuses([uptimeState, officialState]),
+      generatedAt: new Date(now()).toISOString(),
+      status: combineStatuses([uptimeEvidence.status, officialState]),
       sources: {
         uptimeProject: {
-          state: uptime ? "ok" : "error", status: uptimeState, data: uptime,
+          state: uptime ? "ok" : "error",
+          status: uptimeEvidence.status,
+          consensusStatus: uptimeEvidence.consensus,
+          probeStatus: uptimeEvidence.probeStatus,
+          data: uptime,
           error: uptime ? null : String(uptimeResult.reason && (uptimeResult.reason.code || uptimeResult.reason.message) || "UPTIME_SOURCE_FAILED")
         },
         githubStatus: {
@@ -130,11 +154,27 @@ function createGithubReliabilityMonitor(options = {}) {
       },
       policy: {
         readOnly: true, automaticRemediation: false, secretsRequired: false,
+        cacheTtlMs,
         note: "External provider status is evidence, not proof that a specific SAMURAI endpoint or repository is healthy."
       }
     };
   }
+
+  async function check() {
+    const current = now();
+    if (cachedSnapshot && current - cachedAt < cacheTtlMs) return structuredClone(cachedSnapshot);
+    if (inFlight) return structuredClone(await inFlight);
+    inFlight = fetchSnapshot();
+    try {
+      const snapshot = await inFlight;
+      cachedSnapshot = snapshot;
+      cachedAt = now();
+      return structuredClone(snapshot);
+    } finally {
+      inFlight = null;
+    }
+  }
   return { check };
 }
 
-module.exports = { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses };
+module.exports = { createGithubReliabilityMonitor, normalizeOfficialStatus, normalizeUptimeStatus, combineStatuses, deriveUptimeEvidence };
