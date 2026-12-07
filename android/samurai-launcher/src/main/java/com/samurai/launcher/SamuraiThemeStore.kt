@@ -139,8 +139,9 @@ class SamuraiThemeStore(context: Context) {
         }.getOrNull()
     }
 
-    fun deleteProfile(slot: Int) {
-        if (slot in 1..5) prefs.edit().remove("profile_$slot").apply()
+    fun deleteProfile(slot: Int): Boolean {
+        if (slot !in 1..5 || !prefs.contains("profile_$slot")) return false
+        return prefs.edit().remove("profile_$slot").commit()
     }
 
     fun saveButtonImage(buttonId: String, uri: String) {
