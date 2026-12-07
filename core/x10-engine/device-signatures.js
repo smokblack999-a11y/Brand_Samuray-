@@ -13,24 +13,40 @@ function canonicalize(value, state = { depth: 0, nodes: 0 }) {
   if (state.nodes > MAX_NODES || state.depth > MAX_DEPTH) throw new Error("SIGNED_ENVELOPE_TOO_COMPLEX");
   if (value === null || typeof value === "boolean" || typeof value === "string") return JSON.stringify(value);
   if (typeof value === "number" && Number.isFinite(value)) return JSON.stringify(value);
+
   if (Array.isArray(value)) {
+    const names = Reflect.ownKeys(value);
+    if (names.some(key => typeof key === "symbol") || names.length !== value.length + 1) {
+      throw new Error("SIGNED_ENVELOPE_VALUE_INVALID");
+    }
     state.depth += 1;
-    const items = value.map(item => canonicalize(item, state));
+    const items = [];
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, "value")) {
+        throw new Error("SIGNED_ENVELOPE_VALUE_INVALID");
+      }
+      items.push(canonicalize(descriptor.value, state));
+    }
     state.depth -= 1;
     return "[" + items.join(",") + "]";
   }
+
   if (!value || typeof value !== "object" ||
       (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
     throw new Error("SIGNED_ENVELOPE_VALUE_INVALID");
   }
+
+  const ownKeys = Reflect.ownKeys(value);
+  if (ownKeys.some(key => typeof key === "symbol")) throw new Error("SIGNED_ENVELOPE_VALUE_INVALID");
   state.depth += 1;
-  const keys = Object.keys(value).sort();
+  const keys = ownKeys.sort();
   const fields = keys.map(key => {
-    const item = value[key];
-    if (item === undefined || typeof item === "function" || typeof item === "symbol" || typeof item === "bigint") {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, "value")) {
       throw new Error("SIGNED_ENVELOPE_VALUE_INVALID");
     }
-    return JSON.stringify(key) + ":" + canonicalize(item, state);
+    return JSON.stringify(key) + ":" + canonicalize(descriptor.value, state);
   });
   state.depth -= 1;
   return "{" + fields.join(",") + "}";
