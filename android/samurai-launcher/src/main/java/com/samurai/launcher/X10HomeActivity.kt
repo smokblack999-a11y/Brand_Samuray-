@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class X10HomeActivity : Activity() {
     private val themeStore by lazy { SamuraiThemeStore(this) }
@@ -45,6 +46,9 @@ class X10HomeActivity : Activity() {
     private var renderedThemeSnapshot: SamuraiTheme? = null
     private var apps: List<AppEntry> = emptyList()
     private var liveCore: X10LiveCore? = null
+    private lateinit var coreStatusValue: TextView
+    private val engineStatusExecutor = Executors.newSingleThreadExecutor()
+    private var activityDestroyed = false
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
     private data class AppEntry(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
 
@@ -79,6 +83,7 @@ class X10HomeActivity : Activity() {
             if (renderedThemeSnapshot != theme) buildHome()
             refreshApps()
             startLiveCore()
+            refreshEngineStatus()
         }
     }
 
@@ -95,6 +100,8 @@ class X10HomeActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacks(clockTick)
         liveCore?.stop()
+        activityDestroyed = true
+        engineStatusExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -146,7 +153,7 @@ class X10HomeActivity : Activity() {
         val hud = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         hud.addView(statusChip("BATTERY", batteryLabel(), t), weighted())
         hud.addView(statusChip("PROFILE", t.paletteId.uppercase(Locale.ROOT), t), weighted(left = 6))
-        hud.addView(statusChip("CORE", if (featureStore.liveCoreEnabled()) "LIVE" else "STATIC", t), weighted(left = 6))
+        hud.addView(statusChip("CORE", "CHECKING", t), weighted(left = 6))
         content.addView(hud, fullWidth(bottom = 18))
 
         content.addView(section("X10 HUD  /  CONTROL DECK", t))
@@ -175,7 +182,10 @@ class X10HomeActivity : Activity() {
             buildHome()
             startLiveCore()
         }, fullWidth(bottom = 18))
-        content.addView(featureCard("SAMURAI ENGINE", "ПОДКЛЮЧЕНИЕ УПРАВЛЯЕМОГО ДВИЖКА", t) {
+        content.addView(featureCard("SAMURAI ENGINE", "X10 CORE · TASKS · LIVE HEALTH", t) {
+            startActivity(Intent(this, X10EngineActivity::class.java))
+        }, fullWidth(bottom = 8))
+        content.addView(featureCard("WEB AUTOMATION ENGINE", "BROWSER TASKS · SEPARATE RUNTIME", t) {
             startActivity(Intent(this, EngineConnectionActivity::class.java))
         }, fullWidth(bottom = 18))
 
@@ -205,7 +215,7 @@ class X10HomeActivity : Activity() {
         appGrid = GridLayout(this).apply { columnCount = 4; useDefaultMargins = false }
         content.addView(appGrid, fullWidth())
         renderedThemeSnapshot = t
-        content.addView(label("LOCAL-FIRST  ·  NO TELEMETRY  ·  ENGINE OPTIONAL", 9f, t.muted, true).apply {
+        content.addView(label("LOCAL-FIRST  ·  NO TELEMETRY  ·  CORE STATUS IS LIVE", 9f, t.muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.08f
             setPadding(0, dp(18), 0, dp(5))
@@ -358,8 +368,29 @@ class X10HomeActivity : Activity() {
             setPadding(dp(9), dp(8), dp(9), dp(8))
             background = panel(t.raised, t.accentDeep, 10)
             addView(label(title, 8f, t.muted, true))
-            addView(label(value, 10f, t.accent, true))
+            val valueView = label(value, 10f, t.accent, true)
+            if (title == "CORE") coreStatusValue = valueView
+            addView(valueView)
         }
+
+    private fun refreshEngineStatus() {
+        val connection = X10CoreConnectionStore(this).load()
+        if (connection == null) {
+            if (::coreStatusValue.isInitialized) coreStatusValue.text = "OFFLINE"
+            return
+        }
+        if (::coreStatusValue.isInitialized) coreStatusValue.text = "CHECKING"
+        engineStatusExecutor.execute {
+            val reachable = runCatching {
+                X10EngineApiClient.verify(connection.endpoint, connection.apiKey)
+            }.isSuccess
+            runOnUiThread {
+                if (!activityDestroyed && ::coreStatusValue.isInitialized) {
+                    coreStatusValue.text = if (reachable) "ONLINE" else "UNREACHABLE"
+                }
+            }
+        }
+    }
 
     private fun section(value: String, t: SamuraiTheme) =
         label(value, 11f, t.accent, true).apply {
