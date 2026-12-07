@@ -84,7 +84,7 @@ test("missing GitHub service is not treated as healthy", async () => {
 test("non-2xx responses become explicit source failures", async () => {
   const fetchImpl = async url => {
     if (url.endsWith("/status.json")) return response({}, 503);
-    if (url.endsWith("/components.json")) return response({ components: [] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "API Requests", status: "operational" }] });
     if (url.endsWith("/services")) return response([]);
     throw new Error("UNEXPECTED_URL");
   };
@@ -103,7 +103,7 @@ test("snapshot cache coalesces concurrent checks and expires at TTL", async () =
     if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
     if (url.includes("/incidents")) return response({ incidents: [] });
     if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
-    if (url.endsWith("/components.json")) return response({ components: [] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "API Requests", status: "operational" }] });
     throw new Error("UNEXPECTED_URL");
   };
   const monitor = createGithubReliabilityMonitor({ fetchImpl, cacheTtlMs: 5000, now: () => now });
