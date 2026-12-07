@@ -127,7 +127,7 @@ test("cache returns isolated snapshots so callers cannot mutate cached evidence"
     if (url.endsWith("/services/github")) return response({ id: "github", current_status: "up", probes: [{ status: "up" }] });
     if (url.includes("/incidents")) return response({ incidents: [] });
     if (url.endsWith("/status.json")) return response({ status: { indicator: "none" } });
-    if (url.endsWith("/components.json")) return response({ components: [] });
+    if (url.endsWith("/components.json")) return response({ components: [{ name: "API Requests", status: "operational" }] });
     throw new Error("UNEXPECTED_URL");
   };
   const monitor = createGithubReliabilityMonitor({ fetchImpl, cacheTtlMs: 5000 });
