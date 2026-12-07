@@ -98,6 +98,10 @@ class MainActivity : ComponentActivity() {
         galleryContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(galleryContainer)
         root.addView(TextView(this).apply { text = "Telegram"; textSize = 20f; setTextColor(Color.WHITE); setPadding(0, 24, 0, 8) })
+        root.addView(Button(this).apply {
+            text = "SAMURAI TELEGRAM MONITOR"
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, com.samuraios.app.monitor.MonitorSetupActivity::class.java)) }
+        })
         root.addView(Button(this).apply { text = "Мой Telegram"; setOnClickListener { loadMe() } })
         root.addView(Button(this).apply { text = "Диалоги"; setOnClickListener { loadDialogs() } })
         chatIdInput = EditText(this).apply { hint = "Chat ID, например -100..."; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
