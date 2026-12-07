@@ -40,7 +40,8 @@ function deriveUptimeEvidence(service) {
   let probeStatus = "unknown";
   if (known.length) {
     if (known.every(state => state === "outage")) probeStatus = "outage";
-    else if (known.some(state => state !== "operational")) probeStatus = "degraded";
+    else if (known.some(state => state === "degraded" || state === "outage")) probeStatus = "degraded";
+    else if (known.length !== probeStates.length) probeStatus = "partial_data";
     else probeStatus = "operational";
   }
   const status = combineStatuses([consensus, probeStatus]);
