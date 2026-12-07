@@ -228,7 +228,7 @@ function createEngine(options = {}) {
     const task = store.get(id);
     if (!task) throw Object.assign(new Error("TASK_NOT_FOUND"), { code: "TASK_NOT_FOUND" });
     if (task.state !== "RECOVERY_REQUIRED") throw Object.assign(new Error("TASK_NOT_RECOVERABLE"), { code: "TASK_NOT_RECOVERABLE" });
-    const unsafe = task.steps.some(step => (step.status === "RUNNING" || step.status === "PENDING") && !ALLOWED.has(step.tool));
+    const unsafe = task.steps.some(step => (step.status === "RUNNING" || step.status === "PENDING") && !isToolEnabled(step.tool, tools.get(step.tool)));
     if (unsafe) throw Object.assign(new Error("RECOVERY_REQUIRES_MANUAL_REVIEW"), { code: "RECOVERY_REQUIRES_MANUAL_REVIEW" });
     task.steps = task.steps.map(step => step.status === "RUNNING"
       ? { ...step, status: "FAILED", error: "INTERRUPTED_RESULT_UNKNOWN" }
