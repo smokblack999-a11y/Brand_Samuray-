@@ -11,6 +11,7 @@ const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
+const expertRouter = require("./expert-router");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 
@@ -189,6 +190,20 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
 });
 
 app.get("/api/dual-ai/config", requireApiKey, (req, res) => res.json({ ok: true, config: dualAI.config(), requestId: req.requestId }));
+
+app.post("/api/expert-router/route", requireApiKey, (req, res) => {
+  try {
+    const result = expertRouter.routeTask(req.body?.task);
+    return res.json({ ok: true, route: result, requestId: req.requestId });
+  } catch (error) {
+    const status = ["TASK_REQUIRED", "TASK_TOO_LONG"].includes(error.code) ? 400 : 500;
+    return res.status(status).json(errorBody(
+      error.code || "EXPERT_ROUTER_FAILED",
+      status === 500 ? "Internal server error" : error.message,
+      req.requestId
+    ));
+  }
+});
 
 app.get("/api/dual-ai/sessions", requireApiKey, (req, res) => res.json({ ok: true, sessions: dualAI.list(), requestId: req.requestId }));
 
