@@ -44,6 +44,10 @@ jobs:
         working-directory: android
         run: chmod +x gradlew
 
+      - name: Run Android unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --stacktrace
+
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew clean assembleDebug --stacktrace

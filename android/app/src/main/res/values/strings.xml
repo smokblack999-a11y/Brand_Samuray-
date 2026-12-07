@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">SamuraiOS</string>
+    <string name="accessibility_service_label">SamuraiOS Device Agent</string>
+    <string name="accessibility_service_description">User-controlled SAMURAI Device Agent. Observes the active screen only on request and performs actions only for explicitly allowed apps.</string>
 </resources>
