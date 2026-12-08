@@ -27,7 +27,7 @@ The signed object has exactly these fields:
 - bodySha256: lowercase SHA-256 hex digest of the exact raw HTTP body bytes
 - issuedAtMs / expiresAtMs: Unix milliseconds
 
-The HTTP integration must hash `req.rawBody` captured before JSON parsing or serialization. Re-serializing parsed JSON is not equivalent and can change bytes. Query parameters are intentionally excluded from this V1 path contract; routes must either reject query strings or define a future canonical query-binding extension before using this primitive.
+The authorization primitive itself hashes a bounded `rawBody` Buffer (maximum 16 MiB) captured before JSON parsing or serialization. It does not accept a caller-supplied digest for verification. Re-serializing parsed JSON is not equivalent and can change bytes. Query parameters are intentionally excluded from this V1 path contract; routes must either reject query strings or define a future canonical query-binding extension before using this primitive.
 
 ## Bootstrap and operations
 
