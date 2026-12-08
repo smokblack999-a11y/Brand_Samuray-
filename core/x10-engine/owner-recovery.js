@@ -13,6 +13,9 @@ const PROOF_SCHEMA = "samurai-owner-recovery-proof/v1";
 const AUDIENCE = "samurai-core-owner-recovery/v1";
 const PURPOSE = "OWNER_RECOVERY";
 const MAX_TTL_MS = 300_000;
+const CHALLENGE_WINDOW_MS = 900_000;
+const MAX_CHALLENGES_PER_WINDOW = 3;
+const MAX_PENDING_CHALLENGES = 3;
 const CLOCK_SKEW_MS = 5_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function fail(code) { const error = new Error(code); error.code = code; throw error; }
@@ -46,6 +49,10 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       created_at_ms INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL, consumed_at_ms INTEGER
     );
     CREATE INDEX IF NOT EXISTS owner_recovery_challenge_expiry_idx ON owner_recovery_challenges(state,expires_at_ms);
+    CREATE TABLE IF NOT EXISTS owner_recovery_challenge_limits (
+      owner_key_id TEXT PRIMARY KEY, window_started_at_ms INTEGER NOT NULL,
+      issued_count INTEGER NOT NULL CHECK(issued_count >= 0)
+    );
     CREATE TABLE IF NOT EXISTS owner_recovery_audit (
       event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, old_owner_key_id TEXT NOT NULL,
       new_owner_key_id TEXT NOT NULL, recovery_key_ids_json TEXT NOT NULL,
@@ -89,14 +96,31 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
 
   function createChallenge({ nowMs } = {}) {
     const current = Number.isSafeInteger(nowMs) ? nowMs : Number(now());
-    const owner = activeOwner();
-    const activeCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_keys WHERE status='ACTIVE'").get().count);
-    if (activeCount !== 3) fail("OWNER_RECOVERY_SET_NOT_READY");
     const challengeId = crypto.randomUUID(), nonce = crypto.randomBytes(32).toString("base64url");
     const expiresAtMs = current + MAX_TTL_MS;
-    db.prepare("INSERT INTO owner_recovery_challenges(challenge_id,nonce,owner_key_id,state,created_at_ms,expires_at_ms) VALUES(?,?,?,'PENDING',?,?)")
-      .run(challengeId,nonce,owner.key_id,current,expiresAtMs);
-    return { schema: CHALLENGE_SCHEMA, audience: AUDIENCE, challengeId, nonce, ownerKeyId: owner.key_id, issuedAtMs: current, expiresAtMs };
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const owner = activeOwner();
+      const activeCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_keys WHERE status='ACTIVE'").get().count);
+      if (activeCount !== 3) fail("OWNER_RECOVERY_SET_NOT_READY");
+      db.prepare("UPDATE owner_recovery_challenges SET state='EXPIRED' WHERE state='PENDING' AND expires_at_ms<=?").run(current);
+      const pending = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_challenges WHERE state='PENDING' AND expires_at_ms>?").get(current).count);
+      if (pending >= MAX_PENDING_CHALLENGES) fail("OWNER_RECOVERY_PENDING_LIMIT");
+      const limit = db.prepare("SELECT window_started_at_ms,issued_count FROM owner_recovery_challenge_limits WHERE owner_key_id=?").get(owner.key_id);
+      let windowStartedAtMs = limit?.window_started_at_ms ?? current;
+      let issuedCount = limit?.issued_count ?? 0;
+      if (current - windowStartedAtMs >= CHALLENGE_WINDOW_MS || current < windowStartedAtMs) {
+        windowStartedAtMs = current;
+        issuedCount = 0;
+      }
+      if (issuedCount >= MAX_CHALLENGES_PER_WINDOW) fail("OWNER_RECOVERY_CHALLENGE_RATE_LIMITED");
+      db.prepare("INSERT INTO owner_recovery_challenges(challenge_id,nonce,owner_key_id,state,created_at_ms,expires_at_ms) VALUES(?,?,?,'PENDING',?,?)")
+        .run(challengeId,nonce,owner.key_id,current,expiresAtMs);
+      db.prepare("INSERT INTO owner_recovery_challenge_limits(owner_key_id,window_started_at_ms,issued_count) VALUES(?,?,1) ON CONFLICT(owner_key_id) DO UPDATE SET window_started_at_ms=excluded.window_started_at_ms,issued_count=?")
+        .run(owner.key_id,windowStartedAtMs,issuedCount + 1);
+      db.exec("COMMIT");
+      return { schema: CHALLENGE_SCHEMA, audience: AUDIENCE, challengeId, nonce, ownerKeyId: owner.key_id, issuedAtMs: current, expiresAtMs };
+    } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
   }
 
   // Two distinct recovery keys plus proof-of-possession from the replacement owner key.
@@ -156,4 +180,4 @@ function createRecoverySetEnvelope({ ownerKeyId, recoveryPublicKeys, issuedAtMs,
 function createRecoveryProofEnvelope({ challenge, newOwnerPublicKeyPem, issuedAtMs, expiresAtMs }) {
   return { schema:PROOF_SCHEMA, audience:AUDIENCE, challengeId:challenge.challengeId, nonce:challenge.nonce, ownerKeyId:challenge.ownerKeyId, newOwnerKeyId:publicKeyInfo(newOwnerPublicKeyPem).keyId, issuedAtMs, expiresAtMs };
 }
-module.exports = { SET_SCHEMA, CHALLENGE_SCHEMA, PROOF_SCHEMA, AUDIENCE, PURPOSE, MAX_TTL_MS, createOwnerRecovery, createRecoverySetEnvelope, createRecoveryProofEnvelope };
+module.exports = { SET_SCHEMA, CHALLENGE_SCHEMA, PROOF_SCHEMA, AUDIENCE, PURPOSE, MAX_TTL_MS, CHALLENGE_WINDOW_MS, MAX_CHALLENGES_PER_WINDOW, MAX_PENDING_CHALLENGES, createOwnerRecovery, createRecoverySetEnvelope, createRecoveryProofEnvelope };
