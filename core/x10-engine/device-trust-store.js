@@ -73,7 +73,7 @@ function createDeviceTrustStore(filePath){
   if(!Number.isSafeInteger(input.nowMs))fail("PAIRING_TIME_INVALID");const key=publicKeyInfo(input);
   db.exec("BEGIN IMMEDIATE");try{
    const c=db.prepare("SELECT * FROM pairing_challenges WHERE challenge_id=?").get(input.challengeId);
-   if(!c)fail("PAIRING_CHALLENGE_NOT_FOUND");if(c.status!=="PENDING")fail("PAIRING_CHALLENGE_NOT_PENDING");
+   if(!c)fail("PAIRING_CHALLENGE_NOT_FOUND");if(c.status==="EXPIRED")fail("PAIRING_CHALLENGE_EXPIRED");if(c.status!=="PENDING")fail("PAIRING_CHALLENGE_NOT_PENDING");
    if(c.expires_at_ms<=input.nowMs){db.prepare("UPDATE pairing_challenges SET status='EXPIRED' WHERE challenge_id=? AND status='PENDING'").run(input.challengeId);db.exec("COMMIT");fail("PAIRING_CHALLENGE_EXPIRED")}
    let valid=false;
    if(key.algorithm==="ED25519"){
@@ -93,7 +93,7 @@ function createDeviceTrustStore(filePath){
   if(!Number.isSafeInteger(input.nowMs))fail("PAIRING_TIME_INVALID");
   db.exec("BEGIN IMMEDIATE");try{
    const c=db.prepare("SELECT * FROM pairing_challenges WHERE challenge_id=?").get(input.challengeId);
-   if(!c)fail("PAIRING_CHALLENGE_NOT_FOUND");if(c.owner_id!==input.ownerId)fail("PAIRING_OWNER_MISMATCH");if(c.status!=="PROOF_VERIFIED")fail("PAIRING_PROOF_REQUIRED");
+   if(!c)fail("PAIRING_CHALLENGE_NOT_FOUND");if(c.owner_id!==input.ownerId)fail("PAIRING_OWNER_MISMATCH");if(c.status==="EXPIRED")fail("PAIRING_CHALLENGE_EXPIRED");if(c.status!=="PROOF_VERIFIED")fail("PAIRING_PROOF_REQUIRED");
    if(c.expires_at_ms<=input.nowMs){db.prepare("UPDATE pairing_challenges SET status='EXPIRED' WHERE challenge_id=? AND status='PROOF_VERIFIED'").run(input.challengeId);db.exec("COMMIT");fail("PAIRING_CHALLENGE_EXPIRED")}
    const alg=c.key_algorithm||"ED25519",r=insertDevice.run(c.device_id,c.key_id,c.public_key_pem,input.ownerId,input.nowMs,alg);
    if(Number(r.changes)!==1)fail("DEVICE_REGISTRATION_FAILED");
