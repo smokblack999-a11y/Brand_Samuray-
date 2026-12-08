@@ -1,7 +1,8 @@
 "use strict";
 
 const express = require("express");
-const { createOwnerAuthProtection } = require("./owner-auth-middleware");
+const { createOwnerAuthMiddleware } = require("./owner-auth-middleware");
+const { createRateLimiter } = require("../rate-limit");
 
 function exactBody(body, fields) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
@@ -38,17 +39,12 @@ function createOwnerSecurityRouter({
     throw new Error("OWNER_SECURITY_GATEWAY_CONFIG_INVALID");
   }
 
-  const [rateLimit, ownerAuth] = createOwnerAuthProtection({
-    authorization, windowMs, max, maxBuckets
+  const rateLimit = createRateLimiter({
+    windowMs, max, maxBuckets,
+    keyGenerator: req => req.ip || req.socket?.remoteAddress || "unknown"
   });
-  const protect = [rateLimit, (req, res, next) => {
-    const middleware = ownerAuth;
-    // Production always requires verified HTTPS; the override exists for isolated tests.
-    if (requireSecureTransport) return middleware(req, res, next);
-    const secureRequest = Object.create(req);
-    Object.defineProperty(secureRequest, "secure", { value: true });
-    return middleware(secureRequest, res, next);
-  }];
+  const ownerAuth = createOwnerAuthMiddleware({ authorization, requireSecureTransport });
+  const protect = [rateLimit, ownerAuth];
 
   router.post("/key-rotation/stage", ...protect, (req, res) => {
     if (!exactBody(req.body, [
