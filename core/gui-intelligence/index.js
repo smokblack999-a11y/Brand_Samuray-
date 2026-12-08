@@ -97,7 +97,7 @@ function fallbackDescription(node, doc, nameSource) {
   const describedBy = getAttr(node, "aria-describedby");
   if (describedBy) {
     if (!doc || typeof doc.getElementById !== "function") return "";
-    return cleanText(describedBy.split(/\\s+/)
+    return cleanText(describedBy.split(/\s+/)
       .map(id => doc.getElementById(id))
       .filter(Boolean)
       .map(textOf)
