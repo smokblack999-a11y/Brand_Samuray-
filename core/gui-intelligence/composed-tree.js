@@ -2,7 +2,7 @@
 
 function collectComposedElements(doc, selector, options = {}) {
   const maxElements = Math.max(1, Math.min(Number(options.maxElements) || 2000, 10000));
-  const maxVisited = Math.max(maxElements, Math.min(Number(options.maxVisited) || maxElements * 20, 200000));
+  const maxVisited = Math.max(1, Math.min(Number(options.maxVisited) || maxElements * 20, 200000));
   const elements = [];
   const seen = new Set();
   let visited = 0;
