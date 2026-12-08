@@ -1,6 +1,6 @@
 # X10 Threshold Owner Recovery V1
 
-Status: CODE EXISTS — isolated recovery primitive and tests. Not production-integrated.
+Status: CODE EXISTS — isolated recovery primitive, durable per-owner challenge limits, and regression tests. Not production-integrated.
 
 ## Design
 
@@ -23,6 +23,7 @@ The signing purpose is domain-separated as `OWNER_RECOVERY`; signatures cannot b
 - Recovery proof requires two distinct active recovery key IDs.
 - Replacement owner key must prove possession of its private key.
 - Challenge is random, short-lived, owner-key-bound, and one-use.
+- Challenge issuance is transactionally limited to three per owner per 15-minute window, with at most three unexpired pending challenges. Counters persist in SQLite and are shared by independent Core instances using the same database.
 - Key replacement and challenge consumption share one SQLite transaction.
 - Existing owner key is revoked; replacement is the sole active owner key.
 - Audit row records old/new key fingerprints, recovery signer IDs, challenge ID, and time.
@@ -31,7 +32,7 @@ The signing purpose is domain-separated as `OWNER_RECOVERY`; signatures cannot b
 ## Important limits / NOT IMPLEMENTED
 
 - No HTTP endpoints, owner UI, QR/offline recovery ceremony, or notifications.
-- No authenticated rate limiting or denial-of-service controls on challenge issuance.
+- No HTTP/IP-level authenticated rate limiting, distributed multi-host throttling, or edge denial-of-service protection. The implemented limit is a durable per-owner SQLite control only.
 - No hardware-backed storage, secure element, HSM, or recovery-key custody verification.
 - No recovery-set rotation/revocation workflow after enrollment.
 - No backup, disaster recovery, tamper-evident external audit, or multi-host coordination.
