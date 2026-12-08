@@ -5,9 +5,9 @@ const crypto=require("node:crypto");
 const fs=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
-const {createOwnerAuthorization,createOwnerRequestEnvelope}=require("./owner-authorization");
+const {createOwnerAuthorization,createOwnerRequestEnvelope,publicKeyInfo}=require("./owner-authorization");
 const {signEnvelope}=require("./device-signatures");
-const {createOwnerRecovery,createRecoverySetEnvelope,createRecoveryProofEnvelope}=require("./owner-recovery");
+const {createOwnerRecovery,createRecoverySetEnvelope,createRecoveryProofEnvelope,createRecoveryChallengeRequestEnvelope}=require("./owner-recovery");
 
 function fixture(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-owner-recovery-"));
@@ -42,6 +42,26 @@ test("rejects altered recovery set and foreign owner signature",t=>{
  assert.throws(()=>f.manager.enroll({envelope,ownerSignature:signEnvelope(envelope,other.privateKey.export({type:"pkcs8",format:"pem"}),"OWNER_RECOVERY"),recoveryPublicKeys:f.recovery.map(k=>k.publicKeyPem)}),{code:"OWNER_RECOVERY_OWNER_AUTH_REQUIRED"});
  enroll(f);
 });
+test("challenge issuance requires a valid signature from one active recovery key",t=>{
+ const f=fixture(t);enroll(f);
+ const recoveryKey=f.recovery[0];
+ const recoveryKeyId=publicKeyInfo(recoveryKey.publicKeyPem).keyId;
+ const requestEnvelope=createRecoveryChallengeRequestEnvelope({
+  recoveryKeyId,issuedAtMs:9_000,expiresAtMs:20_000
+ });
+ assert.throws(()=>f.manager.createAuthenticatedChallenge({
+  requestEnvelope,recoverySignature:"invalid",nowMs:10_000
+ }),{code:"OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID"});
+ const challenge=f.manager.createAuthenticatedChallenge({
+  requestEnvelope,
+  recoverySignature:signEnvelope(requestEnvelope,recoveryKey.privateKeyPem,"OWNER_RECOVERY_CHALLENGE_REQUEST"),
+  nowMs:10_000
+ });
+ assert.equal(challenge.schema,"samurai-owner-recovery-challenge/v1");
+ assert.equal(challenge.requestId,requestEnvelope.requestId);
+ assert.equal(f.manager.health().pendingChallenges,1);
+});
+
 test("2-of-3 recovery atomically replaces owner key and survives process restart",t=>{
  const f=fixture(t);enroll(f);
  const challenge=f.manager.createChallenge({nowMs:10_000});
