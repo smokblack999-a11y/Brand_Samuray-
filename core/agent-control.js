@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const policy = require("./nexus-resource-policy");
 const orchestrator = require("./nexus-repair-orchestrator");
+const hard988 = require("./hard988-repair-evidence-gate");
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const QUEUE_FILE = path.join(DATA_DIR, "agent-control-queue.jsonl");
@@ -260,32 +261,42 @@ function proposeRepair(job, proposal = {}) {
   return updated;
 }
 
-function recordSandbox(job, result) {
-  if (!job) throw new Error("job_not_found");
-  if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
-  const state = orchestrator.recordSandbox(job.orchestrator, result);
-  const updated = {...job, updatedAt: now(), orchestrator: state};
-  append({ type: "STATE", at: now(), jobId: job.id, job: updated });
-  return updated;
+function trustedEvidenceUnavailable(code) {
+  const error = new Error("Trusted GitHub evidence verifier is not configured; caller-supplied results cannot advance repair state");
+  error.code = code;
+  throw error;
 }
 
-function recordCI(job, result) {
+function recordSandbox(job, _result) {
   if (!job) throw new Error("job_not_found");
   if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
-  const state = orchestrator.recordCI(job.orchestrator, result);
-  const updated = {...job, updatedAt: now(), orchestrator: state};
-  append({ type: "STATE", at: now(), jobId: job.id, job: updated });
-  return updated;
+  return trustedEvidenceUnavailable("TRUSTED_SANDBOX_VERIFIER_NOT_CONFIGURED");
+}
+
+function recordCI(job, _result) {
+  if (!job) throw new Error("job_not_found");
+  if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
+  return trustedEvidenceUnavailable("TRUSTED_CI_VERIFIER_NOT_CONFIGURED");
 }
 
 function finalizeProof(job, options = {}) {
   if (!job) throw new Error("job_not_found");
   if (!job.orchestrator) throw new Error("ORCHESTRATOR_JOB_MISSING");
-  const result = orchestrator.finalizeProof(job.orchestrator, options);
-  const updated = {...job, updatedAt: now(), orchestrator: result.job};
-  append({ type: "PROOF", at: now(), jobId: job.id, receipt: result.receipt });
-  append({ type: "STATE", at: now(), jobId: job.id, job: updated });
-  return {job: updated, receipt: result.receipt};
+
+  const evaluation = hard988.evaluateHard988({
+    resource: job.orchestrator.resource,
+    files: job.orchestrator.changedFiles,
+    beforeSha: job.orchestrator.headSha,
+    afterSha: "",
+    checks: [],
+    fromState: "CI_PASSED",
+    toState: "READY_FOR_REVIEW"
+  }, {secret: process.env.HARD988_EVIDENCE_SECRET});
+
+  const error = new Error("HARD988 blocked proof finalization: trusted, context-bound sandbox and CI attestations are not wired into Agent Control");
+  error.code = "HARD988_PROOF_GATE_BLOCKED";
+  error.evaluation = evaluation;
+  throw error;
 }
 
 function health() {
