@@ -71,3 +71,16 @@ test("protection stack rate-limits before signature verification",t=>{
  assert.equal(b.nextCalled,false);assert.equal(b.res.statusCode,429);
  assert.equal(typeof auth,"function");
 });
+
+
+test("owner protection bounds distinct client identities before signature work",t=>{
+ const f=fixture(t),[limiter,auth]=createOwnerAuthProtection({authorization:f.auth,max:10,maxBuckets:1,windowMs:60_000});
+ const first=request(f);first.ip="203.0.113.1";
+ assert.equal(invoke(limiter,first).nextCalled,true);
+ const second=request(f);second.ip="203.0.113.2";
+ const overflow=invoke(limiter,second);
+ assert.equal(overflow.nextCalled,false);
+ assert.equal(overflow.res.statusCode,503);
+ assert.equal(overflow.res.body.error.code,"RATE_LIMIT_CAPACITY");
+ assert.equal(typeof auth,"function");
+});
