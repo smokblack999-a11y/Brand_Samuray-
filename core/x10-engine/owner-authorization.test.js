@@ -1,0 +1,52 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const crypto=require("node:crypto");
+const fs=require("node:fs");
+const os=require("node:os");
+const path=require("node:path");
+const {createOwnerAuthorization,createOwnerRequestEnvelope}=require("./owner-authorization");
+const {signEnvelope}=require("./device-signatures");
+function fixture(t){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-owner-auth-"));
+ const pair=crypto.generateKeyPairSync("ed25519");
+ const privateKeyPem=pair.privateKey.export({type:"pkcs8",format:"pem"});
+ const ownerPublicKeyPem=pair.publicKey.export({type:"spki",format:"pem"});
+ const auth=createOwnerAuthorization({dbPath:path.join(dir,"owner.sqlite"),ownerPublicKeyPem,now:()=>10_000});
+ t.after(()=>{try{auth.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});});
+ return {auth,privateKeyPem,ownerPublicKeyPem};
+}
+function request(f,overrides={}){
+ const method="POST",path="/api/x10/pairing/approve",bodySha256=crypto.createHash("sha256").update('{"challengeId":"abc"}').digest("hex");
+ const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem:f.ownerPublicKeyPem,method,path,bodySha256,issuedAtMs:9_000,expiresAtMs:20_000,...overrides});
+ return {envelope,signature:signEnvelope(envelope,f.privateKeyPem,"OWNER_AUTH"),method,path,bodySha256,nowMs:10_000};
+}
+test("authorizes only a correctly signed request bound to method, path and raw-body digest",t=>{
+ const f=fixture(t);const r=request(f);
+ const result=f.auth.authorize(r);
+ assert.equal(result.authorized,true);assert.match(result.ownerId,/^ed25519:[a-f0-9]{64}$/);
+});
+test("rejects signature tampering, request-target mismatch and body substitution",t=>{
+ const f=fixture(t);const r=request(f);
+ assert.throws(()=>f.auth.authorize({...r,method:"DELETE"}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
+ assert.throws(()=>f.auth.authorize({...r,bodySha256:"0".repeat(64)}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
+ assert.throws(()=>f.auth.authorize({...r,signature:r.signature.slice(0,-1)+"A"}),{code:"OWNER_SIGNATURE_INVALID"});
+});
+test("durably rejects replay after reopening the SQLite ledger",t=>{
+ const f=fixture(t);const r=request(f);f.auth.authorize(r);f.auth.close();
+ const reopened=createOwnerAuthorization({dbPath:f.auth.file,ownerPublicKeyPem:f.ownerPublicKeyPem,now:()=>10_000});
+ try{assert.throws(()=>reopened.authorize(r),{code:"OWNER_REQUEST_REPLAY"});}finally{reopened.close();}
+});
+test("rejects expired, overlong, malformed and foreign-owner envelopes",t=>{
+ const f=fixture(t);
+ assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:10_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
+ assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:50_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
+ const other=crypto.generateKeyPairSync("ed25519");
+ const foreign=createOwnerRequestEnvelope({ownerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),method:"POST",path:"/api/x10/pairing/approve",bodySha256:"a".repeat(64),issuedAtMs:9_000,expiresAtMs:20_000});
+ assert.throws(()=>f.auth.authorize({...request(f),envelope:foreign}),{code:"OWNER_ENVELOPE_BINDING_INVALID"});
+});
+test("health exposes the pinned key fingerprint without exposing private material",t=>{
+ const f=fixture(t);const health=f.auth.health();
+ assert.equal(health.backend,"sqlite");assert.match(health.ownerKeyId,/^[a-f0-9]{64}$/);
+ assert.equal(Object.hasOwn(health,"privateKeyPem"),false);
+});
