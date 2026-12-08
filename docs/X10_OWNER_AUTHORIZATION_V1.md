@@ -83,3 +83,16 @@ The follow-up guard package adds:
 Mount the returned protection middleware only on explicitly selected owner routes, after a body parser that captures exact raw JSON bytes into `req.rawBody`. Keep owner routes out of public access until HTTPS termination and trusted-proxy boundaries are verified. The guard rejects query strings and non-canonical URL characters. Never rely on `X-Forwarded-Proto` unless the network prevents clients from reaching Core except through the trusted proxy.
 
 This remains a middleware/configuration package. It is not mounted into `server.js`, and no pairing endpoint becomes reachable in this follow-up. Existing `CORE_API_KEY` routes are unchanged.
+
+
+## Owner key rotation V1 (stacked follow-up)
+
+The rotation registry is persisted in the same SQLite database as the request replay ledger.
+
+1. **Stage:** the currently ACTIVE owner key signs a short-lived rotation envelope; the proposed new Ed25519 key signs the same envelope as proof of possession. Core stores the new key as PENDING. The old key remains ACTIVE.
+2. **Activate:** the old ACTIVE key signs a distinct activation envelope. In one SQLite transaction Core marks the old key REVOKED, marks the pending new key ACTIVE, and consumes the rotation record.
+3. **Restart:** the active key registry is loaded from SQLite. The bootstrap public key is used only to initialize an empty registry; it does not silently reactivate a previously revoked key after rotation.
+4. **Replay/expiry:** rotation IDs are unique; pending rotations expire after at most five minutes. Activation requires a still-pending matching record and the old key to remain ACTIVE.
+5. **Recovery boundary:** this V1 does not implement recovery if the active private key is lost. Recovery requires an offline, owner-controlled re-bootstrap procedure and operational verification; no static API key or APK credential can override a revoked owner key.
+
+The two signatures use the dedicated `OWNER_KEY_ROTATION` purpose. This is a code-level state machine only: there is no HTTP rotation endpoint or owner UI, and no production key has been generated or provisioned.
