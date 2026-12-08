@@ -50,6 +50,7 @@ class X10HomeActivity : Activity() {
     private val engineStatusExecutor = Executors.newSingleThreadExecutor()
     private val appDiscoveryExecutor = Executors.newSingleThreadExecutor()
     private var appDiscoveryRequestId = 0
+    private var appRenderRequestId = 0
     private var activityDestroyed = false
     private var engineStatusRequestId = 0
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
@@ -77,7 +78,7 @@ class X10HomeActivity : Activity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildHome()
-        refreshApps()
+        // onResume performs the first app discovery; avoid duplicating it here.
         handler.post(clockTick)
     }
 
@@ -302,6 +303,7 @@ class X10HomeActivity : Activity() {
 
     private fun renderApps(query: String) {
         if (!::appGrid.isInitialized) return
+        val renderId = ++appRenderRequestId
         appGrid.removeAllViews()
         val normalized = query.trim()
         val filtered = apps.filter {
@@ -311,44 +313,54 @@ class X10HomeActivity : Activity() {
             appGrid.addView(label("Приложения не найдены", 12f, theme.muted, false))
             return
         }
-        // Keep initial grid construction bounded. Search still filters the complete
-        // discovered app list, so large app libraries remain reachable without
-        // creating hundreds of icon views in one UI frame.
-        filtered.take(24).forEach { app ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-                isClickable = true
-                isFocusable = true
-                contentDescription = app.label
-                setOnClickListener { launch(app.packageName) }
-                setOnLongClickListener { toggleFavorite(app.packageName); true }
+
+        // Build a small batch per UI turn. Package discovery is already off-main;
+        // batching view/icon attachment prevents a large app library from blocking
+        // the first interactive frame on slower devices and emulator images.
+        val visible = filtered.take(24)
+        fun renderBatch(offset: Int) {
+            if (activityDestroyed || renderId != appRenderRequestId || !::appGrid.isInitialized) return
+            val end = minOf(offset + 6, visible.size)
+            for (index in offset until end) {
+                val app = visible[index]
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = app.label
+                    setOnClickListener { launch(app.packageName) }
+                    setOnLongClickListener { toggleFavorite(app.packageName); true }
+                }
+                val icon = ImageView(this).apply {
+                    setImageDrawable(app.icon)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = app.label + " icon"
+                }
+                X10IconForge.apply(icon, theme, featureStore.iconStyle(), resources.displayMetrics.density)
+                card.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
+                card.addView(label(app.label, 10f, theme.text, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(5), 0, 0)
+                })
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = dp(84)
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                appGrid.addView(card, lp)
             }
-            val icon = ImageView(this).apply {
-                setImageDrawable(app.icon)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = app.label + " icon"
+            if (end < visible.size) {
+                handler.postDelayed({ renderBatch(end) }, 16L)
+            } else if (filtered.size > 24 && renderId == appRenderRequestId) {
+                appGrid.addView(label("Показаны первые 24 из ${filtered.size}. Уточни поиск.", 10f, theme.muted, false))
             }
-            X10IconForge.apply(icon, theme, featureStore.iconStyle(), resources.displayMetrics.density)
-            card.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)))
-            card.addView(label(app.label, 10f, theme.text, true).apply {
-                gravity = Gravity.CENTER
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, dp(5), 0, 0)
-            })
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
-                height = dp(84)
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
-            appGrid.addView(card, lp)
         }
-        if (filtered.size > 24) {
-            appGrid.addView(label("Показаны первые 24 из ${filtered.size}. Уточни поиск.", 10f, theme.muted, false))
-        }
+        renderBatch(0)
     }
 
     private fun launchSystemApp(packageName: String, label: String) {
