@@ -206,7 +206,7 @@ test("X19 E2E fail-closed path reaches proof only after evidence, sandbox and CI
 });
 
 
-test("X19 runtime job persists orchestrator state through proof receipt", async () => {
+test("X19 runtime job persists state but rejects caller-asserted sandbox success", async () => {
   const payload = {
     workflow_run: {
       id: 992001,
@@ -245,24 +245,16 @@ test("X19 runtime job persists orchestrator state through proof receipt", async 
 
   const proposed = ac.proposeRepair(diagnosed, {
     changedFiles: ["core/agent-control.js"],
-    diff: "--- a/core/agent-control.js\n+++ b/core/agent-control.js\n@@ -1,1 +1,2 @@\n const existing = true;\n+const repaired = true;",
+    diff: "--- a/core/agent-control.js\\n+++ b/core/agent-control.js\\n@@ -1,1 +1,2 @@\\n const existing = true;\\n+const repaired = true;",
     actor: "x19-runtime-test"
   });
   assert.equal(proposed.orchestrator.state, "SANDBOX_REQUIRED");
 
-  const sandboxed = ac.recordSandbox(proposed, { passed: true, runId: 992003 });
-  assert.equal(sandboxed.orchestrator.state, "CI_REQUIRED");
-
-  const ci = ac.recordCI(sandboxed, { conclusion: "success", runId: 992004 });
-  assert.equal(ci.orchestrator.state, "PROOF_READY");
-
-  const proof = ac.finalizeProof(ci, {
-    afterSha: "runtime-after",
-    validations: ["evidence", "reproduction", "causality"]
-  });
-  assert.equal(proof.job.orchestrator.state, "READY_FOR_REVIEW");
-  assert.ok(proof.receipt.proofHash);
-  assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "READY_FOR_REVIEW");
+  assert.throws(
+    () => ac.recordSandbox(proposed, {passed: true, runId: 992003}),
+    error => error.code === "TRUSTED_SANDBOX_VERIFIER_NOT_CONFIGURED"
+  );
+  assert.equal(ac.getJob(ingested.job.id).orchestrator.state, "SANDBOX_REQUIRED");
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousWrite, false);
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousMerge, false);
 });
