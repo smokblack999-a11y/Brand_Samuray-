@@ -27,8 +27,11 @@ tap_card() {
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 parents={child:parent for parent in root.iter() for child in parent}
+import re
+wanted=re.sub(r"\s+"," ",sys.argv[2]).strip()
 for node in root.iter():
-    if node.attrib.get("text","").strip()==sys.argv[2]:
+    actual=re.sub(r"\s+"," ",node.attrib.get("text","")).strip()
+    if actual==wanted:
         current=node
         while current is not None:
             if current.attrib.get("clickable")=="true":
@@ -49,12 +52,14 @@ PY
 }
 
 assert_activity() {
-  local expected="$1"
-  adb shell dumpsys activity activities | grep -Fq "$expected" || {
-    echo "Expected activity not resumed: $expected"
-    adb shell dumpsys activity activities | tail -60 || true
+  local expected="$1" state
+  state="$(adb shell dumpsys activity activities)"
+  if ! echo "$state" | grep -E "mResumedActivity:.*${expected}|topResumedActivity=ActivityRecord.*${expected}" >/dev/null; then
+    echo "Expected activity is not the resumed activity: $expected"
+    echo "$state" | grep -E "mResumedActivity|topResumedActivity" || true
+    echo "$state" | tail -60 || true
     return 1
-  }
+  fi
 }
 
 smoke_test_launcher() {
@@ -63,17 +68,21 @@ smoke_test_launcher() {
   adb shell am force-stop "$package" || true
   adb shell monkey -p "$package" 1 >/dev/null
   sleep 3
-  assert_activity "$package/.X10HomeActivity"
+  assert_activity "$package/.X10HomeActivity" || return 1
+  adb shell uiautomator dump /sdcard/samurai-home.xml >/dev/null
+  adb pull /sdcard/samurai-home.xml "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-home.xml" >/dev/null
   adb exec-out screencap -p > "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-${index}.png"
   index=$((index+1))
   for card in "SAMURAI ENGINE" "X10 COMMAND" "COMMAND CENTER"; do
-    tap_card "$card"
+    tap_card "$card" || return 1
     case "$card" in
       "SAMURAI ENGINE") expected="X10EngineActivity" ;;
       "X10 COMMAND") expected="X10CommandActivity" ;;
       "COMMAND CENTER") expected="X10ControlCenterActivity" ;;
     esac
-    assert_activity "$package/$expected"
+    assert_activity "$package/$expected" || return 1
+    adb shell uiautomator dump "/sdcard/${expected}.xml" >/dev/null
+    adb pull "/sdcard/${expected}.xml" "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-${expected}.xml" >/dev/null
     echo "$label: opened $expected through launcher UI"
     adb exec-out screencap -p > "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-${index}.png"
     index=$((index+1))
