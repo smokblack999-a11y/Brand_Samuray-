@@ -19,7 +19,6 @@ const INTERACTIVE_SELECTOR = [
 ].join(",");
 
 const MAX_NODES_DEFAULT = 2000;
-const MAX_DEPTH_DEFAULT = 32;
 const MAX_TEXT_DEFAULT = 500;
 
 function cleanText(value, limit = MAX_TEXT_DEFAULT) {
@@ -34,7 +33,7 @@ function getAttr(node, name) {
 function isHidden(node, win) {
   if (!node || node.nodeType !== 1) return true;
   if (node.hidden || getAttr(node, "aria-hidden").toLowerCase() === "true" ||
-      getAttr(node, "inert") !== "") return true;
+      !!node.inert || getAttr(node, "inert") !== "") return true;
   const style = node.style || {};
   if (style.display === "none" || style.visibility === "hidden") return true;
   if (win && typeof win.getComputedStyle === "function") {
