@@ -16,6 +16,7 @@ const { emitHamylionEvent } = require("./hamylion-adapter");
 const dualAI = require("./dual-ai/engine");
 const { checkDraft } = require("./kill-critic");
 const { normalizeSnapshot } = require("./gui-intelligence/snapshot");
+const { normalizeAndroidSnapshot } = require("./gui-intelligence/android-snapshot");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -79,6 +80,7 @@ app.use((req, res, next) => {
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
 const guiSnapshotRateLimit = createRateLimiter({ windowMs: 60000, max: 20 });
+const androidGuiSnapshotRateLimit = createRateLimiter({ windowMs: 60000, max: 20 });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 app.use("/mini-app", express.static(path.join(__dirname, "mini-app"), { index: "index.html" }));
 
@@ -115,6 +117,18 @@ app.post("/api/gui/intelligence/snapshot", requireApiKey, guiSnapshotRateLimit, 
     const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
     const status = tooLarge ? 413 : 400;
     return res.status(status).json(errorBody(error.code || "INVALID_GUI_SNAPSHOT", tooLarge ? "GUI snapshot exceeds limits" : "Invalid GUI snapshot", req.requestId));
+  }
+});
+
+app.post("/api/gui/intelligence/android-snapshot", requireApiKey, androidGuiSnapshotRateLimit, (req, res) => {
+  try {
+    const snapshot = normalizeAndroidSnapshot(req.body);
+    return res.json({ ok: true, snapshot, requestId: req.requestId });
+  } catch (error) {
+    const tooLarge = error.code === "ANDROID_GUI_SNAPSHOT_TOO_LARGE";
+    const status = tooLarge ? 413 : 400;
+    const message = tooLarge ? "Android GUI snapshot exceeds limits" : "Invalid Android GUI snapshot";
+    return res.status(status).json(errorBody(error.code || "INVALID_ANDROID_GUI_SNAPSHOT", message, req.requestId));
   }
 });
 
