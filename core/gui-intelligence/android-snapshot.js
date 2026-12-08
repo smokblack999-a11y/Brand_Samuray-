@@ -37,12 +37,15 @@ function normalizeAndroidSnapshot(input, now = Date.now()) {
   if (!ALLOWED_PACKAGES.has(packageName)) fail("UNSUPPORTED_ANDROID_GUI_PACKAGE");
   if (!Array.isArray(input.nodes)) fail("INVALID_ANDROID_GUI_SNAPSHOT");
   if (input.nodes.length > MAX_NODES) fail("ANDROID_GUI_SNAPSHOT_TOO_LARGE");
+  if (input.nodes.length === 0) fail("INVALID_ANDROID_GUI_SNAPSHOT");
   const capturedAt = finiteInteger(input.capturedAt, "capturedAt", 1, Number.MAX_SAFE_INTEGER);
   const truncated = requiredBoolean(input.truncated, "truncated");
   if (input.nodeCount !== input.nodes.length) fail("INVALID_ANDROID_GUI_SNAPSHOT");
 
   const nodes = input.nodes.map((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) fail("INVALID_ANDROID_GUI_SNAPSHOT");
+    const nodePackage = boundedString(item.packageName, 120, "node.packageName");
+    if (nodePackage !== packageName) fail("INVALID_ANDROID_GUI_SNAPSHOT");
     const editable = requiredBoolean(item.editable, "editable");
     const password = requiredBoolean(item.password, "password");
     const textRedacted = requiredBoolean(item.textRedacted, "textRedacted");
@@ -62,7 +65,7 @@ function normalizeAndroidSnapshot(input, now = Date.now()) {
     return {
       className: boundedString(item.className, 120, "className"),
       role: boundedString(item.role, 40, "role"),
-      packageName: boundedString(item.packageName, 120, "node.packageName"),
+      packageName: nodePackage,
       viewId: boundedString(item.viewId, 180, "viewId"),
       text,
       contentDescription,
