@@ -123,3 +123,31 @@ test("rejects forged new-key proof, expired rotation and duplicate activation",t
  f.auth.activateKeyRotation({envelope:activation,ownerSignature:signature,nowMs:10_000});
  assert.throws(()=>f.auth.activateKeyRotation({envelope:activation,ownerSignature:signature,nowMs:10_000}),{code:"OWNER_KEY_NOT_ACTIVE"});
 });
+
+test("expires and retains abandoned pending rotations before staging a replacement",t=>{
+ const f=fixture(t),first=crypto.generateKeyPairSync("ed25519"),second=crypto.generateKeyPairSync("ed25519");
+ const firstPublic=first.publicKey.export({type:"spki",format:"pem"}),firstPrivate=first.privateKey.export({type:"pkcs8",format:"pem"});
+ const secondPublic=second.publicKey.export({type:"spki",format:"pem"}),secondPrivate=second.privateKey.export({type:"pkcs8",format:"pem"});
+ const firstRotation={...rotationEnvelope(f.auth.health().ownerKeyId,firstPublic),expiresAtMs:15_000};
+ f.auth.stageKeyRotation({envelope:firstRotation,currentOwnerSignature:signEnvelope(firstRotation,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:firstPublic,newOwnerProofSignature:signEnvelope(firstRotation,firstPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ const secondRotation={...rotationEnvelope(f.auth.health().ownerKeyId,secondPublic),expiresAtMs:30_000};
+ f.auth.stageKeyRotation({envelope:secondRotation,currentOwnerSignature:signEnvelope(secondRotation,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:secondPublic,newOwnerProofSignature:signEnvelope(secondRotation,secondPrivate,"OWNER_KEY_ROTATION"),nowMs:20_000});
+ const {DatabaseSync}=require("node:sqlite"),db=new DatabaseSync(f.auth.file);
+ try{
+  assert.equal(db.prepare("SELECT state FROM owner_key_rotations WHERE rotation_id=?").get(firstRotation.rotationId).state,"EXPIRED");
+  assert.equal(db.prepare("SELECT status FROM owner_keys WHERE key_id=?").get(firstRotation.newOwnerKeyId).status,"REVOKED");
+ }finally{db.close();}
+ const activation={schema:"samurai-owner-key-activation/v1",audience:"samurai-core-owner-key-rotation/v1",rotationId:firstRotation.rotationId,currentOwnerKeyId:firstRotation.currentOwnerKeyId,newOwnerKeyId:firstRotation.newOwnerKeyId,issuedAtMs:19_000,expiresAtMs:25_000};
+ assert.throws(()=>f.auth.activateKeyRotation({envelope:activation,ownerSignature:signEnvelope(activation,f.privateKeyPem,"OWNER_KEY_ROTATION"),nowMs:20_000}),{code:"OWNER_ROTATION_NOT_PENDING"});
+});
+
+test("fails closed when bootstrap config is not present in the persisted owner-key history",t=>{
+ const f=fixture(t),foreign=crypto.generateKeyPairSync("ed25519");
+ const foreignPem=foreign.publicKey.export({type:"spki",format:"pem"});
+ assert.throws(()=>createOwnerAuthorization({dbPath:f.auth.file,ownerPublicKeyPem:foreignPem}),{code:"OWNER_BOOTSTRAP_KEY_UNKNOWN"});
+});
+test("creates the owner authorization SQLite file with restrictive permissions",t=>{
+ const f=fixture(t);
+ const mode=fs.statSync(f.auth.file).mode & 0o777;
+ if(process.platform!=="win32")assert.equal(mode,0o600);
+});

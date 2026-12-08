@@ -45,6 +45,16 @@ function createOwnerAuthorization(options) {
   if (typeof options.dbPath !== "string" || !options.dbPath) fail("OWNER_AUTH_DB_PATH_INVALID");
   const file = path.resolve(options.dbPath);
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
+  let fd;
+  try {
+    fd = fs.openSync(file,"a",0o600);
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.chmodSync(file,0o600);
+  } catch {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch {} }
+    fail("OWNER_AUTH_DB_PERMISSIONS_FAILED");
+  }
   const db = new DatabaseSync(file);
   db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE;");
   db.exec("CREATE TABLE IF NOT EXISTS owner_request_ledger (request_id TEXT PRIMARY KEY, owner_key_id TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, body_sha256 TEXT NOT NULL, issued_at_ms INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL, consumed_at_ms INTEGER NOT NULL);");
@@ -60,7 +70,8 @@ function createOwnerAuthorization(options) {
   }
   const activeCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_keys WHERE status='ACTIVE'").get().count);
   if (activeCount !== 1) { db.close(); fail("OWNER_KEY_REGISTRY_STATE_INVALID"); }
-  try { fs.chmodSync(file,0o600); } catch {}
+  const configuredKey = db.prepare("SELECT key_id FROM owner_keys WHERE key_id=?").get(bootstrap.keyId);
+  if (!configuredKey) { db.close(); fail("OWNER_BOOTSTRAP_KEY_UNKNOWN"); }
   const now = typeof options.now === "function" ? options.now : () => Date.now();
 
   function getKey(keyId) {
