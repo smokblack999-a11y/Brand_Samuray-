@@ -136,20 +136,21 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { saveCoreUrl() }
         })
         root.addView(TextView(this).apply {
-            text = "Browser UI snapshot: доступ только после ручного включения службы специальных возможностей. Снимок остаётся в памяти приложения; поля ввода и пароли редактируются."
+            text = "Browser UI snapshot: открой Chrome или Samsung Internet и вызови системную кнопку специальных возможностей, назначенную SamuraiOS. Затем вернись сюда и загрузи последний снимок. Поля ввода и пароли редактируются."
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(0, 10, 0, 4)
         })
         root.addView(Button(this).apply {
-            text = "СНЯТЬ UI SNAPSHOT · READ-ONLY"
-            setOnClickListener { captureAccessibilitySnapshot() }
+            text = "ЗАГРУЗИТЬ ПОСЛЕДНИЙ UI SNAPSHOT"
+            setOnClickListener { loadLastAccessibilitySnapshot() }
         })
         root.addView(Button(this).apply {
             text = "ОЧИСТИТЬ UI SNAPSHOT"
             setOnClickListener {
                 lastAccessibilitySnapshot = null
-                outputText.text = "Локальный UI snapshot очищен из памяти приложения."
+                SamuraiAccessibilityService.clearSnapshot()
+                outputText.text = "Локальный UI snapshot очищен из памяти службы и приложения."
             }
         })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
@@ -183,14 +184,15 @@ class MainActivity : ComponentActivity() {
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
-    private fun captureAccessibilitySnapshot() {
+    private fun loadLastAccessibilitySnapshot() {
         val snapshot = SamuraiAccessibilityService.captureSnapshot()
         if (!snapshot.optBoolean("ok", false)) {
             val error = snapshot.optString("error", "ACCESSIBILITY_CAPTURE_FAILED")
-            outputText.text = if (error == "ACCESSIBILITY_SERVICE_NOT_ENABLED") {
-                "BLOCKED: служба не включена. Открой Настройки Android → Специальные возможности → Установленные приложения → SamuraiOS UI Snapshot и включи её вручную. Затем вернись и повтори снимок."
-            } else {
-                "BLOCKED: $error"
+            outputText.text = when (error) {
+                "ACCESSIBILITY_SERVICE_NOT_ENABLED" -> "BLOCKED: включи SamuraiOS UI Snapshot в Настройки Android → Специальные возможности."
+                "NO_BROWSER_SNAPSHOT" -> "BLOCKED: снимка пока нет. Открой Chrome или Samsung Internet и нажми системную кнопку специальных возможностей, назначенную SamuraiOS."
+                "UNSUPPORTED_ACTIVE_PACKAGE" -> "BLOCKED: снимок доступен только из Chrome или Samsung Internet."
+                else -> "BLOCKED: $error"
             }
             return
         }
@@ -199,7 +201,7 @@ class MainActivity : ComponentActivity() {
         val count = snapshot.optInt("nodeCount", 0)
         val packageName = snapshot.optString("packageName", "unknown")
         val truncated = snapshot.optBoolean("truncated", false)
-        outputText.text = "READ-ONLY UI SNAPSHOT READY\nПакет: $packageName\nУзлов: $count\nОграничен: $truncated\n\nДанные остаются только в памяти приложения. Сеть, сервер, диск и AI не используются. Поля ввода/пароли не читаются."
+        outputText.text = "READ-ONLY BROWSER SNAPSHOT READY\nПакет: $packageName\nУзлов: $count\nОграничен: $truncated\n\nСнимок хранится только в памяти. Он не отправлялся на сервер и не передавался AI. Поля ввода и пароли отредактированы."
     }
 
     private fun startCamera() {
