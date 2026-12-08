@@ -99,3 +99,34 @@ test("rate limiter validates capacity and threshold configuration", () => {
   assert.throws(() => createRateLimiter({ windowMs: 0 }), { message: "RATE_LIMIT_WINDOW_INVALID" });
   assert.throws(() => createRateLimiter({ keyGenerator: "not-a-function" }), { message: "RATE_LIMIT_KEY_GENERATOR_INVALID" });
 });
+
+
+test("rate limiter expires old identities and reuses bounded capacity", () => {
+  let now = 0;
+  const limiter = createRateLimiter({
+    windowMs: 100,
+    max: 2,
+    maxBuckets: 1,
+    keyGenerator: req => req.ip,
+    clock: () => now
+  });
+  const makeRes = () => ({ headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
+  const first = makeRes();
+  limiter({ ip: "old" }, first, () => {});
+  now = 101;
+  const replacement = makeRes();
+  let nextCalled = false;
+  limiter({ ip: "new" }, replacement, () => { nextCalled = true; });
+  assert.equal(nextCalled, true);
+  assert.equal(replacement.statusCode, undefined);
+});
+
+test("rate limiter fails closed if its monotonic clock is unavailable", () => {
+  const limiter = createRateLimiter({ clock: () => Number.NaN });
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  let nextCalled = false;
+  limiter({ ip: "test" }, res, () => { nextCalled = true; });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.error.code, "RATE_LIMIT_CLOCK_UNAVAILABLE");
+});
