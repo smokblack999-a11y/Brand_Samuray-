@@ -10,7 +10,7 @@ const http = require("node:http");
 const express = require("express");
 const {
   createOwnerAuthorization, createOwnerRequestEnvelope, publicKeyInfo,
-  ROTATION_SCHEMA, ROTATION_AUDIENCE, ACTIVATION_SCHEMA, publicKeyInfo
+  ROTATION_SCHEMA, ROTATION_AUDIENCE, ACTIVATION_SCHEMA
 } = require("./owner-authorization");
 const { signEnvelope, canonicalize } = require("./device-signatures");
 const { createOwnerSecurityRouter } = require("./owner-security-gateway");
