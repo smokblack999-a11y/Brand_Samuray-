@@ -66,3 +66,36 @@ test("rejects sparse arrays, symbol keys and accessor properties", () => {
   assert.throws(() => canonicalize(accessor), /SIGNED_ENVELOPE_VALUE_INVALID/);
   assert.equal(invoked, false);
 });
+
+
+function p256Fixture(curve = "prime256v1") {
+  const pair = crypto.generateKeyPairSync("ec", { namedCurve: curve });
+  const der = pair.publicKey.export({ type: "spki", format: "der" });
+  const payload = Buffer.from('{"requestId":"device-proof-test"}');
+  const domain = Buffer.from("SAMURAI-X10\\0DEVICE_IDENTITY_PROOF\\0v1\\0");
+  const signature = crypto.sign("sha256", Buffer.concat([domain, payload]), pair.privateKey).toString("base64url");
+  return { pair, der, payload, signature, publicKey: der.toString("base64url"), keyId: crypto.createHash("sha256").update(der).digest("hex") };
+}
+test("verifies Android P-256 proof and public-key fingerprint", () => {
+  const f = p256Fixture();
+  assert.equal(verifyDeviceIdentityProof(f.payload, f.signature, f.publicKey, f.keyId), true);
+});
+test("rejects wrong key and fingerprint substitution", () => {
+  const f = p256Fixture(), other = p256Fixture();
+  assert.equal(verifyDeviceIdentityProof(f.payload, other.signature, f.publicKey, f.keyId), false);
+  assert.equal(verifyDeviceIdentityProof(f.payload, f.signature, f.publicKey, other.keyId), false);
+});
+test("rejects payload tampering and domain/purpose substitution", () => {
+  const f = p256Fixture();
+  assert.equal(verifyDeviceIdentityProof(Buffer.from("tampered"), f.signature, f.publicKey, f.keyId), false);
+  const sig = crypto.sign("sha256", Buffer.concat([Buffer.from("SAMURAI-X10\\0DEVICE_RESPONSE\\0v1\\0"), f.payload]), f.pair.privateKey).toString("base64url");
+  assert.equal(verifyDeviceIdentityProof(f.payload, sig, f.publicKey, f.keyId), false);
+});
+test("rejects wrong curve, malformed input and oversized payload", () => {
+  const wrong = p256Fixture("secp384r1"), good = p256Fixture();
+  assert.equal(verifyDeviceIdentityProof(wrong.payload, wrong.signature, wrong.publicKey, wrong.keyId), false);
+  assert.equal(verifyDeviceIdentityProof(good.payload, "%%%", good.publicKey, good.keyId), false);
+  assert.equal(verifyDeviceIdentityProof(good.payload, good.signature, "bad-key", good.keyId), false);
+  assert.equal(verifyDeviceIdentityProof(Buffer.alloc(0), good.signature, good.publicKey, good.keyId), false);
+  assert.equal(verifyDeviceIdentityProof(Buffer.alloc(256 * 1024 + 1), good.signature, good.publicKey, good.keyId), false);
+});
