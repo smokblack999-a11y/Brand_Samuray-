@@ -12,7 +12,7 @@ const CLOCK_SKEW_MS = 5_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function fail(code) { const error = new Error(code); error.code = code; throw error; }
 function publicKeyInfo(pem) {
-  if (typeof pem !== "string" || pem.length < 1 || pem.length > 8192 || !/^-----BEGIN PUBLIC KEY-----[\\s\\S]+-----END PUBLIC KEY-----$/.test(pem.trim())) fail("OWNER_PUBLIC_KEY_INVALID");
+  if (typeof pem !== "string" || pem.length < 1 || pem.length > 8192 || !/^-----BEGIN PUBLIC KEY-----[\s\S]+-----END PUBLIC KEY-----$/.test(pem.trim())) fail("OWNER_PUBLIC_KEY_INVALID");
   let key;
   try { key = crypto.createPublicKey(pem); } catch { fail("OWNER_PUBLIC_KEY_INVALID"); }
   if (key.type !== "public" || key.asymmetricKeyType !== "ed25519") fail("OWNER_KEY_ALGORITHM_INVALID");
