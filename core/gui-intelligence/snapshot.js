@@ -6,7 +6,7 @@ const MAX_EVIDENCE_PER_ELEMENT = 10;
 function boundedString(value, max, field) {
   if (value == null) return "";
   if (typeof value !== "string") throw Object.assign(new Error(field + "_must_be_string"), { code: "INVALID_GUI_SNAPSHOT" });
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").slice(0, max);
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 function optionalBoolean(value, field) {
