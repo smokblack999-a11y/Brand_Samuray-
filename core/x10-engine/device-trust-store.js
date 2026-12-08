@@ -31,6 +31,7 @@ function createDeviceTrustStore(filePath){
  if(!cols.includes("key_algorithm"))db.exec("ALTER TABLE devices ADD COLUMN key_algorithm TEXT NOT NULL DEFAULT 'ED25519' CHECK(key_algorithm IN ('ED25519','ECDSA_P256_SHA256'))");
  db.exec("CREATE TABLE IF NOT EXISTS consumed_commands(command_id TEXT PRIMARY KEY,device_id TEXT NOT NULL REFERENCES devices(device_id),task_id TEXT NOT NULL,sequence INTEGER NOT NULL CHECK(sequence>0),expires_at_ms INTEGER NOT NULL,consumed_at_ms INTEGER NOT NULL,UNIQUE(device_id,sequence));");
  db.exec("CREATE INDEX IF NOT EXISTS consumed_commands_expiry_idx ON consumed_commands(expires_at_ms);");
+ db.exec("CREATE TABLE IF NOT EXISTS pairing_challenge_limits(owner_id TEXT PRIMARY KEY,window_start_ms INTEGER NOT NULL,issued_count INTEGER NOT NULL CHECK(issued_count>=0),last_issued_at_ms INTEGER NOT NULL);");
  db.exec("CREATE TABLE IF NOT EXISTS pairing_challenges(challenge_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,nonce TEXT NOT NULL,expires_at_ms INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('PENDING','PROOF_VERIFIED','CONSUMED','EXPIRED')),device_id TEXT,public_key_pem TEXT,key_id TEXT,created_at_ms INTEGER NOT NULL,proof_at_ms INTEGER,approved_at_ms INTEGER,key_algorithm TEXT NOT NULL DEFAULT 'ED25519' CHECK(key_algorithm IN ('ED25519','ECDSA_P256_SHA256')));");
  cols=db.prepare("PRAGMA table_info(pairing_challenges)").all().map(x=>x.name);
  if(!cols.includes("key_algorithm"))db.exec("ALTER TABLE pairing_challenges ADD COLUMN key_algorithm TEXT NOT NULL DEFAULT 'ED25519' CHECK(key_algorithm IN ('ED25519','ECDSA_P256_SHA256'))");
@@ -64,8 +65,21 @@ function createDeviceTrustStore(filePath){
   const now=Number.isSafeInteger(input.nowMs)?input.nowMs:Date.now(),ttl=Number.isSafeInteger(input.ttlMs)?input.ttlMs:120000;
   if(ttl<30000||ttl>300000||!Number.isSafeInteger(now+ttl))fail("PAIRING_TTL_INVALID");
   const challengeId=crypto.randomUUID(),nonce=crypto.randomBytes(32).toString("base64url"),expiresAtMs=now+ttl;
-  db.prepare("INSERT INTO pairing_challenges(challenge_id,owner_id,nonce,expires_at_ms,status,created_at_ms) VALUES(?,?,?,?,'PENDING',?)").run(challengeId,input.ownerId,nonce,expiresAtMs,now);
-  return {schema:"samurai-device-pairing/v1",challengeId,nonce,ownerId:input.ownerId,expiresAtMs};
+  db.exec("BEGIN IMMEDIATE");try{
+   db.prepare("UPDATE pairing_challenges SET status='EXPIRED' WHERE status IN ('PENDING','PROOF_VERIFIED') AND expires_at_ms<=?").run(now);
+   const rate=db.prepare("SELECT window_start_ms,issued_count,last_issued_at_ms FROM pairing_challenge_limits WHERE owner_id=?").get(input.ownerId);
+   if(rate&&now<rate.last_issued_at_ms)fail("PAIRING_CLOCK_ROLLBACK");
+   const pending=Number(db.prepare("SELECT COUNT(*) AS count FROM pairing_challenges WHERE owner_id=? AND status IN ('PENDING','PROOF_VERIFIED') AND expires_at_ms>?").get(input.ownerId,now).count);
+   if(pending>=3)fail("PAIRING_PENDING_LIMIT");
+   if(!rate)db.prepare("INSERT INTO pairing_challenge_limits(owner_id,window_start_ms,issued_count,last_issued_at_ms) VALUES(?,?,1,?)").run(input.ownerId,now,now);
+   else if(now-rate.window_start_ms>=900000)db.prepare("UPDATE pairing_challenge_limits SET window_start_ms=?,issued_count=1,last_issued_at_ms=? WHERE owner_id=?").run(now,now,input.ownerId);
+   else{
+    if(rate.issued_count>=10)fail("PAIRING_RATE_LIMITED");
+    db.prepare("UPDATE pairing_challenge_limits SET issued_count=issued_count+1,last_issued_at_ms=? WHERE owner_id=?").run(now,input.ownerId);
+   }
+   db.prepare("INSERT INTO pairing_challenges(challenge_id,owner_id,nonce,expires_at_ms,status,created_at_ms) VALUES(?,?,?,?,'PENDING',?)").run(challengeId,input.ownerId,nonce,expiresAtMs,now);
+   db.exec("COMMIT");return {schema:"samurai-device-pairing/v1",challengeId,nonce,ownerId:input.ownerId,expiresAtMs};
+  }catch(e){try{db.exec("ROLLBACK")}catch{}throw e}
  }
  function submitPairingProof(input){
   if(!input||typeof input!=="object")fail("PAIRING_INPUT_INVALID");validateId(input.challengeId,"PAIRING_CHALLENGE_INVALID");validateId(input.deviceId,"DEVICE_ID_INVALID");
