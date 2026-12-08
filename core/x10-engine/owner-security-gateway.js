@@ -123,6 +123,7 @@ function createOwnerSecurityRouter({
       const code = typeof error?.code === "string" ? error.code : "OWNER_RECOVERY_CHALLENGE_FAILED";
       const status = code === "OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID" ? 401 :
         ["OWNER_RECOVERY_PENDING_LIMIT", "OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"].includes(code) ? 429 :
+        code === "OWNER_RECOVERY_CHALLENGE_REQUEST_REPLAY" ? 409 :
         ["OWNER_RECOVERY_SET_NOT_READY", "OWNER_RECOVERY_CLOCK_ROLLBACK"].includes(code) ? 409 : 400;
       return sendError(res, status, code, "Recovery challenge request was rejected", req.requestId);
     }
