@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { canonicalize, signEnvelope, verifyEnvelopeSignature } = require("./device-signatures");
+const { canonicalize, signEnvelope, verifyEnvelopeSignature, verifyDeviceIdentityProof } = require("./device-signatures");
 
 const pair = crypto.generateKeyPairSync("ed25519");
 const privatePem = pair.privateKey.export({ type: "pkcs8", format: "pem" });
