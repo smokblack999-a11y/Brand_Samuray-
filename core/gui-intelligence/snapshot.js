@@ -43,6 +43,7 @@ function normalizeSnapshot(input) {
       name: boundedString(item.name, 300, "name"),
       nameSource: boundedString(item.nameSource, 80, "nameSource"),
       description: boundedString(item.description, 500, "description"),
+      computationError: boundedString(item.computationError, 160, "computationError"),
       hidden: optionalBoolean(item.hidden, "hidden"),
       disabled: optionalBoolean(item.disabled, "disabled"),
       required: optionalBoolean(item.required, "required"),
