@@ -19,14 +19,13 @@ import java.security.MessageDigest
 internal fun deviceIdentitySigningBytes(canonicalPayload: ByteArray): ByteArray {
     require(canonicalPayload.isNotEmpty()) { "DEVICE_SIGNING_PAYLOAD_EMPTY" }
     require(canonicalPayload.size <= 256 * 1024) { "DEVICE_SIGNING_PAYLOAD_TOO_LARGE" }
-    val prefix = "SAMURAI-X10\\u0000DEVICE_IDENTITY_PROOF\\u0000v1\\u0000".toByteArray(Charsets.UTF_8)
+    val prefix = "SAMURAI-X10\u0000DEVICE_IDENTITY_PROOF\u0000v1\u0000".toByteArray(Charsets.UTF_8)
     return prefix + canonicalPayload
 }
 
 object DeviceKeyIdentity {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "com.samuraios.app.x10.device-signing.v1"
-    private const val DOMAIN = "SAMURAI-X10\u0000DEVICE_IDENTITY_PROOF\u0000v1\u0000"
 
     data class PublicIdentity(
         val keyId: String,
