@@ -89,7 +89,7 @@ function verifyEnvelopeSignature(envelope, signature, publicKeyPem, purpose) {
 }
 
 
-const DEVICE_IDENTITY_DOMAIN = Buffer.from("SAMURAI-X10\\0DEVICE_IDENTITY_PROOF\\0v1\\0", "utf8");
+const DEVICE_IDENTITY_DOMAIN = Buffer.from("SAMURAI-X10\0DEVICE_IDENTITY_PROOF\0v1\0", "utf8");
 function verifyDeviceIdentityProof(canonicalPayload, signatureBase64Url, publicKeyX509Base64Url, expectedKeyId) {
   try {
     if (!Buffer.isBuffer(canonicalPayload) && !(canonicalPayload instanceof Uint8Array)) return false;
