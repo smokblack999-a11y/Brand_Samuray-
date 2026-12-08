@@ -151,3 +151,19 @@ test("creates the owner authorization SQLite file with restrictive permissions",
  const mode=fs.statSync(f.auth.file).mode & 0o777;
  if(process.platform!=="win32")assert.equal(mode,0o600);
 });
+
+test("rotation activation leaves exactly one ACTIVE key and a durable ACTIVATED audit row",t=>{
+ const f=fixture(t),next=crypto.generateKeyPairSync("ed25519");
+ const nextPem=next.publicKey.export({type:"spki",format:"pem"}),nextPrivate=next.privateKey.export({type:"pkcs8",format:"pem"});
+ const rotation=rotationEnvelope(f.auth.health().ownerKeyId,nextPem);
+ f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:signEnvelope(rotation,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:nextPem,newOwnerProofSignature:signEnvelope(rotation,nextPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ const activation=activationEnvelope(rotation);
+ f.auth.activateKeyRotation({envelope:activation,ownerSignature:signEnvelope(activation,f.privateKeyPem,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ const {DatabaseSync}=require("node:sqlite"),db=new DatabaseSync(f.auth.file);
+ try{
+  assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM owner_keys WHERE status='ACTIVE'").get().count),1);
+  assert.equal(db.prepare("SELECT status FROM owner_keys WHERE key_id=?").get(rotation.currentOwnerKeyId).status,"REVOKED");
+  assert.equal(db.prepare("SELECT status FROM owner_keys WHERE key_id=?").get(rotation.newOwnerKeyId).status,"ACTIVE");
+  assert.equal(db.prepare("SELECT state FROM owner_key_rotations WHERE rotation_id=?").get(rotation.rotationId).state,"ACTIVATED");
+ }finally{db.close();}
+});
