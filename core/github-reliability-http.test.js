@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { once } = require("node:events");
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-github-http-"));
 process.env.CORE_API_KEY = "test-only-core-key";
@@ -15,8 +16,7 @@ process.env.NODE_ENV = "test";
 
 const { app } = require("./server");
 const server = app.listen(0, "127.0.0.1");
-const address = server.address();
-const baseUrl = `http://127.0.0.1:${address.port}`;
+let baseUrl;
 
 async function request(apiKey) {
   const headers = {};
@@ -25,6 +25,8 @@ async function request(apiKey) {
 }
 
 test("GitHub infrastructure HTTP routes enforce auth, expose journal shape, fail closed and rate-limit", async () => {
+  await once(server, "listening");
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
   try {
     const unauthorized = await request("wrong-key");
     assert.equal(unauthorized.status, 401);
