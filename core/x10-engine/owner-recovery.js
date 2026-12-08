@@ -109,7 +109,8 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       const limit = db.prepare("SELECT window_started_at_ms,issued_count FROM owner_recovery_challenge_limits WHERE owner_key_id=?").get(owner.key_id);
       let windowStartedAtMs = limit?.window_started_at_ms ?? current;
       let issuedCount = limit?.issued_count ?? 0;
-      if (current - windowStartedAtMs >= CHALLENGE_WINDOW_MS || current < windowStartedAtMs) {
+      if (current < windowStartedAtMs) fail("OWNER_RECOVERY_CLOCK_ROLLBACK");
+      if (current - windowStartedAtMs >= CHALLENGE_WINDOW_MS) {
         windowStartedAtMs = current;
         issuedCount = 0;
       }
