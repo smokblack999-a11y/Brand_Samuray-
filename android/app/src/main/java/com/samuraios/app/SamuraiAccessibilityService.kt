@@ -12,7 +12,7 @@ import org.json.JSONObject
  * On-demand, read-only accessibility snapshot bridge.
  *
  * The service intentionally ignores accessibility events. It reads the active
- * window only after the user presses the capture control in SamuraiOS.
+ * browser window only after the user invokes the system accessibility button.
  * It performs no gestures, clicks, text entry, persistence, or network calls.
  */
 class SamuraiAccessibilityService : AccessibilityService() {
@@ -21,7 +21,6 @@ class SamuraiAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 500
         private const val MAX_DEPTH = 24
         private val allowedPackages = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
-        @Volatile private var activeInstance: SamuraiAccessibilityService? = null
         @Volatile private var latestSnapshot: JSONObject? = null
 
         fun captureSnapshot(): JSONObject {
@@ -45,7 +44,6 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        activeInstance = this
         getAccessibilityButtonController().registerAccessibilityButtonCallback(accessibilityButtonCallback)
     }
 
@@ -56,7 +54,6 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         getAccessibilityButtonController().unregisterAccessibilityButtonCallback(accessibilityButtonCallback)
-        if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
 
