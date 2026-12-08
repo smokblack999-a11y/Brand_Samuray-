@@ -19,7 +19,7 @@ import java.security.MessageDigest
 object DeviceKeyIdentity {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "com.samuraios.app.x10.device-signing.v1"
-    private const val DOMAIN = "SAMURAI-X10\\u0000DEVICE_IDENTITY_PROOF\\u0000v1\\u0000"
+    private const val DOMAIN = "SAMURAI-X10\u0000DEVICE_IDENTITY_PROOF\u0000v1\u0000"
 
     data class PublicIdentity(
         val keyId: String,
