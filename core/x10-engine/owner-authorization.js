@@ -33,7 +33,7 @@ function createOwnerAuthorization(options) {
 
   function authorize(input) {
     if (!input || typeof input !== "object") fail("OWNER_REQUEST_INVALID");
-    const { envelope, signature, method, path:requestPath, bodySha256 } = input;
+    const { envelope, signature, method, path:requestPath, rawBody } = input;
     if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) fail("OWNER_ENVELOPE_INVALID");
     const allowed = ["schema","audience","ownerKeyId","requestId","method","path","bodySha256","issuedAtMs","expiresAtMs"];
     const keys = Object.keys(envelope).sort();
@@ -48,7 +48,9 @@ function createOwnerAuthorization(options) {
     if (envelope.issuedAtMs > current + CLOCK_SKEW_MS || envelope.issuedAtMs < current - MAX_TTL_MS - CLOCK_SKEW_MS ||
         envelope.expiresAtMs <= current || envelope.expiresAtMs <= envelope.issuedAtMs ||
         envelope.expiresAtMs - envelope.issuedAtMs > MAX_TTL_MS) fail("OWNER_REQUEST_EXPIRED_OR_INVALID");
-    if (method !== envelope.method || requestPath !== envelope.path || bodySha256 !== envelope.bodySha256) fail("OWNER_REQUEST_BINDING_MISMATCH");
+    if (!Buffer.isBuffer(rawBody) || rawBody.length > 16 * 1024 * 1024) fail("OWNER_RAW_BODY_INVALID");
+    const actualBodySha256 = crypto.createHash("sha256").update(rawBody).digest("hex");
+    if (method !== envelope.method || requestPath !== envelope.path || actualBodySha256 !== envelope.bodySha256) fail("OWNER_REQUEST_BINDING_MISMATCH");
     if (!verifyEnvelopeSignature(envelope,signature,info.pem,"OWNER_AUTH")) fail("OWNER_SIGNATURE_INVALID");
 
     db.exec("BEGIN IMMEDIATE");
