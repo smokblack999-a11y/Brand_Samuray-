@@ -218,6 +218,10 @@ class MainActivity : ComponentActivity() {
             outputText.text = "BLOCKED: настрой HTTPS Core URL и введи CORE_API_KEY, затем нажми «СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ»."
             return
         }
+        if (payload.toByteArray(Charsets.UTF_8).size > 240 * 1024) {
+            outputText.text = "BLOCKED: snapshot превышает локальный лимит передачи 240 KB. Сократи страницу и сделай новый снимок."
+            return
+        }
 
         android.app.AlertDialog.Builder(this)
             .setTitle("Отправить снимок в SAMURAI Core?")
