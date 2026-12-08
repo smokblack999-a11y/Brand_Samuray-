@@ -11,7 +11,7 @@ test("loads a pinned Ed25519 public key and verifies its configured fingerprint"
  const {publicKeyInfo}=require("./owner-authorization");
  const config=loadOwnerAuthConfig({SAMURAI_OWNER_PUBLIC_KEY_PEM:pem.replace(/\n/g,"\\n"),SAMURAI_OWNER_KEY_ID:publicKeyInfo(pem).keyId,SAMURAI_OWNER_AUTH_DB_PATH:path.join(os.tmpdir(),"samurai-owner-config.sqlite")});
  assert.equal(config.expectedOwnerKeyId,publicKeyInfo(pem).keyId);
- assert.equal(config.ownerPublicKeyPem,pem.trim());
+ assert.equal(config.ownerPublicKeyPem,publicKeyInfo(pem).pem);
 });
 test("disables cleanly only when all owner-auth settings are absent",()=>{
  assert.equal(loadOwnerAuthConfig({}),null);
