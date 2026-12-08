@@ -14,6 +14,15 @@ const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 const { createEngine } = require("./x10-engine/engine");
+const { createOwnerAuthorizationFromEnv } = require("./x10-engine/owner-authorization-config");
+const { createOwnerSecurityRouter } = require("./x10-engine/owner-security-gateway");
+const ownerAuthRuntime = createOwnerAuthorizationFromEnv();
+const ownerSecurityRouter = createOwnerSecurityRouter({
+  authorization: ownerAuthRuntime.authorization,
+  windowMs: Math.floor(Math.max(1000, Math.min(3600000, Number(process.env.SAMURAI_OWNER_RATE_LIMIT_WINDOW_MS || 60000)))),
+  max: Math.floor(Math.max(1, Math.min(100, Number(process.env.SAMURAI_OWNER_RATE_LIMIT_MAX || 10)))),
+  maxBuckets: 2048
+});
 const x10Engine = createEngine();
 x10Engine.recoverInterrupted();
 
@@ -74,6 +83,8 @@ app.use((req, res, next) => {
   res.on("finish", () => clearTimeout(timer));
   next();
 });
+
+app.use("/api/x10/owner", ownerSecurityRouter);
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
@@ -420,7 +431,10 @@ server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
+  server.close(() => {
+    try { ownerAuthRuntime.authorization?.close(); } catch {}
+    process.exit(0);
+  });
   setTimeout(() => process.exit(1), 10000).unref();
 }
 process.once("SIGTERM", () => shutdown("SIGTERM"));
