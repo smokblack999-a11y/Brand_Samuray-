@@ -65,3 +65,51 @@ test("uses bounded querySelectorAll compatibility path for minimal DOM adapters"
   assert.equal(result.truncated, true);
   assert.equal(result.traversal, "document-query-selector-all");
 });
+
+const { analyzeDocument } = require("./index");
+
+test("analyzeDocument includes composed-tree controls in its semantic map", () => {
+  function control(name) {
+    return {
+      nodeType: 1,
+      localName: name,
+      tagName: name.toUpperCase(),
+      children: [],
+      style: {},
+      textContent: name === "button" ? "Open" : "",
+      innerText: name === "button" ? "Open" : "",
+      getAttribute(key) { return key === "aria-label" ? "Open panel" : null; },
+      matches(selector) { return name === "button" && selector.includes("button"); }
+    };
+  }
+  const shadowButton = control("button");
+  const host = {
+    nodeType: 1,
+    localName: "x-panel",
+    tagName: "X-PANEL",
+    children: [],
+    shadowRoot: { mode: "open", children: [shadowButton] },
+    style: {},
+    getAttribute() { return null; },
+    matches() { return false; }
+  };
+  const html = {
+    nodeType: 1,
+    localName: "html",
+    tagName: "HTML",
+    children: [host],
+    style: {},
+    getAttribute() { return null; },
+    matches() { return false; }
+  };
+  const doc = {
+    documentElement: html,
+    querySelectorAll() { return []; },
+    defaultView: null
+  };
+  const result = analyzeDocument(doc, { useW3CPrototype: false });
+  assert.equal(result.traversal, "composed-open-shadow-and-slots");
+  assert.equal(result.totalVisibleSemanticElements, 1);
+  assert.equal(result.elements[0].name, "Open panel");
+  assert.equal(result.elements[0].role, "button");
+});
