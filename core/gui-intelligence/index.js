@@ -147,6 +147,7 @@ function analyzeElement(node, options = {}) {
     name: naming.name,
     nameSource: naming.source,
     description: naming.description || "",
+    computationError: naming.error || "",
     hidden: isHidden(node, win),
     disabled: !!node.disabled || getAttr(node, "aria-disabled").toLowerCase() === "true",
     required: !!node.required || getAttr(node, "aria-required").toLowerCase() === "true",
@@ -170,7 +171,7 @@ function analyzeDocument(doc, options = {}) {
   return {
     schemaVersion: "1.0",
     engine: "samurai-gui-intelligence",
-    mode: options.computeAccessibleName ? "injected-accname" : (options.useW3CPrototype !== false ? "whatsock-prototype-2.64-when-dom-available" : "fallback-subset"),
+    mode: options.computeAccessibleName ? "injected-accname" : (doc && options.useW3CPrototype !== false ? "whatsock-prototype-2.64" : "fallback-subset"),
     readOnly: true,
     truncated: nodes.length >= maxNodes,
     totalInspected: nodes.length,
