@@ -47,7 +47,7 @@ test("middleware rejects HTTP, query strings, unsupported methods and missing ra
 test("middleware rejects non-canonical envelope headers and body tampering",t=>{
  const f=fixture(t),middleware=createOwnerAuthMiddleware({authorization:f.auth});
  const valid=request(f);
- const noncanonical={...valid,headers:{...valid.headers,[ENVELOPE_HEADER.toLowerCase()]:Buffer.from(JSON.stringify(JSON.parse(Buffer.from(valid.headers[ENVELOPE_HEADER.toLowerCase()],"base64url").toString()))).toString("base64url")}};
+ const noncanonical={...valid,headers:{...valid.headers,[ENVELOPE_HEADER.toLowerCase()]:Buffer.from(" "+JSON.stringify(JSON.parse(Buffer.from(valid.headers[ENVELOPE_HEADER.toLowerCase()],"base64url").toString()))).toString("base64url")}};
  assert.equal(invoke(middleware,noncanonical).res.statusCode,401);
  const changed={...valid,rawBody:Buffer.from("changed")};
  assert.equal(invoke(middleware,changed).res.statusCode,401);
