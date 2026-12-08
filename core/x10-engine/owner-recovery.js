@@ -116,7 +116,7 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       if (issuedCount >= MAX_CHALLENGES_PER_WINDOW) fail("OWNER_RECOVERY_CHALLENGE_RATE_LIMITED");
       db.prepare("INSERT INTO owner_recovery_challenges(challenge_id,nonce,owner_key_id,state,created_at_ms,expires_at_ms) VALUES(?,?,?,'PENDING',?,?)")
         .run(challengeId,nonce,owner.key_id,current,expiresAtMs);
-      db.prepare("INSERT INTO owner_recovery_challenge_limits(owner_key_id,window_started_at_ms,issued_count) VALUES(?,?,1) ON CONFLICT(owner_key_id) DO UPDATE SET window_started_at_ms=excluded.window_started_at_ms,issued_count=?")
+      db.prepare("INSERT INTO owner_recovery_challenge_limits(owner_key_id,window_started_at_ms,issued_count) VALUES(?,?,?) ON CONFLICT(owner_key_id) DO UPDATE SET window_started_at_ms=excluded.window_started_at_ms,issued_count=excluded.issued_count")
         .run(owner.key_id,windowStartedAtMs,issuedCount + 1);
       db.exec("COMMIT");
       return { schema: CHALLENGE_SCHEMA, audience: AUDIENCE, challengeId, nonce, ownerKeyId: owner.key_id, issuedAtMs: current, expiresAtMs };
