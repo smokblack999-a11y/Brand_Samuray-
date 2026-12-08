@@ -10,11 +10,12 @@ const http = require("node:http");
 const express = require("express");
 const {
   createOwnerAuthorization, createOwnerRequestEnvelope, publicKeyInfo,
-  ROTATION_SCHEMA, ROTATION_AUDIENCE, ACTIVATION_SCHEMA
+  ROTATION_SCHEMA, ROTATION_AUDIENCE, ACTIVATION_SCHEMA, publicKeyInfo
 } = require("./owner-authorization");
 const { signEnvelope, canonicalize } = require("./device-signatures");
 const { createOwnerSecurityRouter } = require("./owner-security-gateway");
 const { ENVELOPE_HEADER, SIGNATURE_HEADER } = require("./owner-auth-middleware");
+const { createOwnerRecovery, createRecoverySetEnvelope, createRecoveryChallengeRequestEnvelope, createRecoveryProofEnvelope } = require("./owner-recovery");
 
 async function fixture(t, { requireSecureTransport = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-owner-gateway-"));
@@ -246,4 +247,104 @@ test("Core server mounts the owner gateway and fails closed without owner config
   });
   assert.equal(response.status, 503);
   assert.equal(response.body.error.code, "OWNER_AUTH_NOT_CONFIGURED");
+});
+
+
+test("Core recovery routes require one recovery key for challenge and two for completion", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-owner-recovery-http-"));
+  const owner = crypto.generateKeyPairSync("ed25519");
+  const ownerPublicKeyPem = owner.publicKey.export({ type: "spki", format: "pem" });
+  const ownerPrivateKeyPem = owner.privateKey.export({ type: "pkcs8", format: "pem" });
+  const dbPath = path.join(dir, "owner.sqlite");
+  const authorization = createOwnerAuthorization({ dbPath, ownerPublicKeyPem });
+  const recovery = createOwnerRecovery({ dbPath });
+  const recoveryKeys = Array.from({ length: 3 }, () => crypto.generateKeyPairSync("ed25519")).map(pair => ({
+    publicKeyPem: pair.publicKey.export({ type: "spki", format: "pem" }),
+    privateKeyPem: pair.privateKey.export({ type: "pkcs8", format: "pem" })
+  }));
+  const setEnvelope = createRecoverySetEnvelope({
+    ownerKeyId: authorization.health().ownerKeyId,
+    recoveryPublicKeys: recoveryKeys.map(key => key.publicKeyPem),
+    issuedAtMs: Date.now() - 1000,
+    expiresAtMs: Date.now() + 120_000
+  });
+  recovery.enroll({
+    envelope: setEnvelope,
+    ownerSignature: signEnvelope(setEnvelope, ownerPrivateKeyPem, "OWNER_RECOVERY"),
+    recoveryPublicKeys: recoveryKeys.map(key => key.publicKeyPem)
+  });
+  const app = express();
+  app.use((req, _res, next) => { req.requestId = crypto.randomUUID(); next(); });
+  app.use(express.json({
+    limit: "16mb",
+    verify(req, _res, buffer) { req.rawBody = Buffer.from(buffer); }
+  }));
+  app.use("/api/x10/owner", createOwnerSecurityRouter({
+    authorization, recovery, requireSecureTransport: false, max: 20
+  }));
+  const server = http.createServer(app);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    try { recovery.close(); } catch {}
+    try { authorization.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const url = `http://127.0.0.1:${server.address().port}`;
+
+  const challengePath = "/api/x10/owner/recovery/challenge";
+  const recoveryKeyId = publicKeyInfo(recoveryKeys[0].publicKeyPem).keyId;
+  const challengeRequest = createRecoveryChallengeRequestEnvelope({
+    recoveryKeyId,
+    issuedAtMs: Date.now(),
+    expiresAtMs: Date.now() + 120_000
+  });
+  const denied = await send(url, challengePath, {
+    rawBody: Buffer.from(JSON.stringify({ requestEnvelope: challengeRequest, recoverySignature: "invalid" })),
+    headers: { "content-type": "application/json" }
+  });
+  assert.equal(denied.status, 401);
+
+  const challengeBody = {
+    requestEnvelope: challengeRequest,
+    recoverySignature: signEnvelope(challengeRequest, recoveryKeys[0].privateKeyPem, "OWNER_RECOVERY_CHALLENGE_REQUEST")
+  };
+  const issued = await send(url, challengePath, {
+    rawBody: Buffer.from(JSON.stringify(challengeBody)),
+    headers: { "content-type": "application/json" }
+  });
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  assert.equal(issued.headers["cache-control"], "no-store");
+
+  const nextOwner = crypto.generateKeyPairSync("ed25519");
+  const nextPublic = nextOwner.publicKey.export({ type: "spki", format: "pem" });
+  const nextPrivate = nextOwner.privateKey.export({ type: "pkcs8", format: "pem" });
+  const proofEnvelope = createRecoveryProofEnvelope({
+    challenge: issued.body.challenge,
+    newOwnerPublicKeyPem: nextPublic,
+    issuedAtMs: Date.now(),
+    expiresAtMs: Date.now() + 120_000
+  });
+  const recoverySignatures = recoveryKeys.slice(0, 2).map(key => ({
+    keyId: publicKeyInfo(key.publicKeyPem).keyId,
+    signature: signEnvelope(proofEnvelope, key.privateKeyPem, "OWNER_RECOVERY")
+  }));
+  const completePath = "/api/x10/owner/recovery/complete";
+  const completeBody = {
+    challenge: issued.body.challenge,
+    proofEnvelope,
+    recoverySignatures,
+    newOwnerPublicKeyPem: nextPublic,
+    newOwnerProofSignature: signEnvelope(proofEnvelope, nextPrivate, "OWNER_RECOVERY")
+  };
+  const completed = await send(url, completePath, {
+    rawBody: Buffer.from(JSON.stringify(completeBody)),
+    headers: { "content-type": "application/json" }
+  });
+  assert.equal(completed.status, 200, JSON.stringify(completed.body));
+  assert.equal(completed.body.recovery.threshold, "2-of-3");
+  assert.equal(authorization.health().ownerKeyId, publicKeyInfo(nextPublic).keyId);
 });
