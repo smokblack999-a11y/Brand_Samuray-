@@ -6,6 +6,8 @@ This gateway adds a separate owner-authenticated control plane for owner-key rot
 
 - `POST /api/x10/owner/key-rotation/stage`
 - `POST /api/x10/owner/key-rotation/activate`
+- `POST /api/x10/owner/recovery/challenge`
+- `POST /api/x10/owner/recovery/complete`
 
 Both routes require the signed owner-request envelope, exact raw-body binding, durable one-time request IDs, and HTTPS. They are separate from the existing `X-API-Key` API surface; this change does not claim that every Core endpoint is owner-authenticated.
 
@@ -60,6 +62,35 @@ The JSON body must contain exactly:
 - `ownerSignature`: current owner's `OWNER_KEY_ROTATION` signature over the activation envelope.
 
 A successful request atomically revokes the old key and activates the staged key. The request itself must still authenticate under the old active key; the replacement key becomes active only after the handler completes the transition.
+
+
+## Threshold recovery routes
+
+Recovery routes are available only when owner authorization and the recovery manager are configured against the same owner SQLite database.
+
+### Request a challenge
+
+`POST /api/x10/owner/recovery/challenge` accepts exactly:
+
+- `requestEnvelope`: schema `samurai-owner-recovery-challenge-request/v1`, audience `samurai-core-owner-recovery/v1`, active recovery-key fingerprint, UUID request ID, and issue/expiry timestamps.
+- `recoverySignature`: signature from that recovery key using the `OWNER_RECOVERY_CHALLENGE_REQUEST` domain.
+
+A holder of one active recovery key must authorize challenge issuance. The request ID is durably consumed in the same SQLite transaction that creates the challenge, preventing replay from consuming additional challenge slots. The existing per-owner challenge caps remain active. The HTTP route also applies a process-local per-IP limit of 3 requests per 15 minutes.
+
+### Complete recovery
+
+`POST /api/x10/owner/recovery/complete` accepts exactly:
+
+- `challenge`: the issued challenge including its random nonce.
+- `proofEnvelope`: binds the challenge, old owner key ID, and replacement owner key fingerprint.
+- `recoverySignatures`: exactly two signatures from distinct active recovery keys using the `OWNER_RECOVERY` domain.
+- `newOwnerPublicKeyPem` and `newOwnerProofSignature`: replacement Ed25519 key and its proof of possession.
+
+The owner-key switch, challenge consumption, sibling-challenge invalidation, and recovery audit row remain in one SQLite transaction. The HTTP route applies a process-local per-IP limit of 3 requests per 15 minutes. Both recovery routes return `Cache-Control: no-store`.
+
+### Recovery limitations
+
+The HTTP routes do not make recovery immune to distributed denial of service. Per-IP limits are process-local; a multi-host deployment needs a shared limiter/WAF or equivalent edge control. Recovery-set enrollment and recovery-key replacement/revocation endpoints are not implemented. Recovery requires one active recovery key to request a challenge and two distinct active keys to complete recovery. Keep all three private recovery keys offline and separately controlled.
 
 ## Security limits and status
 
