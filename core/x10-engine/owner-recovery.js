@@ -138,6 +138,8 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       if (requestId !== undefined) {
         if (typeof requestId !== "string" || !UUID.test(requestId) || typeof recoveryKeyId !== "string" ||
             !Number.isSafeInteger(requestExpiresAtMs) || requestExpiresAtMs <= current) fail("OWNER_RECOVERY_CHALLENGE_REQUEST_INVALID");
+        const requestKey = db.prepare("SELECT status FROM owner_recovery_keys WHERE key_id=?").get(recoveryKeyId);
+        if (!requestKey || requestKey.status !== "ACTIVE") fail("OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID");
         db.prepare("DELETE FROM owner_recovery_request_ledger WHERE expires_at_ms <= ?").run(current - CLOCK_SKEW_MS);
         db.prepare("INSERT INTO owner_recovery_request_ledger(request_id,recovery_key_id,expires_at_ms,consumed_at_ms) VALUES(?,?,?,?)")
           .run(requestId,recoveryKeyId,requestExpiresAtMs,current);
