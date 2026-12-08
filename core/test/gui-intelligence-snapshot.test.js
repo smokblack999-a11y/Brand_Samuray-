@@ -31,6 +31,8 @@ test("rejects wrong field types and strips control characters", () => {
   assert.throws(() => normalizeSnapshot(snapshot([{ tag: 5 }])), { code: "INVALID_GUI_SNAPSHOT" });
   const result = normalizeSnapshot(snapshot([{ tag: "button\u0000", role: "button", name: "Go" }]));
   assert.equal(result.elements[0].tag, "button");
+  const provenance = normalizeSnapshot(snapshot([{ tag: "button", evidence: [{ source: "WhatSock", version: "2.64", sourceBlob: "4eb5edaf2d29033ce897f81ea5cb44c857897704" }] }]));
+  assert.equal(provenance.elements[0].evidence[0].sourceBlob, "4eb5edaf2d29033ce897f81ea5cb44c857897704");
 });
 
 test("does not pass through arbitrary properties or raw page URLs", () => {
