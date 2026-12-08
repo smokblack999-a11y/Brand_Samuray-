@@ -1,6 +1,7 @@
 "use strict";
 
 const accnameAdapter = require("./accname-adapter");
+const { collectComposedElements } = require("./composed-tree");
 
 /**
  * SAMURAI GUI Intelligence V1
@@ -160,7 +161,11 @@ function analyzeElement(node, options = {}) {
 function analyzeDocument(doc, options = {}) {
   if (!doc || typeof doc.querySelectorAll !== "function") throw new TypeError("document_query_selector_all_required");
   const maxNodes = Math.max(1, Math.min(Number(options.maxNodes) || MAX_NODES_DEFAULT, 10000));
-  const nodes = Array.from(doc.querySelectorAll(options.selector || INTERACTIVE_SELECTOR)).slice(0, maxNodes);
+  const collected = collectComposedElements(doc, options.selector || INTERACTIVE_SELECTOR, {
+    maxElements: maxNodes,
+    maxVisited: options.maxVisited
+  });
+  const nodes = collected.elements;
   const elements = nodes.map(node => analyzeElement(node, { ...options, document: doc }))
     .filter(item => !item.hidden && (item.role || item.name));
   const unnamed = elements.filter(item => !item.name);
@@ -173,7 +178,8 @@ function analyzeDocument(doc, options = {}) {
     engine: "samurai-gui-intelligence",
     mode: options.computeAccessibleName ? "injected-accname" : (doc && options.useW3CPrototype !== false ? "whatsock-prototype-2.64" : "fallback-subset"),
     readOnly: true,
-    truncated: nodes.length >= maxNodes,
+    truncated: collected.truncated,
+    traversal: collected.traversal,
     totalInspected: nodes.length,
     totalVisibleSemanticElements: elements.length,
     unnamedCount: unnamed.length,
