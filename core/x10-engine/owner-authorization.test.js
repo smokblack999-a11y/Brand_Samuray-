@@ -140,3 +140,14 @@ test("expires and retains abandoned pending rotations before staging a replaceme
  const activation={schema:"samurai-owner-key-activation/v1",audience:"samurai-core-owner-key-rotation/v1",rotationId:firstRotation.rotationId,currentOwnerKeyId:firstRotation.currentOwnerKeyId,newOwnerKeyId:firstRotation.newOwnerKeyId,issuedAtMs:19_000,expiresAtMs:25_000};
  assert.throws(()=>f.auth.activateKeyRotation({envelope:activation,ownerSignature:signEnvelope(activation,f.privateKeyPem,"OWNER_KEY_ROTATION"),nowMs:20_000}),{code:"OWNER_ROTATION_NOT_PENDING"});
 });
+
+test("fails closed when bootstrap config is not present in the persisted owner-key history",t=>{
+ const f=fixture(t),foreign=crypto.generateKeyPairSync("ed25519");
+ const foreignPem=foreign.publicKey.export({type:"spki",format:"pem"});
+ assert.throws(()=>createOwnerAuthorization({dbPath:f.auth.file,ownerPublicKeyPem:foreignPem}),{code:"OWNER_BOOTSTRAP_KEY_UNKNOWN"});
+});
+test("creates the owner authorization SQLite file with restrictive permissions",t=>{
+ const f=fixture(t);
+ const mode=fs.statSync(f.auth.file).mode & 0o777;
+ if(process.platform!=="win32")assert.equal(mode,0o600);
+});
