@@ -55,6 +55,11 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       owner_key_id TEXT PRIMARY KEY, window_started_at_ms INTEGER NOT NULL,
       issued_count INTEGER NOT NULL CHECK(issued_count >= 0)
     );
+    CREATE TABLE IF NOT EXISTS owner_recovery_request_ledger (
+      request_id TEXT PRIMARY KEY, recovery_key_id TEXT NOT NULL,
+      expires_at_ms INTEGER NOT NULL, consumed_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS owner_recovery_request_ledger_expiry_idx ON owner_recovery_request_ledger(expires_at_ms);
     CREATE TABLE IF NOT EXISTS owner_recovery_audit (
       event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, old_owner_key_id TEXT NOT NULL,
       new_owner_key_id TEXT NOT NULL, recovery_key_ids_json TEXT NOT NULL,
@@ -119,17 +124,24 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
     const stillActive = db.prepare("SELECT status FROM owner_recovery_keys WHERE key_id=?")
       .get(requestEnvelope.recoveryKeyId);
     if (!stillActive || stillActive.status !== "ACTIVE") fail("OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID");
-    const challenge = createChallenge({ nowMs: current });
+    const challenge = createChallenge({ nowMs: current, requestId: requestEnvelope.requestId, recoveryKeyId: requestEnvelope.recoveryKeyId, requestExpiresAtMs: requestEnvelope.expiresAtMs });
     return { ...challenge, requestId: requestEnvelope.requestId };
   }
 
-  function createChallenge({ nowMs } = {}) {
+  function createChallenge({ nowMs, requestId, recoveryKeyId, requestExpiresAtMs } = {}) {
     const current = Number.isSafeInteger(nowMs) ? nowMs : Number(now());
     const challengeId = crypto.randomUUID(), nonce = crypto.randomBytes(32).toString("base64url");
     const expiresAtMs = current + MAX_TTL_MS;
     db.exec("BEGIN IMMEDIATE");
     try {
       const owner = activeOwner();
+      if (requestId !== undefined) {
+        if (typeof requestId !== "string" || !UUID.test(requestId) || typeof recoveryKeyId !== "string" ||
+            !Number.isSafeInteger(requestExpiresAtMs) || requestExpiresAtMs <= current) fail("OWNER_RECOVERY_CHALLENGE_REQUEST_INVALID");
+        db.prepare("DELETE FROM owner_recovery_request_ledger WHERE expires_at_ms <= ?").run(current - CLOCK_SKEW_MS);
+        db.prepare("INSERT INTO owner_recovery_request_ledger(request_id,recovery_key_id,expires_at_ms,consumed_at_ms) VALUES(?,?,?,?)")
+          .run(requestId,recoveryKeyId,requestExpiresAtMs,current);
+      }
       const activeCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_keys WHERE status='ACTIVE'").get().count);
       if (activeCount !== 3) fail("OWNER_RECOVERY_SET_NOT_READY");
       db.prepare("UPDATE owner_recovery_challenges SET state='EXPIRED' WHERE state='PENDING' AND expires_at_ms<=?").run(current);
@@ -150,7 +162,11 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
         .run(owner.key_id,windowStartedAtMs,issuedCount + 1);
       db.exec("COMMIT");
       return { schema: CHALLENGE_SCHEMA, audience: AUDIENCE, challengeId, nonce, ownerKeyId: owner.key_id, issuedAtMs: current, expiresAtMs };
-    } catch (error) { try { db.exec("ROLLBACK"); } catch {} throw error; }
+    } catch (error) {
+      try { db.exec("ROLLBACK"); } catch {}
+      if (String(error.message).includes("UNIQUE")) fail("OWNER_RECOVERY_CHALLENGE_REQUEST_REPLAY");
+      throw error;
+    }
   }
 
   // Two distinct recovery keys plus proof-of-possession from the replacement owner key.
