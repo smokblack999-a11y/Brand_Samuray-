@@ -402,16 +402,21 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
 
-const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
-server.requestTimeout = REQUEST_TIMEOUT_MS;
-server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
+function startServer() {
+  const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
-function shutdown(signal) {
-  console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10000).unref();
+  function shutdown(signal) {
+    console.log(JSON.stringify({ event: "shutdown", signal }));
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  return server;
 }
-process.once("SIGTERM", () => shutdown("SIGTERM"));
-process.once("SIGINT", () => shutdown("SIGINT"));
 
-module.exports = { app, server, analyze };
+const server = require.main === module ? startServer() : null;
+
+module.exports = { app, server, analyze, startServer };
