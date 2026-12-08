@@ -177,6 +177,7 @@ function analyzeDocument(doc, options = {}) {
     totalInspected: nodes.length,
     totalVisibleSemanticElements: elements.length,
     unnamedCount: unnamed.length,
+    computationFailures: elements.filter(item => Boolean(item.computationError)).length,
     countsByRole,
     elements
   };
