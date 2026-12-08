@@ -6,16 +6,9 @@ adb shell settings put global verifier_verify_adb_installs 0 || true
 adb shell settings put global verifier_timeout 300000 || true
 adb shell settings put global verifier_default_response 1 || true
 
-WHATSAPP_TEST_EXIT=0
-if "$GITHUB_WORKSPACE/android/gradlew" -p "$GITHUB_WORKSPACE/android" :samurai-whatsapp:connectedDebugAndroidTest --stacktrace; then
-  echo "WhatsApp instrumentation tests: passed"
-else
-  WHATSAPP_TEST_EXIT=$?
-  echo "WhatsApp instrumentation tests: failed (exit $WHATSAPP_TEST_EXIT)"
-fi
-
 mkdir -p "$GITHUB_WORKSPACE/artifacts/diagnostics"
 LAUNCHER_TEST_EXIT=0
+WHATSAPP_TEST_EXIT=0
 
 # Internal launcher screens are intentionally not exported. Navigate to them
 # through the actual HOME UI rather than weakening Android component security.
@@ -23,6 +16,11 @@ tap_card() {
   local label="$1" xml="/tmp/samurai-window.xml" bounds coords
   adb shell uiautomator dump /sdcard/samurai-window.xml >/dev/null
   adb pull /sdcard/samurai-window.xml "$xml" >/dev/null
+  if grep -Eiq "isn.t responding|not responding" "$xml"; then
+    echo "Android system/app ANR dialog detected before tapping $label"
+    cat "$xml"
+    return 1
+  fi
   bounds="$(python3 - "$xml" "$label" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -54,7 +52,7 @@ PY
 assert_activity() {
   local expected="$1" state
   state="$(adb shell dumpsys activity activities)"
-  if ! echo "$state" | grep -E "mResumedActivity:.*${expected}|topResumedActivity=ActivityRecord.*${expected}" >/dev/null; then
+  if ! echo "$state" | grep -E "(mResumedActivity:|topResumedActivity=ActivityRecord).*${expected}" >/dev/null; then
     echo "Expected activity is not the resumed activity: $expected"
     echo "$state" | grep -E "mResumedActivity|topResumedActivity" || true
     echo "$state" | tail -60 || true
@@ -96,6 +94,16 @@ if ! smoke_test_launcher "$GITHUB_WORKSPACE/android/samurai-launcher/build/outpu
 fi
 if ! smoke_test_launcher "$GITHUB_WORKSPACE/android/samurai-launcher/build/outputs/apk/preview/samurai-launcher-preview.apk" "com.samurai.launcher.preview" "launcher-preview"; then
   LAUNCHER_TEST_EXIT=1
+fi
+
+# Run launcher UI acceptance before the heavier WhatsApp instrumentation suite.
+# This avoids carrying system-server/CPU pressure from instrumentation tests
+# into the UI smoke test and producing false ANR dialogs on the emulator.
+if "$GITHUB_WORKSPACE/android/gradlew" -p "$GITHUB_WORKSPACE/android" :samurai-whatsapp:connectedDebugAndroidTest --stacktrace; then
+  echo "WhatsApp instrumentation tests: passed"
+else
+  WHATSAPP_TEST_EXIT=$?
+  echo "WhatsApp instrumentation tests: failed (exit $WHATSAPP_TEST_EXIT)"
 fi
 
 adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true
