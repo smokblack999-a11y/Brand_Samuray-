@@ -86,3 +86,23 @@ test("keeps the fallback explicitly opt-in when a DOM document is present", () =
   assert.equal(result.mode, "fallback-subset");
   assert.equal(result.elements[0].name, "Continue");
 });
+
+
+test("fallback resolves aria-describedby IDREF text instead of exposing raw IDs", () => {
+  const help = element("p", {}, { textContent: "Use at least eight characters." });
+  const doc = { getElementById(id) { return id === "help" ? help : null; } };
+  const input = element("input", { type: "text", "aria-describedby": "help", "aria-description": "Lower priority" }, { ownerDocument: doc });
+  const result = analyzeElement(input, { document: doc, useW3CPrototype: false });
+  assert.equal(result.description, "Use at least eight characters.");
+});
+
+test("fallback applies aria-description before title and avoids duplicating title used as name", () => {
+  const first = element("button", { "aria-description": "Saves current changes", title: "Tooltip" });
+  const firstResult = analyzeElement(first, { useW3CPrototype: false });
+  assert.equal(firstResult.description, "Saves current changes");
+
+  const second = element("button", { title: "Close dialog" });
+  const secondResult = analyzeElement(second, { useW3CPrototype: false });
+  assert.equal(secondResult.name, "Close dialog");
+  assert.equal(secondResult.description, "");
+});
