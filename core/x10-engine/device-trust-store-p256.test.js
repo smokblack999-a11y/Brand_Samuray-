@@ -68,3 +68,13 @@ test("migrates existing trust database rows as Ed25519 without changing their id
  const migrated=createDeviceTrustStore(file);
  try{assert.equal(migrated.getDevice("legacy").key_algorithm,"ED25519");assert.equal(migrated.getDevice("legacy").key_id,kid)}finally{migrated.close()}
 });
+
+
+test("approval after verified proof expiry is durably rejected and remains expired",t=>{
+ const {store}=setup(t),k=p256(),c=store.createPairingChallenge({ownerId:"owner",nowMs:1000,ttlMs:30000}),e=identityEnvelope(c,DEVICE),signature=signIdentity(e,k.pair.privateKey);
+ store.submitPairingProof({challengeId:c.challengeId,deviceId:DEVICE,publicKeyX509Base64Url:k.publicKeyX509Base64Url,signature,nowMs:2000});
+ assert.throws(()=>store.approvePairingChallenge({challengeId:c.challengeId,ownerId:"owner",nowMs:c.expiresAtMs}),{code:"PAIRING_CHALLENGE_EXPIRED"});
+ assert.equal(store.getPairingChallenge(c.challengeId).status,"EXPIRED");
+ assert.throws(()=>store.approvePairingChallenge({challengeId:c.challengeId,ownerId:"owner",nowMs:c.expiresAtMs+1}),{code:"PAIRING_CHALLENGE_EXPIRED"});
+ assert.equal(store.getDevice(DEVICE),null);
+});
