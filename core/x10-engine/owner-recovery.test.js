@@ -74,7 +74,7 @@ test("rejects one signer, duplicate signer, forged proof and reused challenge",t
  assert.throws(()=>f.manager.recover({challenge,proofEnvelope:proof,recoverySignatures:[{keyId,signature:sig},{keyId,signature:sig}],newOwnerPublicKeyPem:nextPublic,newOwnerProofSignature:signEnvelope(proof,nextPrivate,"OWNER_RECOVERY"),nowMs:11_000}),{code:"OWNER_RECOVERY_THRESHOLD_NOT_MET"});
  const valid=f.recovery.slice(0,2).map(key=>({keyId:require("./owner-authorization").publicKeyInfo(key.publicKeyPem).keyId,signature:signEnvelope(proof,key.privateKeyPem,"OWNER_RECOVERY")}));
  f.manager.recover({challenge,proofEnvelope:proof,recoverySignatures:valid,newOwnerPublicKeyPem:nextPublic,newOwnerProofSignature:signEnvelope(proof,nextPrivate,"OWNER_RECOVERY"),nowMs:11_000});
- assert.throws(()=>f.manager.recover({challenge,proofEnvelope:proof,recoverySignatures:valid,newOwnerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),newOwnerProofSignature:signEnvelope(proof,nextPrivate,"OWNER_RECOVERY"),nowMs:11_000}),{code:"OWNER_RECOVERY_CHALLENGE_USED_OR_EXPIRED"});
+ assert.throws(()=>f.manager.recover({challenge,proofEnvelope:proof,recoverySignatures:valid,newOwnerPublicKeyPem:nextPublic,newOwnerProofSignature:signEnvelope(proof,nextPrivate,"OWNER_RECOVERY"),nowMs:11_000}),{code:"OWNER_RECOVERY_CHALLENGE_USED_OR_EXPIRED"});
 });
 test("recovery challenge expires and cannot be replayed after expiry",t=>{
  const f=fixture(t);enroll(f);
