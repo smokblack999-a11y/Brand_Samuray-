@@ -125,7 +125,7 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       .get(requestEnvelope.recoveryKeyId);
     if (!stillActive || stillActive.status !== "ACTIVE") fail("OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID");
     const challenge = createChallenge({ nowMs: current, requestId: requestEnvelope.requestId, recoveryKeyId: requestEnvelope.recoveryKeyId, requestExpiresAtMs: requestEnvelope.expiresAtMs });
-    return { ...challenge, requestId: requestEnvelope.requestId };
+    return challenge;
   }
 
   function createChallenge({ nowMs, requestId, recoveryKeyId, requestExpiresAtMs } = {}) {
