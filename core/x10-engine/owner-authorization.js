@@ -12,7 +12,7 @@ const CLOCK_SKEW_MS = 5_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function fail(code) { const error = new Error(code); error.code = code; throw error; }
 function publicKeyInfo(pem) {
-  if (typeof pem !== "string" || pem.length < 1 || pem.length > 8192) fail("OWNER_PUBLIC_KEY_INVALID");
+  if (typeof pem !== "string" || pem.length < 1 || pem.length > 8192 || !/^-----BEGIN PUBLIC KEY-----[\\s\\S]+-----END PUBLIC KEY-----$/.test(pem.trim())) fail("OWNER_PUBLIC_KEY_INVALID");
   let key;
   try { key = crypto.createPublicKey(pem); } catch { fail("OWNER_PUBLIC_KEY_INVALID"); }
   if (key.type !== "public" || key.asymmetricKeyType !== "ed25519") fail("OWNER_KEY_ALGORITHM_INVALID");
@@ -22,12 +22,18 @@ function publicKeyInfo(pem) {
 function createOwnerAuthorization(options) {
   if (!options || typeof options !== "object") fail("OWNER_AUTH_CONFIG_INVALID");
   const info = publicKeyInfo(options.ownerPublicKeyPem);
+  if (options.expectedOwnerKeyId !== undefined &&
+      (typeof options.expectedOwnerKeyId !== "string" || !/^[a-f0-9]{64}$/.test(options.expectedOwnerKeyId) ||
+       options.expectedOwnerKeyId !== info.keyId)) fail("OWNER_KEY_FINGERPRINT_MISMATCH");
+  const maxLedgerRows = options.maxLedgerRows === undefined ? 250_000 : options.maxLedgerRows;
+  if (!Number.isSafeInteger(maxLedgerRows) || maxLedgerRows < 1 || maxLedgerRows > 1_000_000) fail("OWNER_LEDGER_LIMIT_INVALID");
   if (typeof options.dbPath !== "string" || !options.dbPath) fail("OWNER_AUTH_DB_PATH_INVALID");
   const file = path.resolve(options.dbPath);
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   const db = new DatabaseSync(file);
   db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE;");
   db.exec("CREATE TABLE IF NOT EXISTS owner_request_ledger (request_id TEXT PRIMARY KEY, owner_key_id TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, body_sha256 TEXT NOT NULL, issued_at_ms INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL, consumed_at_ms INTEGER NOT NULL);");
+  db.exec("CREATE INDEX IF NOT EXISTS owner_request_ledger_expiry_idx ON owner_request_ledger(expires_at_ms);");
   try { fs.chmodSync(file,0o600); } catch {}
   const now = typeof options.now === "function" ? options.now : () => Date.now();
 
@@ -55,7 +61,9 @@ function createOwnerAuthorization(options) {
 
     db.exec("BEGIN IMMEDIATE");
     try {
-      db.prepare("DELETE FROM owner_request_ledger WHERE expires_at_ms < ?").run(current - MAX_TTL_MS);
+      db.prepare("DELETE FROM owner_request_ledger WHERE expires_at_ms <= ?").run(current - CLOCK_SKEW_MS);
+      const ledgerCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_request_ledger").get().count);
+      if (ledgerCount >= maxLedgerRows) fail("OWNER_LEDGER_CAPACITY");
       db.prepare("INSERT INTO owner_request_ledger(request_id,owner_key_id,method,path,body_sha256,issued_at_ms,expires_at_ms,consumed_at_ms) VALUES(?,?,?,?,?,?,?,?)")
         .run(envelope.requestId,info.keyId,envelope.method,envelope.path,envelope.bodySha256,envelope.issuedAtMs,envelope.expiresAtMs,current);
       db.exec("COMMIT");
@@ -66,11 +74,11 @@ function createOwnerAuthorization(options) {
     }
     return { authorized:true, ownerId:"ed25519:"+info.keyId, ownerKeyId:info.keyId, requestId:envelope.requestId };
   }
-  function health() { return {ok:true,backend:"sqlite",ownerKeyId:info.keyId,ledger:"durable-one-time"}; }
+  function health() { return {ok:true,backend:"sqlite",ownerKeyId:info.keyId,ledger:"durable-one-time",maxLedgerRows}; }
   return { authorize, health, close:()=>db.close(), file };
 }
 function createOwnerRequestEnvelope({ ownerPublicKeyPem, requestId=crypto.randomUUID(), method, path:requestPath, bodySha256, issuedAtMs, expiresAtMs }) {
   const info = publicKeyInfo(ownerPublicKeyPem);
   return { schema:SCHEMA,audience:AUDIENCE,ownerKeyId:info.keyId,requestId,method,path:requestPath,bodySha256,issuedAtMs,expiresAtMs };
 }
-module.exports = { SCHEMA, AUDIENCE, MAX_TTL_MS, createOwnerAuthorization, createOwnerRequestEnvelope, publicKeyInfo };
+module.exports = { SCHEMA, AUDIENCE, MAX_TTL_MS, CLOCK_SKEW_MS, createOwnerAuthorization, createOwnerRequestEnvelope, publicKeyInfo };
