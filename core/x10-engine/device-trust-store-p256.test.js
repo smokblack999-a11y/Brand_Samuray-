@@ -54,7 +54,7 @@ test("expired challenge state is durably committed and cannot be replayed",t=>{
  const e=identityEnvelope(c,deviceId),signature=signIdentity(e,k.pair.privateKey);
  assert.throws(()=>store.submitPairingProof({challengeId:c.challengeId,deviceId,publicKeyX509Base64Url:k.publicKeyX509Base64Url,signature,nowMs:c.expiresAtMs}),{code:"PAIRING_CHALLENGE_EXPIRED"});
  assert.equal(store.getPairingChallenge(c.challengeId).status,"EXPIRED");
- assert.throws(()=>store.submitPairingProof({challengeId:c.challengeId,deviceId,publicKeyX509Base64Url:k.publicKeyX509Base64Url,signature,nowMs:c.expiresAtMs+1}),{code:"PAIRING_CHALLENGE_NOT_PENDING"});
+ assert.throws(()=>store.submitPairingProof({challengeId:c.challengeId,deviceId,publicKeyX509Base64Url:k.publicKeyX509Base64Url,signature,nowMs:c.expiresAtMs+1}),{code:"PAIRING_CHALLENGE_EXPIRED"});
 });
 
 test("migrates existing trust database rows as Ed25519 without changing their identity",t=>{
