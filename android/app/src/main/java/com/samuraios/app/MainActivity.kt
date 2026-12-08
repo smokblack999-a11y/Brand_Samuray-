@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private var boundCamera: androidx.camera.core.Camera? = null
     private var selectedPhoto: File? = null
+    // Kept in memory only; never persisted or uploaded by this bridge.
+    private var lastAccessibilitySnapshot: String? = null
     private var cameraExecutor: ExecutorService? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -133,6 +135,23 @@ class MainActivity : ComponentActivity() {
             text = "СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ"
             setOnClickListener { saveCoreUrl() }
         })
+        root.addView(TextView(this).apply {
+            text = "Browser UI snapshot: доступ только после ручного включения службы специальных возможностей. Снимок остаётся в памяти приложения; поля ввода и пароли редактируются."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 10, 0, 4)
+        })
+        root.addView(Button(this).apply {
+            text = "СНЯТЬ UI SNAPSHOT · READ-ONLY"
+            setOnClickListener { captureAccessibilitySnapshot() }
+        })
+        root.addView(Button(this).apply {
+            text = "ОЧИСТИТЬ UI SNAPSHOT"
+            setOnClickListener {
+                lastAccessibilitySnapshot = null
+                outputText.text = "Локальный UI snapshot очищен из памяти приложения."
+            }
+        })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         val cameraFrame = FrameLayout(this)
         cameraFrame.addView(previewView, FrameLayout.LayoutParams(-1, -1))
@@ -162,6 +181,25 @@ class MainActivity : ComponentActivity() {
         outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
         root.addView(outputText)
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun captureAccessibilitySnapshot() {
+        val snapshot = SamuraiAccessibilityService.captureSnapshot()
+        if (!snapshot.optBoolean("ok", false)) {
+            val error = snapshot.optString("error", "ACCESSIBILITY_CAPTURE_FAILED")
+            outputText.text = if (error == "ACCESSIBILITY_SERVICE_NOT_ENABLED") {
+                "BLOCKED: служба не включена. Открой Настройки Android → Специальные возможности → Установленные приложения → SamuraiOS UI Snapshot и включи её вручную. Затем вернись и повтори снимок."
+            } else {
+                "BLOCKED: $error"
+            }
+            return
+        }
+
+        lastAccessibilitySnapshot = snapshot.toString()
+        val count = snapshot.optInt("nodeCount", 0)
+        val packageName = snapshot.optString("packageName", "unknown")
+        val truncated = snapshot.optBoolean("truncated", false)
+        outputText.text = "READ-ONLY UI SNAPSHOT READY\nПакет: $packageName\nУзлов: $count\nОграничен: $truncated\n\nДанные остаются только в памяти приложения. Сеть, сервер, диск и AI не используются. Поля ввода/пароли не читаются."
     }
 
     private fun startCamera() {
