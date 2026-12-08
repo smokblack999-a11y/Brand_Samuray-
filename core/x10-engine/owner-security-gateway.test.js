@@ -169,3 +169,81 @@ test("owner gateway fails closed when owner authorization is not configured", as
   assert.equal(response.status, 503);
   assert.equal(response.body.error.code, "OWNER_AUTH_NOT_CONFIGURED");
 });
+
+
+test("Core server mounts the owner gateway and fails closed without owner configuration", async t => {
+  const { spawn } = require("node:child_process");
+  const net = require("node:net");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-core-gateway-smoke-"));
+  const portServer = net.createServer();
+  await new Promise((resolve, reject) => {
+    portServer.once("error", reject);
+    portServer.listen(0, "127.0.0.1", resolve);
+  });
+  const port = portServer.address().port;
+  await new Promise(resolve => portServer.close(resolve));
+
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: path.resolve(__dirname, ".."),
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      PORT: String(port),
+      DATA_DIR: dir,
+      CORE_API_KEY: "gateway-smoke-test-key",
+      TELEGRAM_WEBHOOK_SECRET: "gateway-smoke-test-webhook",
+      SAMURAI_OWNER_PUBLIC_KEY_PEM: "",
+      SAMURAI_OWNER_KEY_ID: "",
+      SAMURAI_OWNER_AUTH_DB_PATH: ""
+    },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", chunk => { output += chunk; });
+  child.stderr.on("data", chunk => { output += chunk; });
+  t.after(async () => {
+    if (child.exitCode === null) child.kill("SIGTERM");
+    if (child.exitCode === null) await new Promise(resolve => child.once("exit", resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const deadline = Date.now() + 10_000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error("Core exited before startup: " + output);
+    try {
+      const response = await new Promise((resolve, reject) => {
+        const req = http.get(`http://127.0.0.1:${port}/health`, res => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode));
+        });
+        req.on("error", reject);
+      });
+      if (response === 200) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, "Core did not become ready: " + output);
+
+  const response = await new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: "127.0.0.1", port,
+      path: "/api/x10/owner/key-rotation/stage",
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": 2 }
+    }, res => {
+      const chunks = [];
+      res.on("data", chunk => chunks.push(chunk));
+      res.on("end", () => resolve({
+        status: res.statusCode,
+        body: JSON.parse(Buffer.concat(chunks).toString("utf8"))
+      }));
+    });
+    req.on("error", reject);
+    req.end("{}");
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error.code, "OWNER_AUTH_NOT_CONFIGURED");
+});
