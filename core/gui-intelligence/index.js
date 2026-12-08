@@ -1,5 +1,7 @@
 "use strict";
 
+const accnameAdapter = require("./accname-adapter");
+
 /**
  * SAMURAI GUI Intelligence V1
  * Read-only semantic UI inspection. No clicks, network calls, or form submission.
@@ -116,16 +118,23 @@ function analyzeElement(node, options = {}) {
   if (!node || node.nodeType !== 1) throw new TypeError("element_node_required");
   const doc = options.document || node.ownerDocument || null;
   const win = options.window || (doc && doc.defaultView) || null;
-  const computeName = typeof options.computeAccessibleName === "function" ? options.computeAccessibleName : null;
+  const computeName = typeof options.computeAccessibleName === "function"
+    ? options.computeAccessibleName
+    : (doc && options.useW3CPrototype !== false ? (element) => accnameAdapter.computeAccessibleName(element, { document: doc }) : null);
   let naming;
   if (computeName) {
     const computed = computeName(node);
-    naming = {
-      name: cleanText(computed && computed.name),
-      source: "injected-w3c-accname",
-      evidence: [{ source: "external-accname-computation" }],
-      description: cleanText(computed && (computed.desc || computed.description))
-    };
+    if (computed && !computed.error) {
+      naming = {
+        name: cleanText(computed.name),
+        source: computed.source ? "whatsock-accname-prototype-" + computed.version : "injected-w3c-accname",
+        evidence: [{ source: computed.source || "external-accname-computation", version: computed.version || null, sourceBlob: computed.sourceBlob || null }],
+        description: cleanText(computed.desc || computed.description)
+      };
+    } else {
+      naming = fallbackName(node, doc);
+      naming.error = computed && computed.error ? cleanText(computed.error) : "accname_computation_failed";
+    }
   } else {
     naming = fallbackName(node, doc);
     naming.description = getAttr(node, "aria-description") || getAttr(node, "aria-describedby");
@@ -161,7 +170,7 @@ function analyzeDocument(doc, options = {}) {
   return {
     schemaVersion: "1.0",
     engine: "samurai-gui-intelligence",
-    mode: options.computeAccessibleName ? "injected-accname" : "fallback-subset",
+    mode: options.computeAccessibleName ? "injected-accname" : (options.useW3CPrototype !== false ? "whatsock-prototype-2.64-when-dom-available" : "fallback-subset"),
     readOnly: true,
     truncated: nodes.length >= maxNodes,
     totalInspected: nodes.length,
