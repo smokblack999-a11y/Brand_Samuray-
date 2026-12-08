@@ -146,6 +146,10 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { loadLastAccessibilitySnapshot() }
         })
         root.addView(Button(this).apply {
+            text = "ОТПРАВИТЬ SNAPSHOT В CORE"
+            setOnClickListener { confirmSendSnapshotToCore() }
+        })
+        root.addView(Button(this).apply {
             text = "ОЧИСТИТЬ UI SNAPSHOT"
             setOnClickListener {
                 lastAccessibilitySnapshot = null
@@ -202,6 +206,41 @@ class MainActivity : ComponentActivity() {
         val packageName = snapshot.optString("packageName", "unknown")
         val truncated = snapshot.optBoolean("truncated", false)
         outputText.text = "READ-ONLY BROWSER SNAPSHOT READY\nПакет: $packageName\nУзлов: $count\nОграничен: $truncated\n\nСнимок хранится только в памяти. Он не отправлялся на сервер и не передавался AI. Поля ввода и пароли отредактированы."
+    }
+
+    private fun confirmSendSnapshotToCore() {
+        val payload = lastAccessibilitySnapshot
+        if (payload.isNullOrBlank()) {
+            outputText.text = "BLOCKED: сначала загрузи последний браузерный snapshot."
+            return
+        }
+        if (coreUrl.isBlank() || coreApiKey.isBlank()) {
+            outputText.text = "BLOCKED: настрой HTTPS Core URL и введи CORE_API_KEY, затем нажми «СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ»."
+            return
+        }
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Отправить снимок в SAMURAI Core?")
+            .setMessage("Будут переданы видимый текст браузера и метаданные интерфейса на настроенный HTTPS-сервер. Поля ввода и пароли отредактированы. Содержимое страницы считается недоверенными данными. Продолжить?")
+            .setNegativeButton("ОТМЕНА", null)
+            .setPositiveButton("ОТПРАВИТЬ") { _, _ ->
+                apiPost("/api/gui/intelligence/android-snapshot", payload) { result ->
+                    mainHandler.post {
+                        try {
+                            val response = org.json.JSONObject(result)
+                            if (response.optBoolean("ok", false)) {
+                                val snapshot = response.optJSONObject("snapshot")
+                                outputText.text = "CORE ACCEPTED SNAPSHOT\nУзлов: ${snapshot?.optInt("nodeCount", 0) ?: 0}\nПолучен сервером. Дальнейший AI-анализ не запускался."
+                            } else {
+                                outputText.text = result
+                            }
+                        } catch (_: Exception) {
+                            outputText.text = result
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun startCamera() {
