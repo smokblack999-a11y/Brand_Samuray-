@@ -34,6 +34,9 @@ This is an on-demand, read-only Android accessibility-tree capture path for Chro
 
 Node records contain className, a coarse inferred role, packageName, viewId, text, contentDescription, redaction flags, interaction-state flags, depth, and screen bounds. Role inference is heuristic and must not be represented as a browser-computed ARIA role.
 
+
+The system accessibility button is optional on Android device implementations. The app checks whether it is available and reports a blocked state if it is not; no alternate capture mechanism is implemented in V1.
+
 ## Known limitations
 
 - This is a platform accessibility snapshot, not a browser DOM snapshot.
