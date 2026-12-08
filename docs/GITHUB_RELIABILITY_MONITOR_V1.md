@@ -8,7 +8,7 @@
 
 **CODE EXISTS**: append-only local JSONL incident journal, incident lifecycle reconstruction, duplicate-snapshot suppression, and protected incident-list endpoint.
 
-**NOT IMPLEMENTED**: scheduler, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run. Unit tests are authored but have not been executed in this session.
+**NOT IMPLEMENTED**: scheduler, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run. GitHub Actions test jobs passed on commit `bd461064fd2bd18c9352514cd61ea4bf767cfa75` (Core CI and Core X22 CI); the Docker image build and Android Debug APK build/verification also passed. This does not verify a local Termux run, installation on a Samsung A54, or live provider/API behavior.
 
 ## Two independent sources
 
@@ -73,7 +73,7 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 
 ## Next integration gate
 
-1. Run `node --test` in `core/` and syntax checks in CI.
-2. Add local HTTP tests for API-key rejection, rate limiting, response shape, and journal failure behavior.
+1. Add HTTP integration tests for API-key rejection, rate limiting, response shape, and journal failure behavior.
+2. Run a local Core integration check with isolated `DATA_DIR` and test credentials; verify both protected routes and failure responses.
 3. Add a supervised scheduler with explicit shutdown and polling ownership; do not use an unmanaged background timer.
 4. Add Telegram alerts with incident deduplication and recovery messages only after end-to-end delivery tests.
