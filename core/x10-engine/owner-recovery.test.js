@@ -96,17 +96,18 @@ test("caps outstanding challenges and expires stale pending rows transactionally
  f.manager.createChallenge({nowMs:10_002});
  assert.throws(()=>f.manager.createChallenge({nowMs:10_003}),{code:"OWNER_RECOVERY_PENDING_LIMIT"});
  const next=f.manager.createChallenge;
- assert.throws(()=>next.call(f.manager,{nowMs:310_001}),{code:"OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"});
- assert.equal(f.manager.health().pendingChallenges,0);
+ assert.throws(()=>next.call(f.manager,{nowMs:310_003}),{code:"OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"});
+ f.manager.createChallenge({nowMs:910_003});
+ assert.equal(f.manager.health().pendingChallenges,1);
 });
 test("challenge rate limit is durable across independent SQLite manager instances",t=>{
  const f=fixture(t);enroll(f);
  f.manager.createChallenge({nowMs:10_000});
  f.manager.createChallenge({nowMs:10_001});
  f.manager.createChallenge({nowMs:10_002});
- const second=createOwnerRecovery({dbPath:f.dbPath,now:()=>310_001});
+ const second=createOwnerRecovery({dbPath:f.dbPath,now:()=>310_003});
  try {
-  assert.throws(()=>second.createChallenge({nowMs:310_001}),{code:"OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"});
+  assert.throws(()=>second.createChallenge({nowMs:310_003}),{code:"OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"});
   assert.equal(second.health().pendingChallenges,0);
  } finally { second.close(); }
 });
