@@ -1,6 +1,7 @@
 "use strict";
 
 const prototype = require("./vendor/accname-prototype");
+const { createComputationContext } = require("./computation-context");
 
 const UPSTREAM_VERSION = "2.64";
 const UPSTREAM_SOURCE = "WhatSock/w3c-alternative-text-computation";
@@ -14,7 +15,8 @@ function computeAccessibleName(node, options = {}) {
 
   let result;
   try {
-    result = prototype.calcNames(node, null, false, { document });
+    const computationContext = createComputationContext(node, document);
+    result = prototype.calcNames(node, null, false, { document: computationContext });
   } catch (error) {
     return { name: "", desc: "", error: String(error && error.message || error), version: UPSTREAM_VERSION };
   }
