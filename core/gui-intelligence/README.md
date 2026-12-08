@@ -18,7 +18,7 @@ No browser actions are performed. The module does not click, submit forms, read 
 
 The fallback is deliberately not described as a standards-compliant implementation.
 
-## W3C 1.2 draft audit
+## Core API snapshot endpoint\n\n`POST /api/gui/intelligence/snapshot` accepts a browser-produced normalized snapshot. It requires `X-API-Key`, is rate-limited to 20 requests per minute, and is bounded to 500 elements. It returns a sanitized structure and marks page-derived text as untrusted. It does not fetch URLs, store page data, or invoke AI providers. The Core server does not own a live browser DOM; the browser/automation runtime performs DOM inspection.\n\n## W3C 1.2 draft audit
 
 The published 4 November 2026 document is a Working Draft, not a W3C Recommendation. This implementation is not certified against the full draft. Known gaps in the vendored prototype include explicit traversal of attached Shadow DOM roots and assigned slot nodes. The GUI analyzer also does not yet provide full role-name prohibition tables, generated CSS content parity, or full browser accessibility-tree parity.
 
