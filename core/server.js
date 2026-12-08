@@ -17,9 +17,14 @@ const { createEngine } = require("./x10-engine/engine");
 const { createOwnerAuthorizationFromEnv } = require("./x10-engine/owner-authorization-config");
 const { createOwnerRecovery } = require("./x10-engine/owner-recovery");
 const { createOwnerSecurityRouter } = require("./x10-engine/owner-security-gateway");
+const { createDeviceTrustStore } = require("./x10-engine/device-trust-store");
+const { createDevicePairingRouter } = require("./x10-engine/device-pairing-gateway");
 const ownerAuthRuntime = createOwnerAuthorizationFromEnv();
 const ownerRecoveryRuntime = ownerAuthRuntime.configured
   ? createOwnerRecovery({ dbPath: process.env.SAMURAI_OWNER_AUTH_DB_PATH })
+  : null;
+const deviceTrustRuntime = ownerAuthRuntime.configured
+  ? createDeviceTrustStore(process.env.SAMURAI_DEVICE_TRUST_DB_PATH || path.join(__dirname, "data", "device-trust.sqlite"))
   : null;
 const ownerSecurityRouter = createOwnerSecurityRouter({
   authorization: ownerAuthRuntime.authorization,
@@ -90,6 +95,10 @@ app.use((req, res, next) => {
 });
 
 app.use("/api/x10/owner", ownerSecurityRouter);
+app.use("/api/x10/devices", createDevicePairingRouter({
+  authorization: ownerAuthRuntime.authorization,
+  deviceTrustStore: deviceTrustRuntime
+}));
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
@@ -437,6 +446,7 @@ server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
   server.close(() => {
+    try { deviceTrustRuntime?.close(); } catch {}
     try { ownerRecoveryRuntime?.close(); } catch {}
     try { ownerAuthRuntime.authorization?.close(); } catch {}
     process.exit(0);
