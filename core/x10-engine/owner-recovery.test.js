@@ -166,3 +166,10 @@ test("separate Node processes cannot exceed the shared recovery challenge issuan
  const verify=createOwnerRecovery({dbPath:f.dbPath,now:()=>10_000});
  try{assert.equal(verify.health().pendingChallenges,3);}finally{verify.close();}
 });
+
+test("fails closed when the wall clock moves backwards across the rate window",t=>{
+ const f=fixture(t);enroll(f);
+ f.manager.createChallenge({nowMs:10_000});
+ assert.throws(()=>f.manager.createChallenge({nowMs:9_999}),{code:"OWNER_RECOVERY_CLOCK_ROLLBACK"});
+ assert.equal(f.manager.health().pendingChallenges,1);
+});
