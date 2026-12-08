@@ -42,8 +42,9 @@ test("rejects expired, overlong, malformed and foreign-owner envelopes",t=>{
  assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:10_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
  assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:50_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
  const other=crypto.generateKeyPairSync("ed25519");
- const foreign=createOwnerRequestEnvelope({ownerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),method:"POST",path:"/api/x10/pairing/approve",bodySha256:"a".repeat(64),issuedAtMs:9_000,expiresAtMs:20_000});
- assert.throws(()=>f.auth.authorize({...request(f),envelope:foreign}),{code:"OWNER_ENVELOPE_BINDING_INVALID"});
+ const foreignRawBody=Buffer.from('{"challengeId":"abc"}');
+ const foreign=createOwnerRequestEnvelope({ownerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),method:"POST",path:"/api/x10/pairing/approve",bodySha256:crypto.createHash("sha256").update(foreignRawBody).digest("hex"),issuedAtMs:9_000,expiresAtMs:20_000});
+ assert.throws(()=>f.auth.authorize({...request(f),envelope:foreign,rawBody:foreignRawBody}),{code:"OWNER_KEY_NOT_ACTIVE"});
 });
 test("health exposes the pinned key fingerprint without exposing private material",t=>{
  const f=fixture(t);const health=f.auth.health();
