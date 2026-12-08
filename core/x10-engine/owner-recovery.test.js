@@ -111,3 +111,52 @@ test("challenge rate limit is durable across independent SQLite manager instance
   assert.equal(second.health().pendingChallenges,0);
  } finally { second.close(); }
 });
+
+
+test("separate Node processes cannot exceed the shared recovery challenge issuance cap",async t=>{
+ const {spawn}=require("node:child_process");
+ const f=fixture(t);enroll(f);
+ f.manager.close();
+ const gatePath=path.join(path.dirname(f.dbPath),"recovery-start.gate");
+ const payloadPath=path.join(path.dirname(f.dbPath),"recovery-input.json");
+ fs.writeFileSync(payloadPath,JSON.stringify({dbPath:f.dbPath}),{mode:0o600});
+ const childSource=[
+  "const fs=require('node:fs');",
+  "const {createOwnerRecovery}=require('./owner-recovery');",
+  "const input=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));",
+  "const manager=createOwnerRecovery({dbPath:input.dbPath,now:()=>10000});",
+  "fs.writeFileSync(process.argv[2],'ready');",
+  "const gate=process.argv[3],wait=new Int32Array(new SharedArrayBuffer(4)),deadline=Date.now()+10000;",
+  "while(!fs.existsSync(gate)){if(Date.now()>deadline)throw new Error('BARRIER_TIMEOUT');Atomics.wait(wait,0,0,5);}",
+  "try{const c=manager.createChallenge({nowMs:10000});process.stdout.write(JSON.stringify({outcome:'accepted',challengeId:c.challengeId}));}",
+  "catch(error){process.stdout.write(JSON.stringify({outcome:'rejected',code:error.code||'UNEXPECTED_ERROR'}));}",
+  "finally{manager.close();}"
+ ].join("");
+ const children=[];
+ const launch=index=>new Promise((resolve,reject)=>{
+  const readyPath=path.join(path.dirname(f.dbPath),"recovery-child-"+index+".ready");
+  const child=spawn(process.execPath,["-e",childSource,payloadPath,readyPath,gatePath],{cwd:__dirname});
+  let stdout="",stderr="";
+  child.stdout.setEncoding("utf8");child.stderr.setEncoding("utf8");
+  child.stdout.on("data",chunk=>stdout+=chunk);child.stderr.on("data",chunk=>stderr+=chunk);
+  child.on("error",reject);
+  child.on("close",code=>{
+   if(code!==0)return reject(new Error("recovery child failed: "+stderr+" "+stdout));
+   try{resolve(JSON.parse(stdout));}catch(error){reject(new Error("invalid recovery child output: "+stdout+" "+stderr));}
+  });
+  children.push({child,readyPath});
+ });
+ t.after(()=>{for(const item of children){try{item.child.kill("SIGKILL");}catch{}}});
+ const resultsPromise=Promise.all([launch(1),launch(2),launch(3),launch(4)]);
+ const deadline=Date.now()+15_000;
+ while(children.length!==4||!children.every(item=>fs.existsSync(item.readyPath))){
+  if(Date.now()>deadline)throw new Error("RECOVERY_CHILD_PROCESSES_NOT_READY");
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ fs.writeFileSync(gatePath,"go");
+ const results=await resultsPromise;
+ assert.equal(results.filter(item=>item.outcome==="accepted").length,3,JSON.stringify(results));
+ assert.equal(results.filter(item=>item.outcome==="rejected"&&["OWNER_RECOVERY_PENDING_LIMIT","OWNER_RECOVERY_CHALLENGE_RATE_LIMITED"].includes(item.code)).length,1,JSON.stringify(results));
+ const verify=createOwnerRecovery({dbPath:f.dbPath,now:()=>10_000});
+ try{assert.equal(verify.health().pendingChallenges,3);}finally{verify.close();}
+});
