@@ -17,9 +17,9 @@ function fixture(t){
  return {auth,privateKeyPem,ownerPublicKeyPem};
 }
 function request(f,overrides={}){
- const method="POST",path="/api/x10/pairing/approve",bodySha256=crypto.createHash("sha256").update('{"challengeId":"abc"}').digest("hex");
+ const method="POST",path="/api/x10/pairing/approve",rawBody=Buffer.from('{"challengeId":"abc"}'),bodySha256=crypto.createHash("sha256").update(rawBody).digest("hex");
  const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem:f.ownerPublicKeyPem,method,path,bodySha256,issuedAtMs:9_000,expiresAtMs:20_000,...overrides});
- return {envelope,signature:signEnvelope(envelope,f.privateKeyPem,"OWNER_AUTH"),method,path,bodySha256,nowMs:10_000};
+ return {envelope,signature:signEnvelope(envelope,f.privateKeyPem,"OWNER_AUTH"),method,path,rawBody,nowMs:10_000};
 }
 test("authorizes only a correctly signed request bound to method, path and raw-body digest",t=>{
  const f=fixture(t);const r=request(f);
@@ -29,7 +29,7 @@ test("authorizes only a correctly signed request bound to method, path and raw-b
 test("rejects signature tampering, request-target mismatch and body substitution",t=>{
  const f=fixture(t);const r=request(f);
  assert.throws(()=>f.auth.authorize({...r,method:"DELETE"}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
- assert.throws(()=>f.auth.authorize({...r,bodySha256:"0".repeat(64)}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
+ assert.throws(()=>f.auth.authorize({...r,rawBody:Buffer.from("different body")}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
  assert.throws(()=>f.auth.authorize({...r,signature:(r.signature[0] === "A" ? "B" : "A")+r.signature.slice(1)}),{code:"OWNER_SIGNATURE_INVALID"});
 });
 test("durably rejects replay after reopening the SQLite ledger",t=>{
