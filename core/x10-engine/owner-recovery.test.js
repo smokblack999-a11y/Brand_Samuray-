@@ -45,6 +45,8 @@ test("rejects altered recovery set and foreign owner signature",t=>{
 test("2-of-3 recovery atomically replaces owner key and survives process restart",t=>{
  const f=fixture(t);enroll(f);
  const challenge=f.manager.createChallenge({nowMs:10_000});
+ f.manager.createChallenge({nowMs:10_001});
+ f.manager.createChallenge({nowMs:10_002});
  const next=crypto.generateKeyPairSync("ed25519");
  const nextPublic=next.publicKey.export({type:"spki",format:"pem"});
  const nextPrivate=next.privateKey.export({type:"pkcs8",format:"pem"});
@@ -53,6 +55,10 @@ test("2-of-3 recovery atomically replaces owner key and survives process restart
  const result=f.manager.recover({challenge,proofEnvelope:proof,recoverySignatures:signatures,newOwnerPublicKeyPem:nextPublic,newOwnerProofSignature:signEnvelope(proof,nextPrivate,"OWNER_RECOVERY"),nowMs:11_000});
  assert.equal(result.recovered,true);assert.equal(result.threshold,"2-of-3");
  assert.equal(f.manager.health().pendingChallenges,0);
+ const {DatabaseSync}=require("node:sqlite"),recoveryDb=new DatabaseSync(f.dbPath);
+ try {
+  assert.equal(Number(recoveryDb.prepare("SELECT COUNT(*) AS count FROM owner_recovery_challenges WHERE owner_key_id=? AND state='EXPIRED'").get(result.oldOwnerKeyId).count),2);
+ } finally { recoveryDb.close(); }
  const body=Buffer.from("{}"),digest=crypto.createHash("sha256").update(body).digest("hex");
  const requestEnvelope=createOwnerRequestEnvelope({ownerPublicKeyPem:nextPublic,method:"POST",path:"/api/x10/pairing/approve",bodySha256:digest,issuedAtMs:9_000,expiresAtMs:20_000});
  f.auth.close();
