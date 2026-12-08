@@ -60,6 +60,12 @@ test("challenge issuance requires a valid signature from one active recovery key
  assert.equal(challenge.schema,"samurai-owner-recovery-challenge/v1");
  assert.equal(challenge.requestId,requestEnvelope.requestId);
  assert.equal(f.manager.health().pendingChallenges,1);
+ assert.throws(()=>f.manager.createAuthenticatedChallenge({
+  requestEnvelope,
+  recoverySignature:signEnvelope(requestEnvelope,recoveryKey.privateKeyPem,"OWNER_RECOVERY_CHALLENGE_REQUEST"),
+  nowMs:10_000
+ }),{code:"OWNER_RECOVERY_CHALLENGE_REQUEST_REPLAY"});
+ assert.equal(f.manager.health().pendingChallenges,1);
 });
 
 test("2-of-3 recovery atomically replaces owner key and survives process restart",t=>{
