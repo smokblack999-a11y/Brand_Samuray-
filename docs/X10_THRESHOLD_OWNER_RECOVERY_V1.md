@@ -23,7 +23,7 @@ The signing purpose is domain-separated as `OWNER_RECOVERY`; signatures cannot b
 - Recovery proof requires two distinct active recovery key IDs.
 - Replacement owner key must prove possession of its private key.
 - Challenge is random, short-lived, owner-key-bound, and one-use.
-- Challenge issuance is transactionally limited to three per owner per 15-minute window, with at most three unexpired pending challenges. Counters persist in SQLite and are shared by independent Core instances using the same database.
+- Challenge issuance is transactionally limited to three per owner per 15-minute window, with at most three unexpired pending challenges. Counters persist in SQLite and are shared by independent Core instances using the same database. A concurrent four-process regression test verifies that only three challenge issuances can succeed against the shared database.
 - Key replacement and challenge consumption share one SQLite transaction.
 - Existing owner key is revoked; replacement is the sole active owner key.
 - Audit row records old/new key fingerprints, recovery signer IDs, challenge ID, and time.
