@@ -2,6 +2,8 @@
 
 ## Scope
 
+The debug build uses the separate package ID `com.samuraios.app.debug` so it can be installed alongside the existing `com.samuraios.app` build without replacing it. The release application ID remains unchanged.
+
 This is an on-demand, read-only Android accessibility-tree capture path for Chrome and Samsung Internet. It is not a DOM bridge and does not provide full W3C AccName 1.2 computation. Android exposes platform accessibility nodes; browser internals, DOM attributes, closed Shadow Roots, and cross-origin frame details are not guaranteed to be available.
 
 ## User consent and activation
