@@ -318,6 +318,12 @@ test("Core recovery routes require one recovery key for challenge and two for co
   });
   assert.equal(issued.status, 201, JSON.stringify(issued.body));
   assert.equal(issued.headers["cache-control"], "no-store");
+  const replayed = await send(url, challengePath, {
+    rawBody: Buffer.from(JSON.stringify(challengeBody)),
+    headers: { "content-type": "application/json" }
+  });
+  assert.equal(replayed.status, 409);
+  assert.equal(replayed.body.error.code, "OWNER_RECOVERY_CHALLENGE_REQUEST_REPLAY");
 
   const nextOwner = crypto.generateKeyPairSync("ed25519");
   const nextPublic = nextOwner.publicKey.export({ type: "spki", format: "pem" });
