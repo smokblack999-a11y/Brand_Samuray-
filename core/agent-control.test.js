@@ -266,3 +266,43 @@ test("X19 runtime job persists orchestrator state through proof receipt", async 
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousWrite, false);
   assert.equal(ac.getJob(ingested.job.id).execution.autonomousMerge, false);
 });
+
+
+test("Agent Control rejects caller-asserted sandbox success until a trusted verifier is wired", () => {
+  const job = {id: "sandbox-forgery", orchestrator: {state: "SANDBOX_REQUIRED"}};
+  assert.throws(
+    () => ac.recordSandbox(job, {passed: true, runId: 123}),
+    error => error.code === "TRUSTED_SANDBOX_VERIFIER_NOT_CONFIGURED"
+  );
+});
+
+test("Agent Control rejects caller-asserted CI success until a trusted verifier is wired", () => {
+  const job = {id: "ci-forgery", orchestrator: {state: "CI_REQUIRED"}};
+  assert.throws(
+    () => ac.recordCI(job, {conclusion: "success", runId: 456}),
+    error => error.code === "TRUSTED_CI_VERIFIER_NOT_CONFIGURED"
+  );
+});
+
+test("proof finalization invokes HARD988 and fails closed without trusted context-bound attestations", () => {
+  const job = {
+    id: "proof-gate-test",
+    orchestrator: {
+      state: "PROOF_READY",
+      resource: "github://smokblack999-a11y/Brand_Samuray-/pull/1",
+      changedFiles: ["core/agent-control.js"],
+      headSha: "a".repeat(40)
+    }
+  };
+  assert.throws(
+    () => ac.finalizeProof(job, {afterSha: "b".repeat(40), validations: ["sandbox", "ci"]}),
+    error => {
+      assert.equal(error.code, "HARD988_PROOF_GATE_BLOCKED");
+      assert.ok(error.evaluation);
+      assert.equal(error.evaluation.decision, "BLOCK");
+      assert.ok(error.evaluation.reasons.includes("required_check_missing:sandbox"));
+      assert.ok(error.evaluation.reasons.includes("required_check_missing:ci"));
+      return true;
+    }
+  );
+});
