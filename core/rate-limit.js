@@ -19,8 +19,11 @@ function createRateLimiter({
   const buckets = new Map();
 
   function cleanup(now) {
+    // Map preserves insertion order; bucket start times are monotonic because
+    // expired buckets are removed before a key can be reinserted.
     for (const [key, bucket] of buckets) {
-      if (now - bucket.startedAt >= windowMs) buckets.delete(key);
+      if (now - bucket.startedAt < windowMs) break;
+      buckets.delete(key);
     }
   }
 
