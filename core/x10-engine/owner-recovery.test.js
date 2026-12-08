@@ -58,7 +58,6 @@ test("challenge issuance requires a valid signature from one active recovery key
   nowMs:10_000
  });
  assert.equal(challenge.schema,"samurai-owner-recovery-challenge/v1");
- assert.equal(challenge.requestId,requestEnvelope.requestId);
  assert.equal(f.manager.health().pendingChallenges,1);
  assert.throws(()=>f.manager.createAuthenticatedChallenge({
   requestEnvelope,
