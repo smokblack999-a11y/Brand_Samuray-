@@ -1,0 +1,142 @@
+package com.samuraios.app
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * On-demand, read-only accessibility snapshot bridge.
+ *
+ * The service intentionally ignores accessibility events. It reads the active
+ * window only after the user presses the capture control in SamuraiOS.
+ * It performs no gestures, clicks, text entry, persistence, or network calls.
+ */
+class SamuraiAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val MAX_NODES = 500
+        private const val MAX_DEPTH = 24
+        @Volatile private var activeInstance: SamuraiAccessibilityService? = null
+
+        fun captureSnapshot(): JSONObject {
+            val service = activeInstance ?: return JSONObject()
+                .put("ok", false)
+                .put("error", "ACCESSIBILITY_SERVICE_NOT_ENABLED")
+                .put("readOnly", true)
+            return service.captureActiveWindow()
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeInstance = this
+    }
+
+    // Deliberately do not collect or retain event payloads.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
+    }
+
+    private fun captureActiveWindow(): JSONObject {
+        val root = rootInActiveWindow ?: return JSONObject()
+            .put("ok", false)
+            .put("error", "ACTIVE_WINDOW_UNAVAILABLE")
+            .put("readOnly", true)
+
+        val nodes = JSONArray()
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
+        var truncated = false
+
+        while (queue.isNotEmpty()) {
+            if (nodes.length() >= MAX_NODES) {
+                truncated = true
+                break
+            }
+
+            val (node, depth) = queue.removeFirst()
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val className = safe(node.className?.toString(), 120)
+            val editable = node.isEditable
+            val password = node.isPassword || className.contains("Password", ignoreCase = true)
+            val sensitive = editable || password
+
+            val item = JSONObject()
+                .put("className", className)
+                .put("role", inferRole(className, node))
+                .put("packageName", safe(node.packageName?.toString(), 120))
+                .put("viewId", safe(node.viewIdResourceName, 180))
+                .put("text", if (sensitive) "" else safe(node.text?.toString(), 300))
+                .put("contentDescription", safe(node.contentDescription?.toString(), 300))
+                .put("textRedacted", sensitive)
+                .put("password", password)
+                .put("editable", editable)
+                .put("clickable", node.isClickable)
+                .put("enabled", node.isEnabled)
+                .put("focusable", node.isFocusable)
+                .put("focused", node.isFocused)
+                .put("checkable", node.isCheckable)
+                .put("checked", node.isChecked)
+                .put("selected", node.isSelected)
+                .put("scrollable", node.isScrollable)
+                .put("visibleToUser", node.isVisibleToUser)
+                .put("depth", depth)
+                .put("bounds", JSONObject()
+                    .put("left", bounds.left)
+                    .put("top", bounds.top)
+                    .put("right", bounds.right)
+                    .put("bottom", bounds.bottom))
+
+            nodes.put(item)
+
+            if (depth >= MAX_DEPTH && node.childCount > 0) {
+                truncated = true
+                continue
+            }
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index)
+                if (child != null) queue.add(child to (depth + 1))
+            }
+        }
+
+        return JSONObject()
+            .put("ok", true)
+            .put("schemaVersion", "android-accessibility-1.0")
+            .put("source", "samurai-android-accessibility-service")
+            .put("readOnly", true)
+            .put("untrustedUiContent", true)
+            .put("capturedAt", System.currentTimeMillis())
+            .put("packageName", safe(root.packageName?.toString(), 120))
+            .put("nodeCount", nodes.length())
+            .put("truncated", truncated)
+            .put("nodes", nodes)
+    }
+
+    private fun inferRole(className: String, node: AccessibilityNodeInfo): String {
+        val name = className.lowercase()
+        return when {
+            name.contains("button") -> "button"
+            name.contains("edittext") -> "textbox"
+            name.contains("checkbox") -> "checkbox"
+            name.contains("radiobutton") -> "radio"
+            name.contains("switch") -> "switch"
+            name.contains("seekbar") -> "slider"
+            name.contains("spinner") -> "combobox"
+            name.contains("image") && node.isClickable -> "button"
+            node.isScrollable -> "scrollable"
+            else -> "unknown"
+        }
+    }
+
+    private fun safe(value: String?, limit: Int): String =
+        (value ?: "").replace(Regex("[\\u0000-\\u001F\\u007F]"), " ").trim().take(limit)
+}
