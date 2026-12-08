@@ -48,6 +48,8 @@ class X10HomeActivity : Activity() {
     private var liveCore: X10LiveCore? = null
     private lateinit var coreStatusValue: TextView
     private val engineStatusExecutor = Executors.newSingleThreadExecutor()
+    private val appDiscoveryExecutor = Executors.newSingleThreadExecutor()
+    private var appDiscoveryRequestId = 0
     private var activityDestroyed = false
     private var engineStatusRequestId = 0
     private val prefs by lazy { getSharedPreferences("samurai_x10_launcher", MODE_PRIVATE) }
@@ -104,6 +106,8 @@ class X10HomeActivity : Activity() {
         liveCore?.stop()
         activityDestroyed = true
         engineStatusExecutor.shutdownNow()
+        appDiscoveryRequestId++
+        appDiscoveryExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -246,16 +250,32 @@ class X10HomeActivity : Activity() {
     }
 
     private fun refreshApps() {
-        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        apps = packageManager.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY)
-            .mapNotNull { info ->
-                val activity = info.activityInfo ?: return@mapNotNull null
-                if (activity.packageName == packageName) return@mapNotNull null
-                val title = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
-                if (title.isBlank()) null else AppEntry(title, activity.packageName, info.loadIcon(packageManager))
-            }.distinctBy { it.packageName }.sortedBy { it.label.lowercase(locale()) }
-        if (::favoriteRow.isInitialized) renderFavorites()
-        if (::appGrid.isInitialized) renderApps(search.text.toString())
+        // PackageManager queries and icon decoding can stall the UI thread on slower
+        // devices and emulator images. Discover apps off-main, then publish one snapshot.
+        val requestId = ++appDiscoveryRequestId
+        val sortLocale = locale()
+        appDiscoveryExecutor.execute {
+            val discovered = runCatching {
+                val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY)
+                    .mapNotNull { info ->
+                        val activity = info.activityInfo ?: return@mapNotNull null
+                        if (activity.packageName == packageName) return@mapNotNull null
+                        val title = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                        if (title.isBlank()) null
+                        else AppEntry(title, activity.packageName, info.loadIcon(packageManager))
+                    }
+                    .distinctBy { it.packageName }
+                    .sortedBy { it.label.lowercase(sortLocale) }
+            }.getOrDefault(emptyList())
+
+            runOnUiThread {
+                if (activityDestroyed || requestId != appDiscoveryRequestId) return@runOnUiThread
+                apps = discovered
+                if (::favoriteRow.isInitialized) renderFavorites()
+                if (::appGrid.isInitialized) renderApps(search.text.toString())
+            }
+        }
     }
 
     private fun renderFavorites() {
@@ -291,7 +311,10 @@ class X10HomeActivity : Activity() {
             appGrid.addView(label("Приложения не найдены", 12f, theme.muted, false))
             return
         }
-        filtered.forEach { app ->
+        // Keep initial grid construction bounded. Search still filters the complete
+        // discovered app list, so large app libraries remain reachable without
+        // creating hundreds of icon views in one UI frame.
+        filtered.take(24).forEach { app ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -322,6 +345,9 @@ class X10HomeActivity : Activity() {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             appGrid.addView(card, lp)
+        }
+        if (filtered.size > 24) {
+            appGrid.addView(label("Показаны первые 24 из ${filtered.size}. Уточни поиск.", 10f, theme.muted, false))
         }
     }
 
