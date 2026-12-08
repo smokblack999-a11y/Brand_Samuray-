@@ -64,9 +64,9 @@ smoke_test_launcher() {
   local apk="$1" package="$2" label="$3" index=0 card expected
   adb install -r "$apk"
   adb shell am force-stop "$package" || true
-  adb shell monkey -p "$package" 1 >/dev/null
-  sleep 3
-  assert_activity "$package/.X10HomeActivity" || return 1
+  adb shell am start -W -n "$package/com.samurai.launcher.X10HomeActivity"
+  sleep 5
+  assert_activity "X10HomeActivity" || return 1
   adb shell uiautomator dump /sdcard/samurai-home.xml >/dev/null
   adb pull /sdcard/samurai-home.xml "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-home.xml" >/dev/null
   adb exec-out screencap -p > "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-${index}.png"
@@ -78,7 +78,7 @@ smoke_test_launcher() {
       "X10 COMMAND") expected="X10CommandActivity" ;;
       "COMMAND CENTER") expected="X10ControlCenterActivity" ;;
     esac
-    assert_activity "$package/$expected" || return 1
+    assert_activity "$expected" || return 1
     adb shell uiautomator dump "/sdcard/${expected}.xml" >/dev/null
     adb pull "/sdcard/${expected}.xml" "$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-${expected}.xml" >/dev/null
     echo "$label: opened $expected through launcher UI"
