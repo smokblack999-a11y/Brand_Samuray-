@@ -66,3 +66,20 @@ The authorization primitive itself hashes a bounded `rawBody` Buffer (maximum 16
 - Physical Samsung Galaxy A54 validation or production penetration test.
 
 This PR is an authorization primitive, not a complete owner login system or a production-ready remote-control channel.
+
+
+## Owner authorization guard extension (stacked follow-up)
+
+The follow-up guard package adds:
+
+- `owner-authorization-config.js`: fail-closed bootstrap from `SAMURAI_OWNER_PUBLIC_KEY_PEM`, `SAMURAI_OWNER_KEY_ID` and absolute `SAMURAI_OWNER_AUTH_DB_PATH`. The configured fingerprint must match the parsed Ed25519 SPKI public key. Private-key PEM is rejected.
+- `owner-auth-middleware.js`: verifies bounded canonical base64url envelope headers, raw body bytes, exact URL path, method, signature and secure transport before setting `req.ownerAuth`.
+- `createOwnerAuthProtection()`: reuses Core's existing process-local rate limiter. Default is 10 requests per 60 seconds per `req.ip`; configure trusted proxies carefully. This limiter is not distributed and is not a substitute for edge rate limiting.
+- Replay ledger expiry cleanup and configurable hard row ceiling (default 250,000; valid range 1–1,000,000). When full, authorization fails closed with `OWNER_LEDGER_CAPACITY` until expired entries can be pruned or operations restore capacity.
+- Tests for bootstrap, private-key rejection, fingerprint pinning, middleware HTTPS/path/body/signature checks, replay, rate limiting and ledger capacity.
+
+### Integration contract
+
+Mount the returned protection middleware only on explicitly selected owner routes, after a body parser that captures exact raw JSON bytes into `req.rawBody`. Keep owner routes out of public access until HTTPS termination and trusted-proxy boundaries are verified. The guard rejects query strings and non-canonical URL characters. Never rely on `X-Forwarded-Proto` unless the network prevents clients from reaching Core except through the trusted proxy.
+
+This remains a middleware/configuration package. It is not mounted into `server.js`, and no pairing endpoint becomes reachable in this follow-up. Existing `CORE_API_KEY` routes are unchanged.
