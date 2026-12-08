@@ -109,7 +109,8 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       const limit = db.prepare("SELECT window_started_at_ms,issued_count FROM owner_recovery_challenge_limits WHERE owner_key_id=?").get(owner.key_id);
       let windowStartedAtMs = limit?.window_started_at_ms ?? current;
       let issuedCount = limit?.issued_count ?? 0;
-      if (current - windowStartedAtMs >= CHALLENGE_WINDOW_MS || current < windowStartedAtMs) {
+      if (current < windowStartedAtMs) fail("OWNER_RECOVERY_CLOCK_ROLLBACK");
+      if (current - windowStartedAtMs >= CHALLENGE_WINDOW_MS) {
         windowStartedAtMs = current;
         issuedCount = 0;
       }
@@ -160,6 +161,7 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
       const activated = db.prepare("UPDATE owner_keys SET status='ACTIVE',activated_at_ms=? WHERE key_id=? AND status='PENDING'").run(current,newInfo.keyId);
       if (Number(revoked.changes)!==1 || Number(activated.changes)!==1) fail("OWNER_RECOVERY_STATE_CONFLICT");
       db.prepare("UPDATE owner_recovery_challenges SET state='CONSUMED',consumed_at_ms=? WHERE challenge_id=? AND state='PENDING'").run(current,challenge.challengeId);
+      db.prepare("UPDATE owner_recovery_challenges SET state='EXPIRED' WHERE owner_key_id=? AND state='PENDING' AND challenge_id<>?").run(owner.key_id,challenge.challengeId);
       db.prepare("INSERT INTO owner_recovery_audit(event_id,event_type,old_owner_key_id,new_owner_key_id,recovery_key_ids_json,challenge_id,created_at_ms) VALUES(?,'THRESHOLD_RECOVERY',?,?,?,?,?)")
         .run(crypto.randomUUID(),owner.key_id,newInfo.keyId,JSON.stringify([...verified].sort()),challenge.challengeId,current);
       db.exec("COMMIT");
