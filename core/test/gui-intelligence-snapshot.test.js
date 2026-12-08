@@ -40,3 +40,9 @@ test("does not pass through arbitrary properties or raw page URLs", () => {
   assert.equal(Object.prototype.hasOwnProperty.call(result.elements[0], "href"), false);
   assert.equal(Object.prototype.hasOwnProperty.call(result.elements[0], "value"), false);
 });
+
+
+test("preserves bounded computation diagnostics", () => {
+  const result = normalizeSnapshot(snapshot([{ tag: "button", computationError: "prototype_error" }]));
+  assert.equal(result.elements[0].computationError, "prototype_error");
+});
