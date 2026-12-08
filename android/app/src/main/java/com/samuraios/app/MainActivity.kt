@@ -190,7 +190,11 @@ class MainActivity : ComponentActivity() {
             val error = snapshot.optString("error", "ACCESSIBILITY_CAPTURE_FAILED")
             outputText.text = when (error) {
                 "ACCESSIBILITY_SERVICE_NOT_ENABLED" -> "BLOCKED: включи SamuraiOS UI Snapshot в Настройки Android → Специальные возможности."
-                "NO_BROWSER_SNAPSHOT" -> "BLOCKED: снимка пока нет. Открой Chrome или Samsung Internet и нажми системную кнопку специальных возможностей, назначенную SamuraiOS."
+                "NO_BROWSER_SNAPSHOT" -> if (SamuraiAccessibilityService.isShortcutAvailable()) {
+                    "BLOCKED: снимка пока нет. Открой Chrome или Samsung Internet и нажми системную кнопку специальных возможностей, назначенную SamuraiOS."
+                } else {
+                    "BLOCKED: системная кнопка специальных возможностей недоступна. Проверь настройки панели навигации Android или назначение кнопки для SamuraiOS."
+                }
                 "UNSUPPORTED_ACTIVE_PACKAGE" -> "BLOCKED: снимок доступен только из Chrome или Samsung Internet."
                 else -> "BLOCKED: $error"
             }
