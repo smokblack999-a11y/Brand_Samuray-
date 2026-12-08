@@ -90,10 +90,11 @@ test("keeps the fallback explicitly opt-in when a DOM document is present", () =
 
 test("fallback resolves aria-describedby IDREF text instead of exposing raw IDs", () => {
   const help = element("p", {}, { textContent: "Use at least eight characters." });
-  const doc = { getElementById(id) { return id === "help" ? help : null; } };
-  const input = element("input", { type: "text", "aria-describedby": "help", "aria-description": "Lower priority" }, { ownerDocument: doc });
+  const hint = element("p", {}, { textContent: "Do not share your password." });
+  const doc = { getElementById(id) { return id === "help" ? help : id === "hint" ? hint : null; } };
+  const input = element("input", { type: "text", "aria-describedby": "help hint", "aria-description": "Lower priority" }, { ownerDocument: doc });
   const result = analyzeElement(input, { document: doc, useW3CPrototype: false });
-  assert.equal(result.description, "Use at least eight characters.");
+  assert.equal(result.description, "Use at least eight characters. Do not share your password.");
 });
 
 test("fallback applies aria-description before title and avoids duplicating title used as name", () => {
