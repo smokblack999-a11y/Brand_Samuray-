@@ -62,8 +62,8 @@ function createOwnerAuthMiddleware({authorization,allowedMethods=["POST"],requir
   }
  };
 }
-function createOwnerAuthProtection({authorization,windowMs=60_000,max=10,keyGenerator}={}){
- const limiter=createRateLimiter({windowMs,max,keyGenerator:keyGenerator||((req)=>req.ip||req.socket?.remoteAddress||"unknown")});
+function createOwnerAuthProtection({authorization,windowMs=60_000,max=10,maxBuckets=2_048,keyGenerator}={}){
+ const limiter=createRateLimiter({windowMs,max,maxBuckets,keyGenerator:keyGenerator||((req)=>req.ip||req.socket?.remoteAddress||"unknown")});
  const middleware=createOwnerAuthMiddleware({authorization});
  return [limiter,middleware];
 }
