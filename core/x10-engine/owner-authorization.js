@@ -97,6 +97,8 @@ function createOwnerAuthorization(options) {
     if (!verifyEnvelopeSignature(envelope,signature,row.public_key_pem,"OWNER_AUTH")) fail("OWNER_SIGNATURE_INVALID");
     db.exec("BEGIN IMMEDIATE");
     try {
+      const stillActive = getKey(row.key_id);
+      if (!stillActive || stillActive.status !== "ACTIVE") fail("OWNER_KEY_NOT_ACTIVE");
       db.prepare("DELETE FROM owner_request_ledger WHERE expires_at_ms <= ?").run(current - CLOCK_SKEW_MS);
       const ledgerCount = Number(db.prepare("SELECT COUNT(*) AS count FROM owner_request_ledger").get().count);
       if (ledgerCount >= maxLedgerRows) fail("OWNER_LEDGER_CAPACITY");
@@ -124,7 +126,8 @@ function createOwnerAuthorization(options) {
     try {
       const active = activeKey();
       if (active.key_id !== envelope.currentOwnerKeyId) fail("OWNER_KEY_NOT_ACTIVE");
-      db.prepare("DELETE FROM owner_key_rotations WHERE state='PENDING' AND expires_at_ms <= ?").run(current);
+      db.prepare("UPDATE owner_keys SET status='REVOKED',revoked_at_ms=? WHERE status='PENDING' AND key_id IN (SELECT new_key_id FROM owner_key_rotations WHERE state='PENDING' AND expires_at_ms <= ?)").run(current,current);
+      db.prepare("UPDATE owner_key_rotations SET state='EXPIRED' WHERE state='PENDING' AND expires_at_ms <= ?").run(current);
       db.prepare("INSERT INTO owner_keys(key_id,public_key_pem,status,created_at_ms) VALUES(?,?,'PENDING',?)").run(newInfo.keyId,newInfo.pem,current);
       db.prepare("INSERT INTO owner_key_rotations(rotation_id,current_key_id,new_key_id,state,issued_at_ms,expires_at_ms,created_at_ms) VALUES(?,?,?,'PENDING',?,?,?)")
         .run(envelope.rotationId,envelope.currentOwnerKeyId,newInfo.keyId,envelope.issuedAtMs,envelope.expiresAtMs,current);
