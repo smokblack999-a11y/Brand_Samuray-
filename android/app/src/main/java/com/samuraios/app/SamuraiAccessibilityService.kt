@@ -76,7 +76,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
                 .put("packageName", safe(node.packageName?.toString(), 120))
                 .put("viewId", safe(node.viewIdResourceName, 180))
                 .put("text", if (sensitive) "" else safe(node.text?.toString(), 300))
-                .put("contentDescription", safe(node.contentDescription?.toString(), 300))
+                .put("contentDescription", if (sensitive) "" else safe(node.contentDescription?.toString(), 300))
                 .put("textRedacted", sensitive)
                 .put("password", password)
                 .put("editable", editable)
@@ -103,6 +103,10 @@ class SamuraiAccessibilityService : AccessibilityService() {
                 continue
             }
             for (index in 0 until node.childCount) {
+                if (nodes.length() + queue.size >= MAX_NODES) {
+                    truncated = true
+                    break
+                }
                 val child = node.getChild(index)
                 if (child != null) queue.add(child to (depth + 1))
             }
