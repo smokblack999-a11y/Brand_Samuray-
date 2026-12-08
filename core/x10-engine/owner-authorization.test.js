@@ -167,3 +167,28 @@ test("rotation activation leaves exactly one ACTIVE key and a durable ACTIVATED 
   assert.equal(db.prepare("SELECT state FROM owner_key_rotations WHERE rotation_id=?").get(rotation.rotationId).state,"ACTIVATED");
  }finally{db.close();}
 });
+
+
+test("independent SQLite authorization instances share one global replay namespace",t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-owner-cross-instance-"));
+ const dbPath=path.join(dir,"owner.sqlite");
+ const pair=crypto.generateKeyPairSync("ed25519");
+ const ownerPublicKeyPem=pair.publicKey.export({type:"spki",format:"pem"});
+ const privateKeyPem=pair.privateKey.export({type:"pkcs8",format:"pem"});
+ const first=createOwnerAuthorization({dbPath,ownerPublicKeyPem,now:()=>10_000});
+ const second=createOwnerAuthorization({dbPath,ownerPublicKeyPem,now:()=>10_000});
+ t.after(()=>{try{first.close();}catch{}try{second.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});});
+ const rawBody=Buffer.from('{"operation":"cross-instance-replay"}');
+ const envelope=createOwnerRequestEnvelope({
+  ownerPublicKeyPem,
+  requestId:crypto.randomUUID(),
+  method:"POST",
+  path:"/api/x10/pairing/approve",
+  bodySha256:crypto.createHash("sha256").update(rawBody).digest("hex"),
+  issuedAtMs:9_000,
+  expiresAtMs:20_000
+ });
+ const request={envelope,signature:signEnvelope(envelope,privateKeyPem,"OWNER_AUTH"),method:"POST",path:"/api/x10/pairing/approve",rawBody,nowMs:10_000};
+ assert.equal(first.authorize(request).authorized,true);
+ assert.throws(()=>second.authorize(request),{code:"OWNER_REQUEST_REPLAY"});
+});
