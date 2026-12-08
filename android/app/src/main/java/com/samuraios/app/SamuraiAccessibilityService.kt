@@ -22,6 +22,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
         private const val MAX_DEPTH = 24
         private val allowedPackages = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
         @Volatile private var latestSnapshot: JSONObject? = null
+        @Volatile private var shortcutAvailable: Boolean = false
 
         fun captureSnapshot(): JSONObject {
             val saved = latestSnapshot
@@ -34,17 +35,25 @@ class SamuraiAccessibilityService : AccessibilityService() {
         fun clearSnapshot() {
             latestSnapshot = null
         }
+
+        fun isShortcutAvailable(): Boolean = shortcutAvailable
     }
 
     private val accessibilityButtonCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
         override fun onClicked(controller: AccessibilityButtonController) {
             latestSnapshot = captureActiveWindow()
         }
+
+        override fun onAvailabilityChanged(controller: AccessibilityButtonController, available: Boolean) {
+            shortcutAvailable = available
+        }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        getAccessibilityButtonController().registerAccessibilityButtonCallback(accessibilityButtonCallback)
+        val controller = getAccessibilityButtonController()
+        shortcutAvailable = controller.isAccessibilityButtonAvailable()
+        controller.registerAccessibilityButtonCallback(accessibilityButtonCallback)
     }
 
     // Deliberately do not collect or retain event payloads.
@@ -54,6 +63,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         getAccessibilityButtonController().unregisterAccessibilityButtonCallback(accessibilityButtonCallback)
+        shortcutAvailable = false
         super.onDestroy()
     }
 
