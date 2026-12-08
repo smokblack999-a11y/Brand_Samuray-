@@ -1,5 +1,6 @@
 package com.samuraios.app
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
@@ -36,23 +37,25 @@ class SamuraiAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val accessibilityButtonCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
+        override fun onClicked(controller: AccessibilityButtonController) {
+            latestSnapshot = captureActiveWindow()
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = this
+        getAccessibilityButtonController().registerAccessibilityButtonCallback(accessibilityButtonCallback)
     }
 
     // Deliberately do not collect or retain event payloads.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
-    // Capture only after the user invokes the system accessibility shortcut
-    // while Chrome or Samsung Internet is the active window.
-    override fun onAccessibilityButtonClicked(displayId: Int) {
-        latestSnapshot = captureActiveWindow()
-    }
-
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        getAccessibilityButtonController().unregisterAccessibilityButtonCallback(accessibilityButtonCallback)
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
