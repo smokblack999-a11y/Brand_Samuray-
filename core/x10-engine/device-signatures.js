@@ -88,4 +88,28 @@ function verifyEnvelopeSignature(envelope, signature, publicKeyPem, purpose) {
   }
 }
 
-module.exports = { PURPOSES, canonicalize, signEnvelope, verifyEnvelopeSignature };
+
+const DEVICE_IDENTITY_DOMAIN = Buffer.from("SAMURAI-X10\0DEVICE_IDENTITY_PROOF\0v1\0", "utf8");
+function verifyDeviceIdentityProof(canonicalPayload, signatureBase64Url, publicKeyX509Base64Url, expectedKeyId) {
+  try {
+    if (!Buffer.isBuffer(canonicalPayload) && !(canonicalPayload instanceof Uint8Array)) return false;
+    const payload = Buffer.from(canonicalPayload);
+    if (payload.length < 1 || payload.length > MAX_CANONICAL_BYTES) return false;
+    if (typeof signatureBase64Url !== "string" || !/^[A-Za-z0-9_-]+$/.test(signatureBase64Url)) return false;
+    const signature = Buffer.from(signatureBase64Url, "base64url");
+    if (signature.length < 8 || signature.length > 80 || signature.toString("base64url") !== signatureBase64Url) return false;
+    if (typeof publicKeyX509Base64Url !== "string" || publicKeyX509Base64Url.length < 1 ||
+        publicKeyX509Base64Url.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(publicKeyX509Base64Url)) return false;
+    const publicDer = Buffer.from(publicKeyX509Base64Url, "base64url");
+    if (publicDer.length < 64 || publicDer.length > 1536 || publicDer.toString("base64url") !== publicKeyX509Base64Url) return false;
+    if (typeof expectedKeyId !== "string" || !/^[a-f0-9]{64}$/.test(expectedKeyId)) return false;
+    const keyId = crypto.createHash("sha256").update(publicDer).digest("hex");
+    if (keyId !== expectedKeyId) return false;
+    const key = crypto.createPublicKey({ key: publicDer, format: "der", type: "spki" });
+    if (key.type !== "public" || key.asymmetricKeyType !== "ec" ||
+        key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
+    return crypto.verify("sha256", Buffer.concat([DEVICE_IDENTITY_DOMAIN, payload]), key, signature);
+  } catch { return false; }
+}
+
+module.exports = { PURPOSES, canonicalize, signEnvelope, verifyEnvelopeSignature, verifyDeviceIdentityProof };
