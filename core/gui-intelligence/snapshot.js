@@ -55,7 +55,8 @@ function normalizeSnapshot(input) {
         return {
           source: boundedString(entry.source, 80, "evidence.source"),
           attribute: boundedString(entry.attribute, 80, "evidence.attribute"),
-          version: boundedString(entry.version, 30, "evidence.version")
+          version: boundedString(entry.version, 30, "evidence.version"),
+          sourceBlob: boundedString(entry.sourceBlob, 40, "evidence.sourceBlob")
         };
       })
     };
