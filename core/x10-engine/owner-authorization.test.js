@@ -42,8 +42,9 @@ test("rejects expired, overlong, malformed and foreign-owner envelopes",t=>{
  assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:10_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
  assert.throws(()=>f.auth.authorize(request(f,{expiresAtMs:50_000})),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
  const other=crypto.generateKeyPairSync("ed25519");
- const foreign=createOwnerRequestEnvelope({ownerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),method:"POST",path:"/api/x10/pairing/approve",bodySha256:"a".repeat(64),issuedAtMs:9_000,expiresAtMs:20_000});
- assert.throws(()=>f.auth.authorize({...request(f),envelope:foreign}),{code:"OWNER_ENVELOPE_BINDING_INVALID"});
+ const foreignRawBody=Buffer.from('{"challengeId":"abc"}');
+ const foreign=createOwnerRequestEnvelope({ownerPublicKeyPem:other.publicKey.export({type:"spki",format:"pem"}),method:"POST",path:"/api/x10/pairing/approve",bodySha256:crypto.createHash("sha256").update(foreignRawBody).digest("hex"),issuedAtMs:9_000,expiresAtMs:20_000});
+ assert.throws(()=>f.auth.authorize({...request(f),envelope:foreign,rawBody:foreignRawBody}),{code:"OWNER_KEY_NOT_ACTIVE"});
 });
 test("health exposes the pinned key fingerprint without exposing private material",t=>{
  const f=fixture(t);const health=f.auth.health();
@@ -71,4 +72,54 @@ test("bounds replay ledger growth and fails closed when full",t=>{
  const make=(requestId)=>{const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem,requestId,method:"POST",path:"/api/x10/pairing/approve",bodySha256,issuedAtMs:9_000,expiresAtMs:20_000});return {envelope,signature:signEnvelope(envelope,privateKeyPem,"OWNER_AUTH"),method:"POST",path:"/api/x10/pairing/approve",rawBody,nowMs:10_000};};
  auth.authorize(make(crypto.randomUUID()));
  assert.throws(()=>auth.authorize(make(crypto.randomUUID())),{code:"OWNER_LEDGER_CAPACITY"});
+});
+
+function rotationEnvelope(currentOwnerKeyId,newOwnerPublicKeyPem,rotationId=crypto.randomUUID()){
+ const {publicKeyInfo}=require("./owner-authorization");
+ return {schema:"samurai-owner-key-rotation/v1",audience:"samurai-core-owner-key-rotation/v1",rotationId,currentOwnerKeyId,newOwnerKeyId:publicKeyInfo(newOwnerPublicKeyPem).keyId,issuedAtMs:9_000,expiresAtMs:200_000};
+}
+function activationEnvelope(rotation,issuedAtMs=9_000,expiresAtMs=200_000){
+ return {schema:"samurai-owner-key-activation/v1",audience:"samurai-core-owner-key-rotation/v1",rotationId:rotation.rotationId,currentOwnerKeyId:rotation.currentOwnerKeyId,newOwnerKeyId:rotation.newOwnerKeyId,issuedAtMs,expiresAtMs};
+}
+test("stages a rotation only with current-owner authorization and new-key proof of possession",t=>{
+ const f=fixture(t),next=crypto.generateKeyPairSync("ed25519");
+ const newPublic=next.publicKey.export({type:"spki",format:"pem"}),newPrivate=next.privateKey.export({type:"pkcs8",format:"pem"});
+ const rotation=rotationEnvelope(f.auth.health().ownerKeyId,newPublic);
+ assert.throws(()=>f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:"",newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:"",nowMs:10_000}),{code:"OWNER_ROTATION_SIGNATURE_INVALID"});
+ const result=f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:signEnvelope(rotation,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:signEnvelope(rotation,newPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ assert.equal(result.state,"PENDING");assert.equal(f.auth.health().ownerKeyId,rotation.currentOwnerKeyId);
+});
+test("activation atomically revokes old owner and activates new key; survives restart",t=>{
+ const f=fixture(t),next=crypto.generateKeyPairSync("ed25519");
+ const newPublic=next.publicKey.export({type:"spki",format:"pem"}),newPrivate=next.privateKey.export({type:"pkcs8",format:"pem"});
+ const rotation=rotationEnvelope(f.auth.health().ownerKeyId,newPublic);
+ f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:signEnvelope(rotation,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:signEnvelope(rotation,newPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ const activation=activationEnvelope(rotation);
+ const activated=f.auth.activateKeyRotation({envelope:activation,ownerSignature:signEnvelope(activation,f.privateKeyPem,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ assert.equal(activated.state,"ACTIVATED");assert.equal(f.auth.health().ownerKeyId,rotation.newOwnerKeyId);
+ const oldRequest=request(f,{requestId:crypto.randomUUID()});
+ assert.throws(()=>f.auth.authorize(oldRequest),{code:"OWNER_KEY_NOT_ACTIVE"});
+ f.auth.close();
+ const reopened=createOwnerAuthorization({dbPath:f.auth.file,ownerPublicKeyPem:f.ownerPublicKeyPem,now:()=>10_000});
+ try{
+  assert.equal(reopened.health().ownerKeyId,rotation.newOwnerKeyId);
+  const body=Buffer.from("{}"),digest=crypto.createHash("sha256").update(body).digest("hex");
+  const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem:newPublic,method:"POST",path:"/api/x10/pairing/approve",bodySha256:digest,issuedAtMs:9_000,expiresAtMs:20_000});
+  assert.equal(reopened.authorize({envelope,signature:signEnvelope(envelope,newPrivate,"OWNER_AUTH"),method:"POST",path:"/api/x10/pairing/approve",rawBody:body,nowMs:10_000}).ownerKeyId,rotation.newOwnerKeyId);
+  assert.throws(()=>reopened.authorize(oldRequest),{code:"OWNER_KEY_NOT_ACTIVE"});
+ }finally{reopened.close();}
+});
+test("rejects forged new-key proof, expired rotation and duplicate activation",t=>{
+ const f=fixture(t),next=crypto.generateKeyPairSync("ed25519"),other=crypto.generateKeyPairSync("ed25519");
+ const newPublic=next.publicKey.export({type:"spki",format:"pem"}),newPrivate=next.privateKey.export({type:"pkcs8",format:"pem"});
+ const rotation=rotationEnvelope(f.auth.health().ownerKeyId,newPublic);
+ const ownerSig=signEnvelope(rotation,f.privateKeyPem,"OWNER_KEY_ROTATION");
+ assert.throws(()=>f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:ownerSig,newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:signEnvelope(rotation,other.privateKey.export({type:"pkcs8",format:"pem"}),"OWNER_KEY_ROTATION"),nowMs:10_000}),{code:"OWNER_ROTATION_PROOF_INVALID"});
+ const expired={...rotation,expiresAtMs:9_999};
+ assert.throws(()=>f.auth.stageKeyRotation({envelope:expired,currentOwnerSignature:signEnvelope(expired,f.privateKeyPem,"OWNER_KEY_ROTATION"),newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:signEnvelope(expired,newPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000}),{code:"OWNER_REQUEST_EXPIRED_OR_INVALID"});
+ f.auth.stageKeyRotation({envelope:rotation,currentOwnerSignature:ownerSig,newOwnerPublicKeyPem:newPublic,newOwnerProofSignature:signEnvelope(rotation,newPrivate,"OWNER_KEY_ROTATION"),nowMs:10_000});
+ const activation=activationEnvelope(rotation);
+ const signature=signEnvelope(activation,f.privateKeyPem,"OWNER_KEY_ROTATION");
+ f.auth.activateKeyRotation({envelope:activation,ownerSignature:signature,nowMs:10_000});
+ assert.throws(()=>f.auth.activateKeyRotation({envelope:activation,ownerSignature:signature,nowMs:10_000}),{code:"OWNER_KEY_NOT_ACTIVE"});
 });
