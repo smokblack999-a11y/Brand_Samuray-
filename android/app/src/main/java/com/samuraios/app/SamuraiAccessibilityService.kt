@@ -46,7 +46,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     // Capture only after the user invokes the system accessibility shortcut
     // while Chrome or Samsung Internet is the active window.
-    override fun onAccessibilityButtonClicked() {
+    override fun onAccessibilityButtonClicked(displayId: Int) {
         latestSnapshot = captureActiveWindow()
     }
 
