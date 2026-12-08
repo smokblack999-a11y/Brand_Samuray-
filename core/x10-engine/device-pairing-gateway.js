@@ -31,7 +31,7 @@ function createDevicePairingRouter({authorization=null,deviceTrustStore=null,req
    const challenge=deviceTrustStore.createPairingChallenge({ownerId:req.ownerAuth.ownerId});
    res.setHeader("Cache-Control","no-store");
    return res.status(201).json({ok:true,challenge,requestId:req.requestId});
-  }catch(e){return error(res,400,typeof e?.code==="string"?e.code:"PAIRING_CHALLENGE_FAILED",req.requestId)}
+  }catch(e){const code=typeof e?.code==="string"?e.code:"PAIRING_CHALLENGE_FAILED";const status=["PAIRING_PENDING_LIMIT","PAIRING_RATE_LIMITED"].includes(code)?429:code==="PAIRING_CLOCK_ROLLBACK"?409:400;return error(res,status,code,req.requestId)}
  });
  router.post("/pairing/proof",proofLimiter,(req,res)=>{
   if(!exactBody(req.body,["challengeId","deviceId","publicKeyX509Base64Url","signature"]))return error(res,400,"PAIRING_PROOF_BODY_INVALID",req.requestId);
