@@ -37,3 +37,6 @@ Relevant draft requirements include:
 - It inspects DOM-backed interfaces only; it does not provide computer vision.
 - Shadow DOM and cross-frame traversal are not automatic in this version.
 - Hidden-state detection in the outer inventory is conservative and separate from AccName's hidden-reference traversal rules.
+
+
+See [W3C AccName 1.2 implementation audit](./ACCNAME-1.2-COMPLIANCE.md) for the pinned draft baseline, implementation gaps, and required conformance tests.
