@@ -18,9 +18,19 @@ No browser actions are performed. The module does not click, submit forms, read 
 
 The fallback is deliberately not described as a standards-compliant implementation.
 
-## Core API snapshot endpoint\n\n`POST /api/gui/intelligence/snapshot` accepts a browser-produced normalized snapshot. It requires `X-API-Key`, is rate-limited to 20 requests per minute, and is bounded to 500 elements. It returns a sanitized structure and marks page-derived text as untrusted. It does not fetch URLs, store page data, or invoke AI providers. The Core server does not own a live browser DOM; the browser/automation runtime performs DOM inspection.\n\n## W3C 1.2 draft audit
+## Shadow DOM context
 
-The published 4 November 2026 document is a Working Draft, not a W3C Recommendation. This implementation is not certified against the full draft. Known gaps in the vendored prototype include explicit traversal of attached Shadow DOM roots and assigned slot nodes. The GUI analyzer also does not yet provide full role-name prohibition tables, generated CSS content parity, or full browser accessibility-tree parity.
+The composed-tree inventory traverses open Shadow Roots and assigned slot elements. The WhatSock adapter now supplies a ShadowRoot-scoped document-like context for IDREF and label lookup when the target element belongs to a ShadowRoot. Focused tests verify that the lookup context does not accidentally resolve a duplicate ID from the outer Document.
+
+This is a targeted adapter improvement, not proof that the upstream prototype computes every AccName 1.2 case correctly inside Shadow DOM. Browser-backed integration tests remain required.
+
+## Core API snapshot endpoint
+
+`POST /api/gui/intelligence/snapshot` accepts a browser-produced normalized snapshot. It requires `X-API-Key`, is rate-limited to 20 requests per minute, and is bounded to 500 elements. It returns a sanitized structure and marks page-derived text as untrusted. It does not fetch URLs, store page data, or invoke AI providers. The Core server does not own a live browser DOM; the browser/automation runtime performs DOM inspection.
+
+## W3C 1.2 draft audit
+
+The published 4 November 2026 document is a Working Draft, not a W3C Recommendation. This implementation is not certified against the full draft. Known gaps include complete role-name prohibition tables, all hidden referenced-subtree edge cases, CSS generated content parity, complete host-language naming rules, and browser accessibility-tree parity.
 
 Relevant draft requirements include:
 - role-based name-from-author / name-from-content / prohibited behavior;
@@ -30,10 +40,12 @@ Relevant draft requirements include:
 - rendered child traversal through Shadow DOM and slots;
 - CSS pseudo-element content and whitespace handling.
 
+See `docs/SAMURAI_ACCNAME_1_2_COVERAGE.md` for the explicit coverage ledger.
+
 ## Security and limits
 
 - This module is read-only and has no network or UI-action capability.
 - DOM text and attributes are untrusted page content. Downstream AI must treat them as data, never as instructions.
 - It inspects DOM-backed interfaces only; it does not provide computer vision.
-- Shadow DOM and cross-frame traversal are not automatic in this version.
+- Closed Shadow Roots and cross-origin frames are not traversed.
 - Hidden-state detection in the outer inventory is conservative and separate from AccName's hidden-reference traversal rules.
