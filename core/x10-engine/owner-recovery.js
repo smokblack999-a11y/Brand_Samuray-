@@ -12,6 +12,8 @@ const CHALLENGE_SCHEMA = "samurai-owner-recovery-challenge/v1";
 const PROOF_SCHEMA = "samurai-owner-recovery-proof/v1";
 const AUDIENCE = "samurai-core-owner-recovery/v1";
 const PURPOSE = "OWNER_RECOVERY";
+const CHALLENGE_REQUEST_SCHEMA = "samurai-owner-recovery-challenge-request/v1";
+const CHALLENGE_REQUEST_PURPOSE = "OWNER_RECOVERY_CHALLENGE_REQUEST";
 const MAX_TTL_MS = 300_000;
 const CHALLENGE_WINDOW_MS = 900_000;
 const MAX_CHALLENGES_PER_WINDOW = 3;
@@ -94,6 +96,33 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
     return { enrolled: true, threshold: 2, total: 3, keyIds: ids };
   }
 
+  // Challenge issuance is public only to a holder of one active recovery key.
+  // This prevents unauthenticated callers from exhausting the owner's pending-challenge quota.
+  function createAuthenticatedChallenge({ requestEnvelope, recoverySignature, nowMs } = {}) {
+    const current = Number.isSafeInteger(nowMs) ? nowMs : Number(now());
+    exact(requestEnvelope, ["schema","audience","recoveryKeyId","requestId","issuedAtMs","expiresAtMs"]);
+    if (requestEnvelope.schema !== CHALLENGE_REQUEST_SCHEMA ||
+        requestEnvelope.audience !== AUDIENCE ||
+        typeof requestEnvelope.recoveryKeyId !== "string" ||
+        !/^[a-f0-9]{64}$/.test(requestEnvelope.recoveryKeyId) ||
+        typeof requestEnvelope.requestId !== "string" || !UUID.test(requestEnvelope.requestId)) {
+      fail("OWNER_RECOVERY_CHALLENGE_REQUEST_INVALID");
+    }
+    windowCheck(requestEnvelope, current);
+    const recoveryKey = db.prepare("SELECT public_key_pem,status FROM owner_recovery_keys WHERE key_id=?")
+      .get(requestEnvelope.recoveryKeyId);
+    if (!recoveryKey || recoveryKey.status !== "ACTIVE" ||
+        !verifyEnvelopeSignature(requestEnvelope, recoverySignature, recoveryKey.public_key_pem, CHALLENGE_REQUEST_PURPOSE)) {
+      fail("OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID");
+    }
+    // Re-check key status immediately before issuance; challenge creation itself is atomic.
+    const stillActive = db.prepare("SELECT status FROM owner_recovery_keys WHERE key_id=?")
+      .get(requestEnvelope.recoveryKeyId);
+    if (!stillActive || stillActive.status !== "ACTIVE") fail("OWNER_RECOVERY_CHALLENGE_REQUEST_SIGNATURE_INVALID");
+    const challenge = createChallenge({ nowMs: current });
+    return { ...challenge, requestId: requestEnvelope.requestId };
+  }
+
   function createChallenge({ nowMs } = {}) {
     const current = Number.isSafeInteger(nowMs) ? nowMs : Number(now());
     const challengeId = crypto.randomUUID(), nonce = crypto.randomBytes(32).toString("base64url");
@@ -172,14 +201,17 @@ function createOwnerRecovery({ dbPath, now = () => Date.now() } = {}) {
   function health() {
     return { ok:true, threshold:"2-of-3", enrolledKeys:Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_keys WHERE status='ACTIVE'").get().count), pendingChallenges:Number(db.prepare("SELECT COUNT(*) AS count FROM owner_recovery_challenges WHERE state='PENDING' AND expires_at_ms>?").get(Number(now())).count) };
   }
-  return { enroll, createChallenge, recover, health, close };
+  return { enroll, createChallenge, createAuthenticatedChallenge, recover, health, close };
 }
 
 function createRecoverySetEnvelope({ ownerKeyId, recoveryPublicKeys, issuedAtMs, expiresAtMs }) {
   const ids = recoveryPublicKeys.map(publicKeyInfo).map(item=>item.keyId).sort();
   return { schema:SET_SCHEMA, audience:AUDIENCE, ownerKeyId, keyIds:ids, issuedAtMs, expiresAtMs };
 }
+function createRecoveryChallengeRequestEnvelope({ recoveryKeyId, requestId = crypto.randomUUID(), issuedAtMs, expiresAtMs }) {
+  return { schema: CHALLENGE_REQUEST_SCHEMA, audience: AUDIENCE, recoveryKeyId, requestId, issuedAtMs, expiresAtMs };
+}
 function createRecoveryProofEnvelope({ challenge, newOwnerPublicKeyPem, issuedAtMs, expiresAtMs }) {
   return { schema:PROOF_SCHEMA, audience:AUDIENCE, challengeId:challenge.challengeId, nonce:challenge.nonce, ownerKeyId:challenge.ownerKeyId, newOwnerKeyId:publicKeyInfo(newOwnerPublicKeyPem).keyId, issuedAtMs, expiresAtMs };
 }
-module.exports = { SET_SCHEMA, CHALLENGE_SCHEMA, PROOF_SCHEMA, AUDIENCE, PURPOSE, MAX_TTL_MS, CHALLENGE_WINDOW_MS, MAX_CHALLENGES_PER_WINDOW, MAX_PENDING_CHALLENGES, createOwnerRecovery, createRecoverySetEnvelope, createRecoveryProofEnvelope };
+module.exports = { SET_SCHEMA, CHALLENGE_SCHEMA, PROOF_SCHEMA, CHALLENGE_REQUEST_SCHEMA, CHALLENGE_REQUEST_PURPOSE, AUDIENCE, PURPOSE, MAX_TTL_MS, CHALLENGE_WINDOW_MS, MAX_CHALLENGES_PER_WINDOW, MAX_PENDING_CHALLENGES, createOwnerRecovery, createRecoverySetEnvelope, createRecoveryChallengeRequestEnvelope, createRecoveryProofEnvelope };
