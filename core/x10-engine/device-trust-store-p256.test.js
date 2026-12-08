@@ -58,7 +58,8 @@ test("expired challenge state is durably committed and cannot be replayed",t=>{
 });
 
 test("migrates existing trust database rows as Ed25519 without changing their identity",t=>{
- const {dir,file}=setup(t);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-p256-migration-")),file=path.join(dir,"trust.sqlite");
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const old=new DatabaseSync(file);
  old.exec("CREATE TABLE devices(device_id TEXT PRIMARY KEY,key_id TEXT NOT NULL UNIQUE,public_key_pem TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('ACTIVE','REVOKED')),approved_by TEXT NOT NULL,created_at_ms INTEGER NOT NULL,revoked_at_ms INTEGER,last_sequence INTEGER NOT NULL DEFAULT 0 CHECK(last_sequence>=0));");
  old.exec("CREATE TABLE pairing_challenges(challenge_id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,nonce TEXT NOT NULL,expires_at_ms INTEGER NOT NULL,status TEXT NOT NULL CHECK(status IN ('PENDING','PROOF_VERIFIED','CONSUMED','EXPIRED')),device_id TEXT,public_key_pem TEXT,key_id TEXT,created_at_ms INTEGER NOT NULL,proof_at_ms INTEGER,approved_at_ms INTEGER);");
