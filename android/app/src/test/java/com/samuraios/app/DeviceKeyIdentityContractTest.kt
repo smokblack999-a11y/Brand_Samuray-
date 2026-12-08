@@ -7,8 +7,8 @@ import org.junit.Test
 
 class DeviceKeyIdentityContractTest {
     @Test fun signingBytesUseVersionedDeviceDomain() {
-        val payload = "{\"requestId\":\"test\"}".toByteArray(Charsets.UTF_8)
-        val expected = "SAMURAI-X10\u0000DEVICE_IDENTITY_PROOF\u0000v1\u0000".toByteArray(Charsets.UTF_8) + payload
+        val payload = "{\\"requestId\\":\\"test\\"}".toByteArray(Charsets.UTF_8)
+        val expected = "SAMURAI-X10\\u0000DEVICE_IDENTITY_PROOF\\u0000v1\\u0000".toByteArray(Charsets.UTF_8) + payload
         assertArrayEquals(expected, deviceIdentitySigningBytes(payload))
     }
 
@@ -19,6 +19,6 @@ class DeviceKeyIdentityContractTest {
         assertThrows(IllegalArgumentException::class.java) {
             deviceIdentitySigningBytes(ByteArray(256 * 1024 + 1))
         }
-        assertEquals(256 * 1024 + 3, deviceIdentitySigningBytes(ByteArray(256 * 1024)).size)
+        assertEquals(256 * 1024 + 37, deviceIdentitySigningBytes(ByteArray(256 * 1024)).size)
     }
 }
