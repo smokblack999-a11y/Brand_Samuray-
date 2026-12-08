@@ -67,3 +67,22 @@ test("infers common native roles", () => {
   assert.equal(inferRole(element("input", { type: "checkbox" })), "checkbox");
   assert.equal(inferRole(element("textarea")), "textbox");
 });
+
+
+test("reports adapter failures rather than silently claiming full computation", () => {
+  const control = element("button", { "aria-label": "Continue" });
+  const result = analyzeElement(control, {
+    document: { getElementById() { return null; } },
+    computeAccessibleName: () => ({ name: "", error: "prototype_error" })
+  });
+  assert.equal(result.name, "Continue");
+  assert.equal(result.computationError, "prototype_error");
+});
+
+test("keeps the fallback explicitly opt-in when a DOM document is present", () => {
+  const control = element("button", { "aria-label": "Continue" });
+  const doc = { querySelectorAll() { return [control]; } };
+  const result = analyzeDocument(doc, { useW3CPrototype: false });
+  assert.equal(result.mode, "fallback-subset");
+  assert.equal(result.elements[0].name, "Continue");
+});
