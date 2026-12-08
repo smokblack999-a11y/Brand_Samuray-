@@ -192,3 +192,71 @@ test("independent SQLite authorization instances share one global replay namespa
  assert.equal(first.authorize(request).authorized,true);
  assert.throws(()=>second.authorize(request),{code:"OWNER_REQUEST_REPLAY"});
 });
+
+
+test("separate Node processes cannot consume the same signed owner request",async t=>{
+ const {spawn}=require("node:child_process");
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-owner-process-race-"));
+ const dbPath=path.join(dir,"owner.sqlite");
+ const gatePath=path.join(dir,"start.gate");
+ const pair=crypto.generateKeyPairSync("ed25519");
+ const ownerPublicKeyPem=pair.publicKey.export({type:"spki",format:"pem"});
+ const privateKeyPem=pair.privateKey.export({type:"pkcs8",format:"pem"});
+ const bootstrap=createOwnerAuthorization({dbPath,ownerPublicKeyPem,now:()=>10_000});
+ bootstrap.close();
+ const rawBody=Buffer.from('{"operation":"cross-process-replay"}');
+ const envelope=createOwnerRequestEnvelope({
+  ownerPublicKeyPem,
+  requestId:crypto.randomUUID(),
+  method:"POST",
+  path:"/api/x10/pairing/approve",
+  bodySha256:crypto.createHash("sha256").update(rawBody).digest("hex"),
+  issuedAtMs:9_000,
+  expiresAtMs:20_000
+ });
+ const request={envelope,signature:signEnvelope(envelope,privateKeyPem,"OWNER_AUTH"),method:"POST",path:"/api/x10/pairing/approve",rawBody:rawBody.toString("base64"),nowMs:10_000};
+ const payloadPath=path.join(dir,"request.json");
+ fs.writeFileSync(payloadPath,JSON.stringify({dbPath,ownerPublicKeyPem,request}),{mode:0o600});
+ const childSource=[
+  "const fs=require('node:fs');",
+  "const {createOwnerAuthorization}=require('./owner-authorization');",
+  "const input=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));",
+  "const auth=createOwnerAuthorization({dbPath:input.dbPath,ownerPublicKeyPem:input.ownerPublicKeyPem,now:()=>10000});",
+  "fs.writeFileSync(process.argv[2],'ready');",
+  "const gate=process.argv[3];",
+  "const wait=new Int32Array(new SharedArrayBuffer(4));",
+  "const deadline=Date.now()+10000;",
+  "while(!fs.existsSync(gate)){if(Date.now()>deadline)throw new Error('BARRIER_TIMEOUT');Atomics.wait(wait,0,0,5);}",
+  "try{const r=input.request;r.rawBody=Buffer.from(r.rawBody,'base64');const result=auth.authorize(r);process.stdout.write(JSON.stringify({outcome:'accepted',requestId:result.requestId}));}",
+  "catch(error){process.stdout.write(JSON.stringify({outcome:'rejected',code:error.code||'UNEXPECTED_ERROR'}));}",
+  "finally{auth.close();}"
+ ].join("");
+ const children=[];
+ const launch=(index)=>new Promise((resolve,reject)=>{
+  const readyPath=path.join(dir,"child-"+index+".ready");
+  const child=spawn(process.execPath,["-e",childSource,payloadPath,readyPath,gatePath],{cwd:__dirname});
+  let stdout="",stderr="";
+  child.stdout.setEncoding("utf8");child.stderr.setEncoding("utf8");
+  child.stdout.on("data",chunk=>stdout+=chunk);child.stderr.on("data",chunk=>stderr+=chunk);
+  child.on("error",reject);
+  child.on("close",code=>{
+   if(code!==0)return reject(new Error("child process failed: "+stderr+" "+stdout));
+   try{resolve(JSON.parse(stdout));}catch(error){reject(new Error("invalid child output: "+stdout+" "+stderr));}
+  });
+  children.push({child,readyPath});
+ });
+ t.after(()=>{
+  for(const item of children){try{item.child.kill("SIGKILL");}catch{}}
+  fs.rmSync(dir,{recursive:true,force:true});
+ });
+ const resultsPromise=Promise.all([launch(1),launch(2)]);
+ const deadline=Date.now()+15_000;
+ while(children.length!==2||!children.every(item=>fs.existsSync(item.readyPath))){
+  if(Date.now()>deadline)throw new Error("CHILD_PROCESSES_NOT_READY");
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ fs.writeFileSync(gatePath,"go");
+ const results=await resultsPromise;
+ assert.equal(results.filter(item=>item.outcome==="accepted").length,1,JSON.stringify(results));
+ assert.equal(results.filter(item=>item.outcome==="rejected"&&item.code==="OWNER_REQUEST_REPLAY").length,1,JSON.stringify(results));
+});
