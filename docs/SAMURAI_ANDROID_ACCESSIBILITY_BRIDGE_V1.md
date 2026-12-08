@@ -56,4 +56,4 @@ The Android app includes a separate "send snapshot" control. It is disabled unle
 
 Core accepts the payload at POST /api/gui/intelligence/android-snapshot with X-API-Key authentication and a 20-per-minute rate limit. The endpoint validates the schema, allowed browser package, node count, per-node package consistency, geometry, and sensitive-field redaction invariant. It returns a normalized snapshot but does not persist it or invoke AI.
 
-The Core JSON parser has a 256 KB request-body limit. A snapshot near the 500-node ceiling may exceed that transport limit and be rejected with HTTP 413. Client timestamps are explicitly marked unverified; this is not cryptographic provenance or replay protection. All received page text remains untrusted.
+The Android client blocks payloads above 240 KB before sending. The Core JSON parser has a 256 KB request-body limit. A snapshot near the 500-node ceiling may exceed that transport limit and be rejected with HTTP 413. Client timestamps are explicitly marked unverified; this is not cryptographic provenance or replay protection. All received page text remains untrusted.
