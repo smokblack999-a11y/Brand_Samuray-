@@ -46,3 +46,56 @@ test("rate limiter keeps different keys isolated", () => {
   assert.equal(blocked.statusCode, 429);
   assert.equal(other.statusCode, undefined);
 });
+
+
+test("rate limiter never grows its bucket map beyond configured capacity", () => {
+  const limiter = createRateLimiter({ windowMs: 60_000, max: 5, maxBuckets: 2, keyGenerator: req => req.ip });
+  const makeRes = () => ({
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; }
+  });
+  const first = makeRes();
+  limiter({ ip: "198.51.100.1" }, first, () => {});
+  const second = makeRes();
+  limiter({ ip: "198.51.100.2" }, second, () => {});
+  const overflow = makeRes();
+  let nextCalled = false;
+  limiter({ ip: "198.51.100.3", requestId: "req-overflow" }, overflow, () => { nextCalled = true; });
+  assert.equal(nextCalled, false);
+  assert.equal(overflow.statusCode, 503);
+  assert.equal(overflow.body.error.code, "RATE_LIMIT_CAPACITY");
+  assert.equal(overflow.body.error.requestId, "req-overflow");
+  assert.equal(overflow.headers["Retry-After"], "60");
+});
+
+test("rate limiter rejects malformed or oversized keys without storing them", () => {
+  const limiter = createRateLimiter({ keyGenerator: req => req.key, maxBuckets: 2 });
+  const makeRes = () => ({ setHeader() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });
+  for (const key of [null, {}, "", "x".repeat(257)]) {
+    const res = makeRes();
+    let nextCalled = false;
+    limiter({ key }, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.error.code, "RATE_LIMIT_KEY_INVALID");
+  }
+});
+
+test("rate limiter converts key generator exceptions to controlled responses", () => {
+  const limiter = createRateLimiter({ keyGenerator: () => { throw new Error("internal detail"); } });
+  const res = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+  limiter({}, res, () => assert.fail("next must not run"));
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error.code, "RATE_LIMIT_KEY_INVALID");
+  assert.doesNotMatch(JSON.stringify(res.body), /internal detail/);
+});
+
+test("rate limiter validates capacity and threshold configuration", () => {
+  assert.throws(() => createRateLimiter({ maxBuckets: 0 }), { message: "RATE_LIMIT_BUCKET_CAPACITY_INVALID" });
+  assert.throws(() => createRateLimiter({ maxBuckets: 1_000_001 }), { message: "RATE_LIMIT_BUCKET_CAPACITY_INVALID" });
+  assert.throws(() => createRateLimiter({ max: 0 }), { message: "RATE_LIMIT_MAX_INVALID" });
+  assert.throws(() => createRateLimiter({ windowMs: 0 }), { message: "RATE_LIMIT_WINDOW_INVALID" });
+  assert.throws(() => createRateLimiter({ keyGenerator: "not-a-function" }), { message: "RATE_LIMIT_KEY_GENERATOR_INVALID" });
+});
