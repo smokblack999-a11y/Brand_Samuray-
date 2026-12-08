@@ -19,14 +19,20 @@ class SamuraiAccessibilityService : AccessibilityService() {
     companion object {
         private const val MAX_NODES = 500
         private const val MAX_DEPTH = 24
+        private val allowedPackages = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
         @Volatile private var activeInstance: SamuraiAccessibilityService? = null
+        @Volatile private var latestSnapshot: JSONObject? = null
 
         fun captureSnapshot(): JSONObject {
-            val service = activeInstance ?: return JSONObject()
+            val saved = latestSnapshot
+            return if (saved != null) JSONObject(saved.toString()) else JSONObject()
                 .put("ok", false)
-                .put("error", "ACCESSIBILITY_SERVICE_NOT_ENABLED")
+                .put("error", "NO_BROWSER_SNAPSHOT")
                 .put("readOnly", true)
-            return service.captureActiveWindow()
+        }
+
+        fun clearSnapshot() {
+            latestSnapshot = null
         }
     }
 
@@ -37,6 +43,12 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     // Deliberately do not collect or retain event payloads.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    // Capture only after the user invokes the system accessibility shortcut
+    // while Chrome or Samsung Internet is the active window.
+    override fun onAccessibilityButtonClicked() {
+        latestSnapshot = captureActiveWindow()
+    }
 
     override fun onInterrupt() = Unit
 
@@ -50,6 +62,15 @@ class SamuraiAccessibilityService : AccessibilityService() {
             .put("ok", false)
             .put("error", "ACTIVE_WINDOW_UNAVAILABLE")
             .put("readOnly", true)
+
+        val activePackage = safe(root.packageName?.toString(), 120)
+        if (activePackage !in allowedPackages) {
+            return JSONObject()
+                .put("ok", false)
+                .put("error", "UNSUPPORTED_ACTIVE_PACKAGE")
+                .put("packageName", activePackage)
+                .put("readOnly", true)
+        }
 
         val nodes = JSONArray()
         val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
@@ -119,7 +140,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
             .put("readOnly", true)
             .put("untrustedUiContent", true)
             .put("capturedAt", System.currentTimeMillis())
-            .put("packageName", safe(root.packageName?.toString(), 120))
+            .put("packageName", activePackage)
             .put("nodeCount", nodes.length())
             .put("truncated", truncated)
             .put("nodes", nodes)
