@@ -50,3 +50,25 @@ test("health exposes the pinned key fingerprint without exposing private materia
  assert.equal(health.backend,"sqlite");assert.match(health.ownerKeyId,/^[a-f0-9]{64}$/);
  assert.equal(Object.hasOwn(health,"privateKeyPem"),false);
 });
+
+test("rejects a private key where a pinned public key is required",t=>{
+ const f=fixture(t);
+ assert.throws(()=>createOwnerAuthorization({dbPath:path.join(os.tmpdir(),"owner-private-must-not-open.sqlite"),ownerPublicKeyPem:f.privateKeyPem}),{code:"OWNER_PUBLIC_KEY_INVALID"});
+});
+test("rejects a mismatched pinned fingerprint and invalid ledger capacity",t=>{
+ const f=fixture(t);
+ assert.throws(()=>createOwnerAuthorization({dbPath:path.join(os.tmpdir(),"owner-fingerprint-must-not-open.sqlite"),ownerPublicKeyPem:f.ownerPublicKeyPem,expectedOwnerKeyId:"0".repeat(64)}),{code:"OWNER_KEY_FINGERPRINT_MISMATCH"});
+ assert.throws(()=>createOwnerAuthorization({dbPath:path.join(os.tmpdir(),"owner-limit-must-not-open.sqlite"),ownerPublicKeyPem:f.ownerPublicKeyPem,maxLedgerRows:0}),{code:"OWNER_LEDGER_LIMIT_INVALID"});
+});
+test("bounds replay ledger growth and fails closed when full",t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-owner-cap-"));
+ const pair=crypto.generateKeyPairSync("ed25519");
+ const ownerPublicKeyPem=pair.publicKey.export({type:"spki",format:"pem"});
+ const privateKeyPem=pair.privateKey.export({type:"pkcs8",format:"pem"});
+ const auth=createOwnerAuthorization({dbPath:path.join(dir,"owner.sqlite"),ownerPublicKeyPem,maxLedgerRows:1,now:()=>10_000});
+ t.after(()=>{try{auth.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});});
+ const rawBody=Buffer.from("{}"),bodySha256=crypto.createHash("sha256").update(rawBody).digest("hex");
+ const make=(requestId)=>{const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem,requestId,method:"POST",path:"/api/x10/pairing/approve",bodySha256,issuedAtMs:9_000,expiresAtMs:20_000});return {envelope,signature:signEnvelope(envelope,privateKeyPem,"OWNER_AUTH"),method:"POST",path:"/api/x10/pairing/approve",rawBody,nowMs:10_000};};
+ auth.authorize(make(crypto.randomUUID()));
+ assert.throws(()=>auth.authorize(make(crypto.randomUUID())),{code:"OWNER_LEDGER_CAPACITY"});
+});
