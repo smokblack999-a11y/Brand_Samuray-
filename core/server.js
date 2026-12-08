@@ -15,6 +15,7 @@ const { requireWebAppAuth } = require("./webapp-auth");
 const { emitHamylionEvent } = require("./hamylion-adapter");
 const dualAI = require("./dual-ai/engine");
 const { checkDraft } = require("./kill-critic");
+const { normalizeSnapshot } = require("./gui-intelligence/snapshot");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -77,6 +78,7 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const guiSnapshotRateLimit = createRateLimiter({ windowMs: 60000, max: 20 });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 app.use("/mini-app", express.static(path.join(__dirname, "mini-app"), { index: "index.html" }));
 
@@ -102,6 +104,19 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+// Accepts a bounded, normalized snapshot from a browser-side DOM analyzer.
+// The Core server does not fetch arbitrary URLs or attempt to emulate a browser DOM.
+app.post("/api/gui/intelligence/snapshot", requireApiKey, guiSnapshotRateLimit, (req, res) => {
+  try {
+    const snapshot = normalizeSnapshot(req.body);
+    return res.json({ ok: true, snapshot, requestId: req.requestId });
+  } catch (error) {
+    const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
+    const status = tooLarge ? 413 : 400;
+    return res.status(status).json(errorBody(error.code || "INVALID_GUI_SNAPSHOT", tooLarge ? "GUI snapshot exceeds limits" : "Invalid GUI snapshot", req.requestId));
+  }
+});
 
 app.post("/api/kill-critic/check", requireApiKey, (req, res) => {
   const draft = String(req.body?.draft || "").trim();
