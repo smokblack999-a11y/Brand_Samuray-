@@ -12,7 +12,12 @@ function computeAccessibleName(node, options = {}) {
     return { name: "", desc: "", error: "document_required", version: UPSTREAM_VERSION };
   }
 
-  const result = prototype.calcNames(node, null, false, { document });
+  let result;
+  try {
+    result = prototype.calcNames(node, null, false, { document });
+  } catch (error) {
+    return { name: "", desc: "", error: String(error && error.message || error), version: UPSTREAM_VERSION };
+  }
   if (!result || result.error) {
     return {
       name: "",
