@@ -247,6 +247,18 @@ test("Core server mounts the owner gateway and fails closed without owner config
   });
   assert.equal(response.status, 503);
   assert.equal(response.body.error.code, "OWNER_AUTH_NOT_CONFIGURED");
+
+  const deviceResponse = await new Promise((resolve, reject) => {
+    const req = http.request({ hostname: "127.0.0.1", port, path: "/api/x10/devices/pairing/challenge", method: "POST", headers: { "content-type": "application/json", "content-length": 2 } }, res => {
+      const chunks = [];
+      res.on("data", chunk => chunks.push(chunk));
+      res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }));
+    });
+    req.on("error", reject);
+    req.end("{}");
+  });
+  assert.equal(deviceResponse.status, 503);
+  assert.equal(deviceResponse.body.error.code, "DEVICE_PAIRING_NOT_CONFIGURED");
 });
 
 
