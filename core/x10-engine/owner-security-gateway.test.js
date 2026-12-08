@@ -1,0 +1,171 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const http = require("node:http");
+const express = require("express");
+const {
+  createOwnerAuthorization, createOwnerRequestEnvelope, publicKeyInfo,
+  ROTATION_SCHEMA, ROTATION_AUDIENCE, ACTIVATION_SCHEMA
+} = require("./owner-authorization");
+const { signEnvelope, canonicalize } = require("./device-signatures");
+const { createOwnerSecurityRouter } = require("./owner-security-gateway");
+const { ENVELOPE_HEADER, SIGNATURE_HEADER } = require("./owner-auth-middleware");
+
+async function fixture(t, { requireSecureTransport = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-owner-gateway-"));
+  const owner = crypto.generateKeyPairSync("ed25519");
+  const ownerPublicKeyPem = owner.publicKey.export({ type: "spki", format: "pem" });
+  const ownerPrivateKeyPem = owner.privateKey.export({ type: "pkcs8", format: "pem" });
+  const authorization = createOwnerAuthorization({
+    dbPath: path.join(dir, "owner.sqlite"), ownerPublicKeyPem
+  });
+  const app = express();
+  app.use((req, _res, next) => { req.requestId = crypto.randomUUID(); next(); });
+  app.use(express.json({
+    limit: "16mb",
+    verify(req, _res, buffer) { req.rawBody = Buffer.from(buffer); }
+  }));
+  app.use("/api/x10/owner", createOwnerSecurityRouter({
+    authorization, requireSecureTransport, max: 20
+  }));
+  const server = http.createServer(app);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    try { authorization.close(); } catch {}
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    authorization, ownerPublicKeyPem, ownerPrivateKeyPem
+  };
+}
+
+function signedRequest(f, route, body, requestId = crypto.randomUUID()) {
+  const rawBody = Buffer.from(JSON.stringify(body));
+  const now = Date.now();
+  const envelope = createOwnerRequestEnvelope({
+    ownerPublicKeyPem: f.ownerPublicKeyPem,
+    requestId, method: "POST", path: route,
+    bodySha256: crypto.createHash("sha256").update(rawBody).digest("hex"),
+    issuedAtMs: now, expiresAtMs: now + 20_000
+  });
+  return {
+    rawBody,
+    headers: {
+      "content-type": "application/json",
+      [ENVELOPE_HEADER]: Buffer.from(canonicalize(envelope), "utf8").toString("base64url"),
+      [SIGNATURE_HEADER]: signEnvelope(envelope, f.ownerPrivateKeyPem, "OWNER_AUTH")
+    }
+  };
+}
+
+function send(url, route, request) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const req = http.request({
+      hostname: target.hostname, port: target.port, path: route, method: "POST",
+      headers: { ...request.headers, "content-length": request.rawBody.length }
+    }, res => {
+      const chunks = [];
+      res.on("data", chunk => chunks.push(chunk));
+      res.on("end", () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        body: JSON.parse(Buffer.concat(chunks).toString("utf8"))
+      }));
+    });
+    req.on("error", reject);
+    req.end(request.rawBody);
+  });
+}
+
+test("owner gateway stages and activates key rotation only with signed owner requests", async t => {
+  const f = await fixture(t);
+  const next = crypto.generateKeyPairSync("ed25519");
+  const nextPublic = next.publicKey.export({ type: "spki", format: "pem" });
+  const nextPrivate = next.privateKey.export({ type: "pkcs8", format: "pem" });
+  const currentOwnerKeyId = f.authorization.health().ownerKeyId;
+  const rotation = {
+    schema: ROTATION_SCHEMA, audience: ROTATION_AUDIENCE,
+    rotationId: crypto.randomUUID(), currentOwnerKeyId,
+    newOwnerKeyId: publicKeyInfo(nextPublic).keyId,
+    issuedAtMs: Date.now(), expiresAtMs: Date.now() + 120_000
+  };
+  const stageBody = {
+    envelope: rotation,
+    currentOwnerSignature: signEnvelope(rotation, f.ownerPrivateKeyPem, "OWNER_KEY_ROTATION"),
+    newOwnerPublicKeyPem: nextPublic,
+    newOwnerProofSignature: signEnvelope(rotation, nextPrivate, "OWNER_KEY_ROTATION")
+  };
+  const stagePath = "/api/x10/owner/key-rotation/stage";
+  const staged = await send(f.url, stagePath, signedRequest(f, stagePath, stageBody));
+  assert.equal(staged.status, 201, JSON.stringify(staged.body));
+  assert.equal(staged.body.rotation.state, "PENDING");
+  assert.equal(staged.headers["cache-control"], "no-store");
+
+  const activation = {
+    schema: ACTIVATION_SCHEMA, audience: ROTATION_AUDIENCE,
+    rotationId: rotation.rotationId, currentOwnerKeyId,
+    newOwnerKeyId: rotation.newOwnerKeyId,
+    issuedAtMs: Date.now(), expiresAtMs: Date.now() + 120_000
+  };
+  const activatePath = "/api/x10/owner/key-rotation/activate";
+  const activateBody = {
+    envelope: activation,
+    ownerSignature: signEnvelope(activation, f.ownerPrivateKeyPem, "OWNER_KEY_ROTATION")
+  };
+  const activated = await send(f.url, activatePath, signedRequest(f, activatePath, activateBody));
+  assert.equal(activated.status, 200, JSON.stringify(activated.body));
+  assert.equal(activated.body.rotation.state, "ACTIVATED");
+  assert.equal(f.authorization.health().ownerKeyId, rotation.newOwnerKeyId);
+});
+
+test("owner gateway rejects missing signatures and durably rejects request replay", async t => {
+  const f = await fixture(t);
+  const route = "/api/x10/owner/key-rotation/stage";
+  const body = {};
+  const signed = signedRequest(f, route, body, crypto.randomUUID());
+  const missing = await send(f.url, route, { rawBody: signed.rawBody, headers: { "content-type": "application/json" } });
+  assert.equal(missing.status, 401);
+
+  const first = await send(f.url, route, signed);
+  assert.equal(first.status, 400);
+  assert.equal(first.body.error.code, "OWNER_ROTATION_BODY_INVALID");
+  const replay = await send(f.url, route, signed);
+  assert.equal(replay.status, 409);
+  assert.equal(replay.body.error.code, "OWNER_REQUEST_REPLAY");
+});
+
+test("owner gateway requires HTTPS when deployed with its production default", async t => {
+  const f = await fixture(t, { requireSecureTransport: true });
+  const route = "/api/x10/owner/key-rotation/stage";
+  const response = await send(f.url, route, { rawBody: Buffer.from("{}"), headers: { "content-type": "application/json" } });
+  assert.equal(response.status, 426);
+  assert.equal(response.body.error.code, "OWNER_HTTPS_REQUIRED");
+});
+
+test("owner gateway fails closed when owner authorization is not configured", async t => {
+  const app = express();
+  app.use("/api/x10/owner", createOwnerSecurityRouter());
+  const server = http.createServer(app);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const route = "/api/x10/owner/key-rotation/stage";
+  const response = await send(`http://127.0.0.1:${server.address().port}`, route, {
+    rawBody: Buffer.from("{}"), headers: { "content-type": "application/json" }
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.body.error.code, "OWNER_AUTH_NOT_CONFIGURED");
+});
