@@ -30,7 +30,7 @@ test("rejects signature tampering, request-target mismatch and body substitution
  const f=fixture(t);const r=request(f);
  assert.throws(()=>f.auth.authorize({...r,method:"DELETE"}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
  assert.throws(()=>f.auth.authorize({...r,bodySha256:"0".repeat(64)}),{code:"OWNER_REQUEST_BINDING_MISMATCH"});
- assert.throws(()=>f.auth.authorize({...r,signature:r.signature.slice(0,-1)+"A"}),{code:"OWNER_SIGNATURE_INVALID"});
+ assert.throws(()=>f.auth.authorize({...r,signature:(r.signature[0] === "A" ? "B" : "A")+r.signature.slice(1)}),{code:"OWNER_SIGNATURE_INVALID"});
 });
 test("durably rejects replay after reopening the SQLite ledger",t=>{
  const f=fixture(t);const r=request(f);f.auth.authorize(r);f.auth.close();
