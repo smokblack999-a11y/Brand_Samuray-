@@ -16,6 +16,13 @@ import java.security.MessageDigest
  * Ed25519 is not assumed. Core-side protocol support and pairing are separate
  * integration steps; this class does not claim that a device is paired.
  */
+internal fun deviceIdentitySigningBytes(canonicalPayload: ByteArray): ByteArray {
+    require(canonicalPayload.isNotEmpty()) { "DEVICE_SIGNING_PAYLOAD_EMPTY" }
+    require(canonicalPayload.size <= 256 * 1024) { "DEVICE_SIGNING_PAYLOAD_TOO_LARGE" }
+    val prefix = "SAMURAI-X10\\u0000DEVICE_IDENTITY_PROOF\\u0000v1\\u0000".toByteArray(Charsets.UTF_8)
+    return prefix + canonicalPayload
+}
+
 object DeviceKeyIdentity {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "com.samuraios.app.x10.device-signing.v1"
@@ -70,19 +77,13 @@ object DeviceKeyIdentity {
      */
     @Synchronized
     fun sign(canonicalPayload: ByteArray): String {
-        require(canonicalPayload.isNotEmpty()) { "DEVICE_SIGNING_PAYLOAD_EMPTY" }
-        require(canonicalPayload.size <= 256 * 1024) { "DEVICE_SIGNING_PAYLOAD_TOO_LARGE" }
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         val privateKey = store.getKey(ALIAS, null)
             ?: throw IllegalStateException("DEVICE_KEY_NOT_ENROLLED")
         val signer = Signature.getInstance("SHA256withECDSA")
         signer.initSign(privateKey as java.security.PrivateKey)
-        signer.update(DOMAIN.toByteArray(Charsets.UTF_8))
-        signer.update(canonicalPayload)
+        signer.update(deviceIdentitySigningBytes(canonicalPayload))
         return Base64.encodeToString(signer.sign(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
-    fun isAvailable(): Boolean = runCatching {
-        getOrCreate()
-    }.isSuccess
 }
