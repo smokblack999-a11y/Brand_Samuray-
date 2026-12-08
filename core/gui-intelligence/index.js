@@ -93,6 +93,24 @@ function fallbackName(node, doc) {
   return { name: "", source: "missing", evidence: [] };
 }
 
+function fallbackDescription(node, doc, nameSource) {
+  const describedBy = getAttr(node, "aria-describedby");
+  if (describedBy) {
+    if (!doc || typeof doc.getElementById !== "function") return "";
+    return cleanText(describedBy.split(/\\s+/)
+      .map(id => doc.getElementById(id))
+      .filter(Boolean)
+      .map(textOf)
+      .join(" "));
+  }
+
+  const ariaDescription = getAttr(node, "aria-description");
+  if (ariaDescription) return ariaDescription;
+
+  if (nameSource !== "title") return getAttr(node, "title");
+  return "";
+}
+
 function inferRole(node) {
   const explicit = getAttr(node, "role").split(/\s+/)[0];
   if (explicit) return explicit;
@@ -137,7 +155,7 @@ function analyzeElement(node, options = {}) {
     }
   } else {
     naming = fallbackName(node, doc);
-    naming.description = getAttr(node, "aria-description") || getAttr(node, "aria-describedby");
+    naming.description = fallbackDescription(node, doc, naming.source);
   }
   const tag = String(node.tagName || "").toLowerCase();
   const type = tag === "input" ? (getAttr(node, "type") || "text").toLowerCase() : "";
