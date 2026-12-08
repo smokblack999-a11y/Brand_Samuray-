@@ -21,7 +21,7 @@ function request(f,overrides={}){
  const method="POST",path="/api/x10/pairing/approve",rawBody=Buffer.from('{"challengeId":"abc"}');
  const bodySha256=crypto.createHash("sha256").update(rawBody).digest("hex");
  const envelope=createOwnerRequestEnvelope({ownerPublicKeyPem:f.ownerPublicKeyPem,method,path,bodySha256,issuedAtMs:Date.now(),expiresAtMs:Date.now()+20_000,...overrides});
- return {secure:true,method,originalUrl:path,rawBody,requestId:"req-1",ip:"127.0.0.1",headers:{[ENVELOPE_HEADER.toLowerCase()]:Buffer.from(canonicalize(envelope)).toString("base64url"),[SIGNATURE_HEADER.toLowerCase()]:signEnvelope(envelope,f.privateKeyPem,"OWNER_AUTH")},...overrides};
+ return {secure:true,method,originalUrl:path,rawBody,requestId:"req-1",ip:"127.0.0.1",headers:{[ENVELOPE_HEADER.toLowerCase()]:Buffer.from(canonicalize(envelope)).toString("base64url"),[SIGNATURE_HEADER.toLowerCase()]:signEnvelope(envelope,f.privateKeyPem,"OWNER_AUTH")},get(name){return this.headers[String(name).toLowerCase()];},...overrides};
 }
 function responseRecorder(){
  return {statusCode:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;},status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}};
