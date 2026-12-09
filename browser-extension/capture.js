@@ -53,6 +53,19 @@
     "[role=spinbutton]", "[role=slider]", "[role=scrollbar]"
   ].join(",");
 
+  function isEditableSurface(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const tag = node.localName;
+    if (tag === "textarea" || tag === "select" || node.isContentEditable) return true;
+    const role = clean(node.getAttribute("role"), 80).toLowerCase().split(/\\s+/)[0];
+    if (["textbox", "combobox", "listbox", "spinbutton", "slider", "scrollbar"].includes(role)) return true;
+    if (tag === "input") {
+      const type = (node.type || "text").toLowerCase();
+      return !["button", "submit", "reset", "image", "hidden"].includes(type);
+    }
+    return false;
+  }
+
   function hasControlInSubtree(root, includeRoot = true, budget = 1000) {
     const stack = [root];
     const seen = new Set();
@@ -107,12 +120,13 @@
     return clean(node && node.textContent || "");
   }
 
-  function fallbackName(node, scope) {
+  function fallbackName(node, scope, allowContent = true) {
     const labelledBy = clean(node.getAttribute("aria-labelledby") || "", 1000);
     if (labelledBy) {
       const parts = labelledBy.split(/\s+/)
         .map(id => scope.getElementById && scope.getElementById(id))
         .filter(Boolean)
+        .filter(target => !hasControlInSubtree(target, true))
         .map(safeTextContent)
         .filter(Boolean);
       if (parts.length) return { name: clean(parts.join(" ")), source: "safe-aria-labelledby-text" };
@@ -128,14 +142,14 @@
     if (["input", "select", "textarea"].includes(tag)) {
       const id = node.id;
       if (id) {
-        const labels = Array.from(node.labels || []);
+        const labels = Array.from(node.labels || []).filter(label => !hasControlInSubtree(label, true));
         const labelText = labels.map(safeTextContent).filter(Boolean).join(" ");
         if (labelText) return { name: clean(labelText), source: "associated-label-text" };
       }
       const placeholder = clean(node.getAttribute("placeholder"));
       if (placeholder) return { name: placeholder, source: "placeholder" };
     }
-    const content = safeTextContent(node);
+    const content = allowContent ? safeTextContent(node) : "";
     if (content) return { name: content, source: "text-content" };
     const title = clean(node.getAttribute("title"));
     if (title) return { name: title, source: "title" };
@@ -200,7 +214,9 @@
     let description = "";
     let computationError = "";
 
-    if (!hidden && !hasEmbeddedControlRisk(node) && typeof window.calcNames === "function") {
+    const editableSurface = isEditableSurface(node);
+    const embeddedControlRisk = hasEmbeddedControlRisk(node);
+    if (!hidden && !editableSurface && !embeddedControlRisk && typeof window.calcNames === "function") {
       try {
         const result = window.calcNames(node, null, false, { document: scope });
         if (result && !result.error) {
@@ -212,17 +228,19 @@
       } catch (_) {
         computationError = "prototype_exception";
       }
-    } else if (!hidden && hasEmbeddedControlRisk(node)) {
-      computationError = "suppressed_embedded_control_value_risk";
+    } else if (!hidden && (editableSurface || embeddedControlRisk)) {
+      computationError = "suppressed_editable_or_embedded_control_value_risk";
     }
 
-    if (!name.name && !hidden) name = fallbackName(node, scope);
+    if (!name.name && !hidden) name = fallbackName(node, scope, !editableSurface);
     if (!description && !hidden) {
       const describedBy = clean(node.getAttribute("aria-describedby") || "", 1000);
       if (describedBy) {
         description = clean(describedBy.split(/\s+/)
           .map(id => scope.getElementById && scope.getElementById(id))
-          .filter(Boolean).map(safeTextContent).filter(Boolean).join(" "));
+          .filter(Boolean)
+          .filter(target => !hasControlInSubtree(target, true))
+          .map(safeTextContent).filter(Boolean).join(" "));
       }
       if (!description) description = clean(node.getAttribute("aria-description"));
       if (!description) description = clean(node.getAttribute("title"));
