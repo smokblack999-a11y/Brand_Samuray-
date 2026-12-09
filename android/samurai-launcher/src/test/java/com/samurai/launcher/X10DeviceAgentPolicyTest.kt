@@ -37,6 +37,19 @@ class X10DeviceAgentPolicyTest {
     }
 
     @Test
+    fun parsesVoiceMissionCommandsInRussianAndEnglish() {
+        assertEquals(
+            listOf("Настройки", "Экран", "Яркость"),
+            X10DeviceAgentPolicy.parseMissionCommand("Самурай, выполни маршрут: Настройки | Экран | Яркость")
+        )
+        assertEquals(
+            listOf("Settings", "Display"),
+            X10DeviceAgentPolicy.parseMissionCommand("run mission: Settings | Display")
+        )
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionCommand("Открой настройки"))
+    }
+
+    @Test
     fun rejectsUnsafeAmbiguousOrOversizedMissionTargets() {
         assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets(""))
         assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets("A | B | C | D"))
