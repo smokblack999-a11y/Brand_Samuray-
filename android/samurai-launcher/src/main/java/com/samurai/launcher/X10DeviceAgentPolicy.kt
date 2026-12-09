@@ -1,0 +1,105 @@
+package com.samurai.launcher
+
+import java.util.Locale
+
+data class DeviceControl(
+    val label: String,
+    val role: String,
+    val packageName: String,
+    val enabled: Boolean,
+    val clickable: Boolean,
+    val bounds: String
+)
+
+data class DeviceScreenObservation(
+    val packageName: String,
+    val controls: List<DeviceControl>,
+    val truncated: Boolean
+)
+
+sealed class TargetResolution {
+    data class Found(val control: DeviceControl) : TargetResolution()
+    data class Ambiguous(val count: Int) : TargetResolution()
+    data object NotFound : TargetResolution()
+    data class Blocked(val reason: String) : TargetResolution()
+}
+
+internal object X10DeviceAgentPolicy {
+    private val tapPrefix = Regex(
+        """^(?:samurai[\s,;:]*)?(?:нажми(?:\s+(?:на\s+)?кнопку)?|кликни(?:\s+(?:по\s+)?кнопке)?|tap|click)(?:\s+(?:on|the))?\s+(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val highRiskTerms = listOf(
+        "оплат", "платёж", "платеж", "куп", "покуп", "удал", "стереть", "очист",
+        "отправ", "посыл", "транзакц", "перевод", "соглас", "подтверд", "разреш",
+        "подпис", "заказать", "pay", "payment", "buy", "purchase", "delete", "remove",
+        "clear", "send", "submit", "transfer", "approve", "confirm", "subscribe",
+        "checkout", "publish", "share", "install", "uninstall", "allow", "grant"
+    )
+
+    private val sensitiveTerms = listOf(
+        "парол", "password", "passcode", "otp", "одноразов", "смс-код", "код подтверж",
+        "cvv", "cvc", "card number", "номер карты", "секрет"
+    )
+
+    private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
+    private val longCodePattern = Regex("""(?<!\d)\d{6,}(?!\d)""")
+
+    fun parseTapCommand(transcript: String): String? {
+        if (transcript.length > 500) return null
+        val rawTarget = tapPrefix.matchEntire(transcript.trim())?.groupValues?.getOrNull(1)
+            ?.trim()
+            ?.trimEnd('.', '!', '?')
+            ?: return null
+        val target = rawTarget
+            .removeSurrounding("«", "»")
+            .removeSurrounding("“", "”")
+            .removeSurrounding("\"")
+            .removeSurrounding("'")
+            .trim()
+        if (target.isBlank() || target.length > 120) return null
+        return target
+    }
+
+    fun normalize(value: String): String =
+        value.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+
+    fun isHighRiskLabel(label: String): Boolean {
+        val value = normalize(label)
+        return highRiskTerms.any { value.contains(it) }
+    }
+
+    fun containsSensitiveContent(label: String): Boolean {
+        val value = normalize(label)
+        return sensitiveTerms.any { value.contains(it) } ||
+            emailPattern.containsMatchIn(value) ||
+            longCodePattern.containsMatchIn(value)
+    }
+
+    fun resolveTarget(target: String, controls: List<DeviceControl>): TargetResolution {
+        if (target.isBlank() || target.length > 120) {
+            return TargetResolution.Blocked("TARGET_INVALID")
+        }
+        if (isHighRiskLabel(target)) {
+            return TargetResolution.Blocked("HIGH_RISK_ACTION_REQUIRES_MANUAL_OPERATION")
+        }
+        if (containsSensitiveContent(target)) {
+            return TargetResolution.Blocked("SENSITIVE_TARGET_BLOCKED")
+        }
+
+        val expected = normalize(target)
+        val matches = controls.filter {
+            it.clickable &&
+                it.enabled &&
+                !containsSensitiveContent(it.label) &&
+                normalize(it.label) == expected
+        }
+
+        return when (matches.size) {
+            0 -> TargetResolution.NotFound
+            1 -> TargetResolution.Found(matches.single())
+            else -> TargetResolution.Ambiguous(matches.size)
+        }
+    }
+}
