@@ -22,7 +22,8 @@ test("capture implementation does not use network APIs or read form values", () 
   assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|WebSocket|navigator\.sendBeacon/);
   assert.doesNotMatch(source, /\bnode\.value\b|\.value\s*;/);
   assert.match(source, /hasEmbeddedControlRisk/);
-  assert.match(source, /suppressed_embedded_control_value_risk/);
+  assert.match(source, /isEditableSurface/);
+  assert.match(source, /suppressed_editable_or_embedded_control_value_risk/);
   assert.match(source, /__SAMURAI_GUI_SNAPSHOT/);
 });
 
