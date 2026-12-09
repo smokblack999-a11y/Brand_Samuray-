@@ -1,9 +1,25 @@
 package com.samurai.launcher
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.graphics.Rect
+import android.view.accessibility.AccessibilityWindowInfo
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 
 class X10AccessibilityService : AccessibilityService() {
     private data class NodeCandidate(
@@ -17,6 +33,13 @@ class X10AccessibilityService : AccessibilityService() {
         val truncated: Boolean
     )
 
+    private var overlayView: LinearLayout? = null
+    private var overlayStatus: TextView? = null
+    private var overlayClickButton: Button? = null
+    private var overlayWindowManager: WindowManager? = null
+    private var pendingTarget: String? = null
+    private var localRecognizer: SpeechRecognizer? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
@@ -27,14 +50,96 @@ class X10AccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    override fun onUnbind(intent: android.content.Intent): Boolean {
+    override fun onUnbind(intent: Intent): Boolean {
+        closeControlPanel()
         if (activeService === this) activeService = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        closeControlPanel()
         if (activeService === this) activeService = null
         super.onDestroy()
+    }
+
+    fun showControlPanel(): Boolean {
+        if (overlayView != null) return true
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(Color.rgb(12, 18, 42))
+        }
+        val title = TextView(this).apply {
+            text = "SAMURAI X10"
+            textSize = 12f
+            setTextColor(Color.rgb(165, 181, 255))
+            setPadding(0, 0, 0, dp(4))
+        }
+        val state = TextView(this).apply {
+            text = "READY · USER CONTROLLED"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(6))
+        }
+        overlayStatus = state
+        val observe = makeOverlayButton("OBSERVE SCREEN") { refreshOverlayObservation() }
+        val listen = makeOverlayButton("PUSH TO TALK · LOCAL") { startOverlaySpeech() }
+        val click = makeOverlayButton("CONFIRM CLICK") { clickPendingTarget() }
+        click.isEnabled = false
+        overlayClickButton = click
+        val hide = makeOverlayButton("HIDE PANEL") { closeControlPanel() }
+
+        panel.addView(title)
+        panel.addView(state)
+        panel.addView(observe)
+        panel.addView(listen)
+        panel.addView(click)
+        panel.addView(hide)
+
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val layout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(160)
+        }
+
+        return try {
+            manager.addView(panel, layout)
+            overlayWindowManager = manager
+            overlayView = panel
+            updateOverlayStatus("PANEL READY · OPEN THE APP TO CONTROL")
+            true
+        } catch (_: Exception) {
+            overlayStatus = null
+            overlayClickButton = null
+            false
+        }
+    }
+
+    fun closeControlPanel() {
+        destroyLocalRecognizer()
+        pendingTarget = null
+        val view = overlayView
+        overlayView = null
+        overlayStatus = null
+        overlayClickButton = null
+        val manager = overlayWindowManager
+        overlayWindowManager = null
+        if (view != null && manager != null) {
+            try { manager.removeView(view) } catch (_: Exception) { }
+        }
     }
 
     fun observeControls(): DeviceScreenObservation? {
@@ -51,12 +156,8 @@ class X10AccessibilityService : AccessibilityService() {
     }
 
     fun clickExactLabel(label: String): String {
-        if (X10DeviceAgentPolicy.isHighRiskLabel(label)) {
-            return "BLOCKED_HIGH_RISK"
-        }
-        if (X10DeviceAgentPolicy.containsSensitiveContent(label)) {
-            return "BLOCKED_SENSITIVE_TARGET"
-        }
+        if (X10DeviceAgentPolicy.isHighRiskLabel(label)) return "BLOCKED_HIGH_RISK"
+        if (X10DeviceAgentPolicy.containsSensitiveContent(label)) return "BLOCKED_SENSITIVE_TARGET"
 
         val scan = scanCurrentWindow() ?: return "NO_ACTIVE_WINDOW"
         try {
@@ -79,7 +180,7 @@ class X10AccessibilityService : AccessibilityService() {
     }
 
     private fun scanCurrentWindow(): NodeScan? {
-        val root = rootInActiveWindow ?: return null
+        val root = activeApplicationRoot() ?: return null
         val packageName = root.packageName?.toString() ?: "unknown"
         val candidates = ArrayList<NodeCandidate>()
         var visited = 0
@@ -144,6 +245,182 @@ class X10AccessibilityService : AccessibilityService() {
         return NodeScan(packageName, candidates, truncated)
     }
 
+    private fun activeApplicationRoot(): AccessibilityNodeInfo? {
+        val appWindow = try {
+            windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused
+            } ?: windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+            } ?: windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return appWindow?.root ?: rootInActiveWindow
+    }
+
+    private fun refreshOverlayObservation() {
+        val observation = observeControls()
+        if (observation == null) {
+            pendingTarget = null
+            overlayClickButton?.isEnabled = false
+            updateOverlayStatus("NO ACTIVE APP WINDOW")
+            return
+        }
+        if (observation.truncated) {
+            pendingTarget = null
+            overlayClickButton?.isEnabled = false
+            updateOverlayStatus("TREE TOO LARGE · ACTIONS BLOCKED")
+            return
+        }
+        val labels = observation.controls.take(5).joinToString(" · ") { it.label }
+        pendingTarget = null
+        overlayClickButton?.isEnabled = false
+        updateOverlayStatus(
+            observation.packageName + " · " + observation.controls.size +
+                " CONTROLS" + if (labels.isBlank()) "" else " · " + labels
+        )
+    }
+
+    private fun startOverlaySpeech() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            updateOverlayStatus("ON-DEVICE SPEECH REQUIRES ANDROID 12+")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            updateOverlayStatus("MICROPHONE PERMISSION REQUIRED IN X10 DEVICE AGENT")
+            return
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            updateOverlayStatus("LOCAL SPEECH MODEL UNAVAILABLE · NO CLOUD FALLBACK")
+            return
+        }
+
+        destroyLocalRecognizer()
+        try {
+            val local = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            localRecognizer = local
+            local.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    updateOverlayStatus("LISTENING · ON-DEVICE · SPEAK ONE COMMAND")
+                }
+                override fun onBeginningOfSpeech() {
+                    updateOverlayStatus("SPEECH DETECTED · ON-DEVICE")
+                }
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    updateOverlayStatus("PROCESSING LOCALLY...")
+                }
+                override fun onError(error: Int) {
+                    destroyLocalRecognizer()
+                    updateOverlayStatus("LOCAL SPEECH ERROR · " + error)
+                }
+                override fun onResults(results: Bundle?) {
+                    val transcript = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        .orEmpty()
+                    destroyLocalRecognizer()
+                    resolveSpokenClick(transcript)
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
+            local.startListening(intent)
+        } catch (error: Exception) {
+            destroyLocalRecognizer()
+            updateOverlayStatus("LOCAL SPEECH START FAILED · " + (error.message ?: "unknown"))
+        }
+    }
+
+    private fun resolveSpokenClick(transcript: String) {
+        val target = X10DeviceAgentPolicy.parseTapCommand(transcript)
+        if (target == null) {
+            pendingTarget = null
+            overlayClickButton?.isEnabled = false
+            updateOverlayStatus("UNSUPPORTED COMMAND · SAY: НАЖМИ КНОПКУ + LABEL")
+            return
+        }
+
+        val observation = observeControls()
+        if (observation == null || observation.truncated) {
+            pendingTarget = null
+            overlayClickButton?.isEnabled = false
+            updateOverlayStatus("BLOCKED · SCREEN OBSERVATION UNAVAILABLE OR TRUNCATED")
+            return
+        }
+
+        when (val result = X10DeviceAgentPolicy.resolveTarget(target, observation.controls)) {
+            is TargetResolution.Found -> {
+                pendingTarget = target
+                overlayClickButton?.isEnabled = true
+                overlayClickButton?.text = "CONFIRM: " + target
+                updateOverlayStatus(
+                    "HEARD: " + transcript + " · ONE MATCH IN " + result.control.packageName +
+                        " · TAP CONFIRM TO CLICK"
+                )
+            }
+            is TargetResolution.Ambiguous -> {
+                pendingTarget = null
+                overlayClickButton?.isEnabled = false
+                updateOverlayStatus("BLOCKED · " + result.count + " EXACT MATCHES")
+            }
+            TargetResolution.NotFound -> {
+                pendingTarget = null
+                overlayClickButton?.isEnabled = false
+                updateOverlayStatus("TARGET NOT FOUND · " + target)
+            }
+            is TargetResolution.Blocked -> {
+                pendingTarget = null
+                overlayClickButton?.isEnabled = false
+                updateOverlayStatus("BLOCKED · " + result.reason)
+            }
+        }
+    }
+
+    private fun clickPendingTarget() {
+        val target = pendingTarget ?: return
+        pendingTarget = null
+        overlayClickButton?.isEnabled = false
+        val result = clickExactLabel(target)
+        overlayClickButton?.text = "CONFIRM CLICK"
+        updateOverlayStatus(
+            if (result == "ACTION_DISPATCHED") {
+                "CLICK DISPATCHED · VERIFY THE APP RESULT"
+            } else {
+                "ACTION BLOCKED / FAILED · " + result
+            }
+        )
+    }
+
+    private fun makeOverlayButton(label: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 10f
+            setOnClickListener { action() }
+        }
+
+    private fun updateOverlayStatus(value: String) {
+        overlayStatus?.text = value.take(240)
+    }
+
+    private fun destroyLocalRecognizer() {
+        val current = localRecognizer
+        localRecognizer = null
+        try { current?.cancel() } catch (_: Exception) { }
+        try { current?.destroy() } catch (_: Exception) { }
+    }
+
     private fun release(scan: NodeScan) {
         scan.candidates.forEach { recycle(it.node) }
     }
@@ -152,6 +429,9 @@ class X10AccessibilityService : AccessibilityService() {
     private fun recycle(node: AccessibilityNodeInfo) {
         node.recycle()
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val MAX_NODES = 800
