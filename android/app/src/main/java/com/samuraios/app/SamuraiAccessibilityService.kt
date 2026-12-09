@@ -63,6 +63,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         getAccessibilityButtonController().unregisterAccessibilityButtonCallback(accessibilityButtonCallback)
+        latestSnapshot = null
         shortcutAvailable = false
         super.onDestroy()
     }
