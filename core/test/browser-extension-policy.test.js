@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const vm = require("node:vm");
 
 const extensionRoot = path.resolve(__dirname, "../../browser-extension");
 const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, "manifest.json"), "utf8"));
@@ -25,6 +26,13 @@ test("capture implementation does not use network APIs or read form values", () 
   assert.match(source, /isEditableSurface/);
   assert.match(source, /suppressed_editable_or_embedded_control_value_risk/);
   assert.match(source, /__SAMURAI_GUI_SNAPSHOT/);
+});
+
+test("injected capture and popup scripts parse without runtime execution", () => {
+  for (const file of ["capture.js", "popup.js", "lib/composed-tree.js", "vendor/accname-prototype.js"]) {
+    const source = fs.readFileSync(path.join(extensionRoot, file), "utf8");
+    assert.doesNotThrow(() => new vm.Script(source, { filename: file }), file);
+  }
 });
 
 test("browser extension vendor is byte-identical to the pinned Core vendor", () => {
