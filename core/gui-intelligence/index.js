@@ -2,6 +2,7 @@
 
 const accnameAdapter = require("./accname-adapter");
 const { collectComposedElements } = require("./composed-tree");
+const { createComputationContext } = require("./computation-context");
 
 /**
  * SAMURAI GUI Intelligence V1
@@ -52,7 +53,7 @@ function textOf(node) {
   return cleanText(node && (node.innerText || node.textContent || ""));
 }
 
-function fallbackName(node, doc) {
+function fallbackName(node, computationDoc) {
   const evidence = [];
   const labelledBy = getAttr(node, "aria-labelledby");
   if (labelledBy && doc && typeof doc.getElementById === "function") {
@@ -64,6 +65,7 @@ function fallbackName(node, doc) {
   const ariaLabel = getAttr(node, "aria-label");
   if (ariaLabel) return { name: ariaLabel, source: "aria-label", evidence: [{ source: "attribute", attribute: "aria-label" }] };
 
+  if (!naming.description) naming.description = fallbackDescription(node, computationDoc, naming.source);
   const tag = String(node.tagName || "").toLowerCase();
   if (tag === "img") {
     const alt = getAttr(node, "alt");
@@ -94,6 +96,25 @@ function fallbackName(node, doc) {
   return { name: "", source: "missing", evidence: [] };
 }
 
+
+function fallbackDescription(node, doc, nameSource) {
+  const describedBy = getAttr(node, "aria-describedby");
+  if (describedBy && doc && typeof doc.getElementById === "function") {
+    const value = cleanText(describedBy.split(/\\s+/)
+      .map(id => doc.getElementById(id))
+      .filter(Boolean)
+      .map(textOf)
+      .join(" "));
+    if (value) return value;
+  }
+
+  const ariaDescription = getAttr(node, "aria-description");
+  if (ariaDescription) return ariaDescription;
+
+  if (nameSource !== "title") return getAttr(node, "title");
+  return "";
+}
+
 function inferRole(node) {
   const explicit = getAttr(node, "role").split(/\s+/)[0];
   if (explicit) return explicit;
@@ -119,6 +140,7 @@ function analyzeElement(node, options = {}) {
   if (!node || node.nodeType !== 1) throw new TypeError("element_node_required");
   const doc = options.document || node.ownerDocument || null;
   const win = options.window || (doc && doc.defaultView) || null;
+  const computationDoc = doc ? createComputationContext(node, doc) : null;
   const computeName = typeof options.computeAccessibleName === "function"
     ? options.computeAccessibleName
     : (doc && options.useW3CPrototype !== false ? (element) => accnameAdapter.computeAccessibleName(element, { document: doc }) : null);
@@ -133,12 +155,12 @@ function analyzeElement(node, options = {}) {
         description: cleanText(computed.desc || computed.description)
       };
     } else {
-      naming = fallbackName(node, doc);
+      naming = fallbackName(node, computationDoc);
       naming.error = computed && computed.error ? cleanText(computed.error) : "accname_computation_failed";
     }
   } else {
-    naming = fallbackName(node, doc);
-    naming.description = getAttr(node, "aria-description") || getAttr(node, "aria-describedby");
+    naming = fallbackName(node, computationDoc);
+    // Description fallback is applied after either computation path.
   }
   const tag = String(node.tagName || "").toLowerCase();
   const type = tag === "input" ? (getAttr(node, "type") || "text").toLowerCase() : "";
