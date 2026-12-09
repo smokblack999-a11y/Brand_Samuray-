@@ -65,7 +65,7 @@ function normalizeModel(role, defaults) {
   if (!model || model.length > 120 || /[\r\n]/.test(model)) {
     throw Object.assign(new Error("invalid_model"), { code: "INVALID_MODEL" });
   }
-  return { provider, model, last: null };
+  return { provider, model, localOnly: value.localOnly === true, last: null };
 }
 
 function create({ task, a, b } = {}) {
@@ -122,7 +122,8 @@ async function next(id) {
         provider: session.a.provider,
         model: session.a.model,
         instructions: SYSTEM_A,
-        input
+        input,
+        localOnly: session.a.localOnly === true
       });
 
       if (!String(content || "").trim()) {
@@ -136,7 +137,8 @@ async function next(id) {
         task: session.task,
         answer: session.a.last.content,
         provider: session.b.provider,
-        model: session.b.model
+        model: session.b.model,
+        localOnly: session.b.localOnly === true
       });
 
       session.b.last = verdict;

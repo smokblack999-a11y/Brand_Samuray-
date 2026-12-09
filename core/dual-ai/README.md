@@ -7,8 +7,10 @@ This mode is intentionally separate from the configurable paid-provider Dual AI 
 - Both Model A and Model B are pinned to the `ollama` provider.
 - The Ollama endpoint must be HTTP loopback (`127.0.0.1`, `localhost`, or `::1`).
 - Remote Ollama endpoints are rejected by the Free AI policy.
+- The loopback policy is revalidated for every model request, not only at session creation.
+- HTTP redirects are disabled for Free AI status and inference requests.
 - Both selected model names must appear in Ollama's local `/api/tags` response.
-- No OpenAI or Anthropic credentials are read or used by the Free AI session-creation path.
+- No OpenAI or Anthropic credentials are read or used by the Free AI session-creation or inference path.
 - The existing Core `X-API-Key` protects both Free AI endpoints.
 - The existing Dual AI rate limiter is reused.
 
@@ -38,4 +40,4 @@ The example model names are illustrative; the API accepts only models actually r
 
 ## Verification
 
-Run `npm test` from `core/`. The Free AI policy tests inject a fake local Ollama response; they do not require a running Ollama service and do not make external network calls.
+Run `npm test` from `core/`. Free AI policy and provider tests inject fake local Ollama responses; they do not require a running Ollama service and do not make external network calls.

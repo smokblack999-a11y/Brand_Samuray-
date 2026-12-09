@@ -2,7 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getStatus, createFreeSession, localBaseUrl } = require("./free-mode");
+const { getStatus, createFreeSession } = require("./free-mode");
+const { localBaseUrl } = require("./ollama-policy");
 
 function response(models, ok = true) {
   return { ok, json: async () => ({ models: models.map(name => ({ name })) }) };
@@ -16,11 +17,12 @@ test("free mode accepts only loopback Ollama endpoints", () => {
   assert.throws(() => localBaseUrl("http://user:pass@127.0.0.1:11434"), error => error.code === "LOCAL_OLLAMA_ONLY");
 });
 
-test("status reports installed local models without external provider credentials", async () => {
+test("status reports installed local models and disables HTTP redirects", async () => {
   const status = await getStatus({
     env: { OLLAMA_BASE_URL: "http://127.0.0.1:11434" },
-    fetchImpl: async url => {
+    fetchImpl: async (url, options) => {
       assert.equal(url, "http://127.0.0.1:11434/api/tags");
+      assert.equal(options.redirect, "error");
       return response(["qwen2.5:3b", "llama3.2:3b"]);
     }
   });
@@ -45,7 +47,7 @@ test("status fails closed when Ollama is unavailable or has no models", async ()
   assert.equal(empty.code, "NO_LOCAL_MODELS");
 });
 
-test("free session pins both agents to installed Ollama models only", async () => {
+test("free session pins both agents to installed local Ollama models", async () => {
   let captured;
   const result = await createFreeSession(
     { task: "Explain a test metric.", modelA: "qwen2.5:3b", modelB: "llama3.2:3b" },
@@ -59,6 +61,8 @@ test("free session pins both agents to installed Ollama models only", async () =
   assert.equal(captured.b.provider, "ollama");
   assert.equal(captured.a.model, "qwen2.5:3b");
   assert.equal(captured.b.model, "llama3.2:3b");
+  assert.equal(captured.a.localOnly, true);
+  assert.equal(captured.b.localOnly, true);
   assert.equal(result.mode, "local-only");
   assert.equal(result.modelDiversity, true);
 });

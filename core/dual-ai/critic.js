@@ -104,7 +104,7 @@ function parseVerdict(raw) {
   }
 }
 
-async function review({ task, answer, provider, model }) {
+async function review({ task, answer, provider, model, localOnly = false }) {
   const deterministic = deterministicChecks(task, answer);
   if (!deterministic.pass) {
     return {
@@ -132,7 +132,8 @@ async function review({ task, answer, provider, model }) {
       "\nCANDIDATE ANSWER:\n" + String(answer || "").slice(0, 16000),
       "\nReturn every score and all arrays required by the JSON schema."
     ].join("\n"),
-    jsonSchema: schema
+    jsonSchema: schema,
+    localOnly
   });
 
   const verdict = parseVerdict(raw);
