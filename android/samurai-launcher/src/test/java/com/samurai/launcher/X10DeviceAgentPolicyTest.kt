@@ -42,6 +42,20 @@ class X10DeviceAgentPolicyTest {
     }
 
     @Test
+    fun supportsEnglishTapOnThePhrase() {
+        assertEquals("Continue", X10DeviceAgentPolicy.parseTapCommand("tap on the Continue"))
+    }
+
+    @Test
+    fun fingerprintsIncludeAppAndVisibleControlState() {
+        val control = DeviceControl("Continue", "Button", "sample.app", true, true, "0,0,100,40")
+        val baseline = X10DeviceAgentPolicy.screenFingerprint("sample.app", listOf(control))
+        assertEquals(baseline, X10DeviceAgentPolicy.screenFingerprint("sample.app", listOf(control)))
+        assertFalse(baseline == X10DeviceAgentPolicy.screenFingerprint("other.app", listOf(control)))
+        assertFalse(baseline == X10DeviceAgentPolicy.screenFingerprint("sample.app", listOf(control.copy(label = "Cancel"))))
+    }
+
+    @Test
     fun blocksHighRiskAndSensitiveTargets() {
         val labels = listOf("Оплатить", "Удалить", "Отправить", "Confirm", "Разрешить")
         for (label in labels) {
