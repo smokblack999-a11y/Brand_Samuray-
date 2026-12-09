@@ -54,6 +54,7 @@ function normalizeAndroidSnapshot(input, now = Date.now()) {
     if ((editable || password) && (!textRedacted || text || contentDescription)) {
       fail("ANDROID_GUI_SENSITIVE_TEXT_NOT_REDACTED");
     }
+    if (item.visibleToUser !== true) fail("ANDROID_GUI_HIDDEN_NODE_REJECTED");
     const bounds = item.bounds;
     if (!bounds || typeof bounds !== "object" || Array.isArray(bounds)) fail("INVALID_ANDROID_GUI_SNAPSHOT");
     const left = finiteInteger(bounds.left, -10000000, 10000000);
@@ -80,7 +81,7 @@ function normalizeAndroidSnapshot(input, now = Date.now()) {
       checked: requiredBoolean(item.checked),
       selected: requiredBoolean(item.selected),
       scrollable: requiredBoolean(item.scrollable),
-      visibleToUser: requiredBoolean(item.visibleToUser),
+      visibleToUser: true,
       depth: finiteInteger(item.depth, 0, 24),
       bounds: { left, top, right, bottom }
     };
