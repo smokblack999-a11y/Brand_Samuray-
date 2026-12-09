@@ -387,13 +387,14 @@ class X10AccessibilityService : AccessibilityService() {
     }
 
     private fun activeApplicationRoot(): AccessibilityNodeInfo? {
+        // Never fall back to an arbitrary application window: it may belong
+        // to a background app. If Android cannot identify the focused/active
+        // app window, use only rootInActiveWindow or fail closed.
         val appWindow = try {
             windows.firstOrNull {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused
             } ?: windows.firstOrNull {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
-            } ?: windows.firstOrNull {
-                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
             }
         } catch (_: Exception) {
             null
