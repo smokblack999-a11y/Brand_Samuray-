@@ -10,6 +10,7 @@ const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
+const { normalizeAndroidSnapshot } = require("./gui-intelligence/android-snapshot");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
@@ -28,6 +29,7 @@ const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LI
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 const X10_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.X10_RATE_LIMIT_WINDOW_MS || 60000));
 const X10_RATE_LIMIT_MAX = Math.max(1, Number(process.env.X10_RATE_LIMIT_MAX || 10));
+const ANDROID_GUI_SNAPSHOT_RATE_LIMIT = createRateLimiter({ windowMs: 60000, max: 20 });
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -104,6 +106,22 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+app.post("/api/gui/intelligence/android-snapshot", requireApiKey, ANDROID_GUI_SNAPSHOT_RATE_LIMIT, (req, res) => {
+  try {
+    if ((req.rawBody?.length || 0) > 256 * 1024) {
+      return res.status(413).json(errorBody("ANDROID_GUI_SNAPSHOT_TOO_LARGE", "Android GUI snapshot exceeds transport limit", req.requestId));
+    }
+    const snapshot = normalizeAndroidSnapshot(req.body);
+    return res.json({ ok: true, snapshot, requestId: req.requestId });
+  } catch (error) {
+    const tooLarge = error.code === "ANDROID_GUI_SNAPSHOT_TOO_LARGE";
+    const status = tooLarge ? 413 : 400;
+    const message = tooLarge ? "Android GUI snapshot exceeds limits" : "Invalid Android GUI snapshot";
+    return res.status(status).json(errorBody(error.code || "INVALID_ANDROID_GUI_SNAPSHOT", message, req.requestId));
+  }
+});
+
 
 app.get("/api/x10/engine/health", requireApiKey, x10RateLimit, (_req, res) => {
   try { return res.json(x10Engine.health()); }
