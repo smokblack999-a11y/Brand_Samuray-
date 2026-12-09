@@ -223,6 +223,8 @@ class X10AccessibilityService : AccessibilityService() {
                     val nodePackage = safeSnapshotString(node.packageName?.toString(), 120)
                         .ifBlank { activePackage }
                     if (nodePackage != activePackage) continue
+                    // Do not export hidden/off-screen accessibility nodes.
+                    if (!node.isVisibleToUser) continue
 
                     val className = safeSnapshotString(node.className?.toString(), 120)
                     val editable = node.isEditable
