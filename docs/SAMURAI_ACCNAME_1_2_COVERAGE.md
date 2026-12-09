@@ -35,3 +35,13 @@ This file is a coverage ledger, not a conformance claim. The W3C AccName 1.2 doc
 2. Add W3C-derived fixtures for IDREF ordering, self-reference/cycles, hidden referenced nodes, description precedence, role prohibitions, host-language names, and whitespace.
 3. Run browser-backed tests in at least Chromium and Firefox before describing browser parity.
 4. Implement runtime transport only after capture provenance and origin/frame policy are specified.
+
+## External test-suite baseline
+
+W3C publishes an AccName 1.1 implementation report with 153 cases across browser/platform combinations. That report demonstrates the older 1.1 Recommendation's implementability; it is not evidence of AccName 1.2 conformance. The 1.2 Working Draft changes the algorithm in areas including prohibited-name roles, description precedence, generated content, and rendered-child traversal through Shadow Roots and slots.
+
+SAMURAI must therefore maintain two separate test groups:
+- AccName 1.1 regression baseline where the existing official fixtures remain applicable.
+- New AccName 1.2 draft fixtures for every changed algorithm branch.
+
+Do not convert the 1.1 report's browser pass percentages into a SAMURAI conformance score.
