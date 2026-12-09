@@ -5,6 +5,9 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.ArrayDeque
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -188,6 +191,128 @@ class X10AccessibilityService : AccessibilityService() {
             }
         } finally {
             release(scan)
+        }
+    }
+
+    /**
+     * Explicit read-only browser snapshot. Only Chrome and Samsung Internet are
+     * eligible for export; editable/password values are always redacted.
+     * The returned content is untrusted and remains in memory until the caller releases it.
+     */
+    fun captureBrowserSnapshot(): JSONObject {
+        val root = activeApplicationRoot() ?: return snapshotError("ACTIVE_WINDOW_UNAVAILABLE")
+        val activePackage = safeSnapshotString(root.packageName?.toString(), 120)
+        if (activePackage !in BROWSER_PACKAGES) {
+            recycle(root)
+            return snapshotError("UNSUPPORTED_ACTIVE_PACKAGE").put("packageName", activePackage)
+        }
+
+        val nodes = JSONArray()
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
+        var truncated = false
+
+        try {
+            while (queue.isNotEmpty()) {
+                if (nodes.length() >= MAX_SNAPSHOT_NODES) {
+                    truncated = true
+                    break
+                }
+                val (node, depth) = queue.removeFirst()
+                try {
+                    val nodePackage = safeSnapshotString(node.packageName?.toString(), 120)
+                        .ifBlank { activePackage }
+                    if (nodePackage != activePackage) continue
+
+                    val className = safeSnapshotString(node.className?.toString(), 120)
+                    val editable = node.isEditable
+                    val password = node.isPassword || className.contains("Password", ignoreCase = true)
+                    val sensitive = editable || password
+                    val bounds = Rect()
+                    node.getBoundsInScreen(bounds)
+
+                    nodes.put(JSONObject()
+                        .put("className", className)
+                        .put("role", inferSnapshotRole(className, node))
+                        .put("packageName", nodePackage)
+                        .put("viewId", safeSnapshotString(node.viewIdResourceName, 180))
+                        .put("text", if (sensitive) "" else safeSnapshotString(node.text?.toString(), 300))
+                        .put("contentDescription", if (sensitive) "" else safeSnapshotString(node.contentDescription?.toString(), 300))
+                        .put("textRedacted", sensitive)
+                        .put("password", password)
+                        .put("editable", editable)
+                        .put("clickable", node.isClickable)
+                        .put("enabled", node.isEnabled)
+                        .put("focusable", node.isFocusable)
+                        .put("focused", node.isFocused)
+                        .put("checkable", node.isCheckable)
+                        .put("checked", node.isChecked)
+                        .put("selected", node.isSelected)
+                        .put("scrollable", node.isScrollable)
+                        .put("visibleToUser", node.isVisibleToUser)
+                        .put("depth", depth)
+                        .put("bounds", JSONObject()
+                            .put("left", bounds.left)
+                            .put("top", bounds.top)
+                            .put("right", bounds.right)
+                            .put("bottom", bounds.bottom)))
+
+                    val childCount = node.childCount
+                    if (depth >= MAX_SNAPSHOT_DEPTH && childCount > 0) {
+                        truncated = true
+                        continue
+                    }
+                    for (index in 0 until childCount) {
+                        if (nodes.length() + queue.size >= MAX_SNAPSHOT_NODES) {
+                            truncated = true
+                            break
+                        }
+                        val child = node.getChild(index) ?: continue
+                        queue.add(child to (depth + 1))
+                    }
+                } finally {
+                    recycle(node)
+                }
+            }
+        } finally {
+            while (queue.isNotEmpty()) {
+                recycle(queue.removeFirst().first)
+            }
+        }
+
+        return JSONObject()
+            .put("ok", true)
+            .put("schemaVersion", "android-accessibility-1.0")
+            .put("source", "samurai-android-accessibility-service")
+            .put("readOnly", true)
+            .put("untrustedUiContent", true)
+            .put("capturedAt", System.currentTimeMillis())
+            .put("packageName", activePackage)
+            .put("nodeCount", nodes.length())
+            .put("truncated", truncated)
+            .put("nodes", nodes)
+    }
+
+    private fun snapshotError(code: String): JSONObject =
+        JSONObject().put("ok", false).put("error", code).put("readOnly", true)
+
+    private fun safeSnapshotString(value: String?, limit: Int): String =
+        (value ?: "").replace(Regex("[\\u0000-\\u001F\\u007F]"), " ")
+            .replace(Regex("\\s+"), " ").trim().take(limit)
+
+    private fun inferSnapshotRole(className: String, node: AccessibilityNodeInfo): String {
+        val name = className.lowercase()
+        return when {
+            name.contains("button") -> "button"
+            name.contains("edittext") -> "textbox"
+            name.contains("checkbox") -> "checkbox"
+            name.contains("radiobutton") -> "radio"
+            name.contains("switch") -> "switch"
+            name.contains("seekbar") -> "slider"
+            name.contains("spinner") -> "combobox"
+            name.contains("image") && node.isClickable -> "button"
+            node.isScrollable -> "scrollable"
+            else -> "unknown"
         }
     }
 
@@ -460,6 +585,9 @@ class X10AccessibilityService : AccessibilityService() {
         private const val MAX_CONTROLS = 200
         private const val MAX_DEPTH = 24
         private const val MAX_LABEL_CHARS = 120
+        private const val MAX_SNAPSHOT_NODES = 500
+        private const val MAX_SNAPSHOT_DEPTH = 24
+        private val BROWSER_PACKAGES = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
 
         @Volatile
         private var activeService: X10AccessibilityService? = null
