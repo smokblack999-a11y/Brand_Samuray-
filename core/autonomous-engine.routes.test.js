@@ -111,6 +111,10 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     assert.equal((await health.json()).engine.service, "SAMURAI Autonomous Engine");
     assert.equal(lastAuthorization, "Bearer engine-test-token");
 
+    const listed = await fetch(`${base}/api/autonomous/missions`, { headers });
+    assert.equal(listed.status, 200);
+    assert.deepEqual((await listed.json()).missions, []);
+
     const payload = { name: "Local bridge test", goal: "Run the approved local test mission.", start_url: "https://example.test", outcome_a: { kind: "url_contains", value: "/done" }, outcome_b: { kind: "text_contains", value: "Completed" } };
     const created = await fetch(`${base}/api/autonomous/missions`, {
       method: "POST", headers, body: JSON.stringify(payload),
