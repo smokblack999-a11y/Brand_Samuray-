@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SAMURAI AccName 1.2 Manual Fixtures</title>
+  <style>
+    body { font: 16px system-ui; max-width: 820px; margin: 2rem auto; padding: 0 1rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .pseudo-name::before { content: "Before"; }
+    .pseudo-name::after { content: "After"; }
+    .case { display: block; margin: .7rem 0; padding: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>SAMURAI AccName 1.2 fixture page</h1>
+  <p>Load this page in desktop Chrome, open the SAMURAI GUI Capture extension and inspect element IDs and computed names. This fixture is a manual diagnostic, not an official W3C conformance report.</p>
+
+  <div id="label-first">First</div>
+  <div id="label-second">Second</div>
+  <button id="case-labelledby-order" class="case" aria-labelledby="label-first label-second" aria-label="Lower priority">Native</button>
+
+  <div id="invoice-name">invoice.pdf</div>
+  <button id="case-self-reference" class="case" aria-label="Delete" aria-labelledby="case-self-reference invoice-name">Delete invoice</button>
+
+  <span id="hidden-label" class="visually-hidden">Hidden referenced label</span>
+  <button id="case-hidden-reference" class="case" aria-labelledby="hidden-label">Visible fallback</button>
+
+  <span id="description-one">Requires approval</span>
+  <span id="description-two">Audit trail retained</span>
+  <button id="case-description" class="case" aria-describedby="description-one description-two" aria-description="Lower priority description">Save</button>
+
+  <button id="case-name-from-content" class="case">Publish <span>now</span></button>
+  <img id="case-host-alt" class="case" role="img" alt="Company logo" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+
+  <div id="case-prohibited-name" class="case" role="none" aria-label="Must not become an accessible name">Presentation content</div>
+  <button id="case-pseudo-content" class="case pseudo-name">Middle</button>
+
+  <x-samurai-shadow id="shadow-host"></x-samurai-shadow>
+  <x-samurai-slot id="slot-host">
+    <button id="case-slot-assigned" slot="actions" aria-label="Assigned slot action">Slot button</button>
+    <button id="case-slot-unassigned" slot="unused" aria-label="Unassigned control">Unassigned</button>
+  </x-samurai-slot>
+
+  <script>
+    customElements.define("x-samurai-shadow", class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        const root = this.attachShadow({ mode: "open" });
+        root.innerHTML = '<span id="shadow-label">Shadow root label</span><button id="case-shadow-idref" aria-labelledby="shadow-label">Wrong fallback</button>';
+      }
+    });
+    customElements.define("x-samurai-slot", class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        const root = this.attachShadow({ mode: "open" });
+        root.innerHTML = '<section><slot name="actions"></slot></section>';
+      }
+    });
+    window.SAMURAI_ACCNAME_FIXTURES = [
+      { id: "case-labelledby-order", expectedName: "First Second" },
+      { id: "case-self-reference", expectedName: "Delete invoice.pdf" },
+      { id: "case-hidden-reference", expectedName: "Hidden referenced label" },
+      { id: "case-description", expectedName: "Save", expectedDescription: "Requires approval Audit trail retained" },
+      { id: "case-name-from-content", expectedName: "Publish now" },
+      { id: "case-host-alt", expectedName: "Company logo" },
+      { id: "case-prohibited-name", expectedName: "" },
+      { id: "case-shadow-idref", expectedName: "Shadow root label" },
+      { id: "case-slot-assigned", expectedName: "Assigned slot action" }
+    ];
+  </script>
+</body>
+</html>
