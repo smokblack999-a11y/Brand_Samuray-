@@ -18,6 +18,9 @@ yarn-error.log*
 pnpm-debug.log*
 
 # SamuraiOS runtime logs
+core/data/x10-engine.json
+core/data/x10-engine.json.lock/
+
 *.log
 core/samuraios.log
 

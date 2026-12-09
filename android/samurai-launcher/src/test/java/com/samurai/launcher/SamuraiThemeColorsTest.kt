@@ -33,11 +33,12 @@ class SamuraiThemeColorsTest {
         assertEquals("#FF6A00", SamuraiThemeColors.toHex(theme.accent))
         assertEquals("#B13900", SamuraiThemeColors.toHex(theme.accentDeep))
     }
+
     @Test
-    fun paletteLibraryContainsNineFamilies() {
-        assertEquals(9, SamuraiThemePresets.all.size)
+    fun paletteLibraryContainsTenFamilies() {
+        assertEquals(10, SamuraiThemePresets.all.size)
         assertEquals(
-            listOf("graphite", "ocean", "emerald", "violet", "crimson", "amber", "solar", "arctic", "neon"),
+            listOf("graphite", "ocean", "emerald", "violet", "indigo", "crimson", "amber", "solar", "arctic", "neon"),
             SamuraiThemePresets.all.map { it.id }
         )
     }
@@ -119,5 +120,4 @@ class SamuraiThemeColorsTest {
         }
         return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
     }
-
 }

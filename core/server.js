@@ -13,6 +13,9 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { createEngine } = require("./x10-engine/engine");
+const x10Engine = createEngine();
+x10Engine.recoverInterrupted();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -23,6 +26,8 @@ const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS || 30000));
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
+const X10_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.X10_RATE_LIMIT_WINDOW_MS || 60000));
+const X10_RATE_LIMIT_MAX = Math.max(1, Number(process.env.X10_RATE_LIMIT_MAX || 10));
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -74,6 +79,7 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const x10RateLimit = createRateLimiter({ windowMs: X10_RATE_LIMIT_WINDOW_MS, max: X10_RATE_LIMIT_MAX });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -98,6 +104,53 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+app.get("/api/x10/engine/health", requireApiKey, x10RateLimit, (_req, res) => {
+  try { return res.json(x10Engine.health()); }
+  catch (_error) { return res.status(503).json(errorBody("X10_ENGINE_UNAVAILABLE", "X10 Engine is unavailable", _req.requestId)); }
+});
+
+app.post("/api/x10/tasks", requireApiKey, x10RateLimit, (req, res) => {
+  try {
+    if ((req.rawBody?.length || 0) > 8192) return res.status(413).json(errorBody("X10_REQUEST_TOO_LARGE", "Request body is too large", req.requestId));
+    const task = x10Engine.createTask({ goal: req.body?.goal });
+    return res.status(201).json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = ["GOAL_REQUIRED", "GOAL_TOO_LONG"].includes(error.code) ? 400 : 500;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_CREATE_FAILED", status === 500 ? "Internal server error" : error.message, req.requestId));
+  }
+});
+
+app.get("/api/x10/tasks", requireApiKey, x10RateLimit, (req, res) => {
+  try { return res.json({ ok: true, tasks: x10Engine.listTasks(req.query.limit), requestId: req.requestId }); }
+  catch (_error) { return res.status(503).json(errorBody("X10_TASK_STORE_UNAVAILABLE", "X10 task store is unavailable", req.requestId)); }
+});
+
+app.get("/api/x10/tasks/:id", requireApiKey, x10RateLimit, (req, res) => {
+  const task = x10Engine.getTask(req.params.id);
+  if (!task) return res.status(404).json(errorBody("X10_TASK_NOT_FOUND", "X10 task not found", req.requestId));
+  return res.json({ ok: true, task, requestId: req.requestId });
+});
+
+app.post("/api/x10/tasks/:id/run", requireApiKey, x10RateLimit, async (req, res) => {
+  try {
+    const task = await x10Engine.runTask(req.params.id);
+    return res.json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = error.code === "TASK_NOT_FOUND" ? 404 : error.code === "TASK_ALREADY_RUNNING" ? 409 : 400;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_RUN_FAILED", status === 500 ? "Internal server error" : error.message, req.requestId));
+  }
+});
+
+app.post("/api/x10/tasks/:id/resume", requireApiKey, x10RateLimit, (req, res) => {
+  try {
+    const task = x10Engine.resumeTask(req.params.id);
+    return res.json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = error.code === "TASK_NOT_FOUND" ? 404 : 409;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_RESUME_FAILED", error.message, req.requestId));
+  }
+});
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
 

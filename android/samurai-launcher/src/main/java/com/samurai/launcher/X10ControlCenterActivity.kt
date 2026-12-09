@@ -39,7 +39,7 @@ class X10ControlCenterActivity : Activity() {
             12f, theme.muted, true
         ).apply { setPadding(0, dp(12), 0, dp(16)) })
 
-        root.addView(text("LIVE CORE", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        root.addView(text("NEURAL FIELD / VISUAL EFFECT", 11f, theme.accent, true).apply { setPadding(0, dp(12), 0, dp(5)) })
         root.addView(Switch(this).apply {
             text = "Анимированный фон"
             setTextColor(theme.text)
@@ -64,7 +64,7 @@ class X10ControlCenterActivity : Activity() {
 
         root.addView(text("ANDROID QUICK PANELS", 11f, theme.accent, true).apply { setPadding(0, dp(15), 0, dp(7)) })
         root.addView(button("WI-FI / СЕТЬ", theme) { openPanel(Settings.Panel.ACTION_WIFI) }, params())
-        root.addView(button("BLUETOOTH", theme) { openPanel(Settings.Panel.ACTION_BLUETOOTH) }, params())
+        root.addView(button("BLUETOOTH", theme) { openPanel(Settings.ACTION_BLUETOOTH_SETTINGS) }, params())
         root.addView(button("ЭНЕРГОСБЕРЕЖЕНИЕ", theme) { openSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) }, params())
         root.addView(button("ЭКРАН И ЯРКОСТЬ", theme) { openSettings(Settings.ACTION_DISPLAY_SETTINGS) }, params())
         root.addView(button("ЗВУК", theme) { openSettings(Settings.ACTION_SOUND_SETTINGS) }, params())
