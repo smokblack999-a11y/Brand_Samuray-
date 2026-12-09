@@ -152,7 +152,8 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     });
     assert.equal(invalidManualPlan.status, 400);
     const run = await fetch(`${base}/api/autonomous/missions/mission-123/run`, { method: "POST", headers });
-    assert.equal(run.status, 200);\n    assert.deepEqual(await run.json(), { ok: true, status: "queued", task_id: "mission-123" });
+    assert.equal(run.status, 200);
+    assert.deepEqual(await run.json(), { ok: true, status: "queued", task_id: "mission-123" });
 
     const invalidApproval = await fetch(`${base}/api/autonomous/missions/mission-123/approve`, {
       method: "POST", headers, body: JSON.stringify({ approved: "false" }),
