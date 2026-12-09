@@ -112,3 +112,35 @@ npm run set-webhook
 5. Есть измеримый результат: время ответа, количество лидов и конверсии.
 
 Следующий этап после прохождения gate: persistent storage → lead pipeline → dashboard → onboarding → billing.
+
+
+## Optional SAMURAI Autonomous Engine bridge
+
+Core can act as an authenticated control-plane proxy for a separately deployed SAMURAI Autonomous Engine. This is an additive adapter; it does not merge the engine runtime into Core or change existing Telegram/lead workflows.
+
+Configure both values in `core/.env`:
+
+```env
+SAMURAI_AUTONOMOUS_ENGINE_URL=https://YOUR-ENGINE-HOST
+SAMURAI_AUTONOMOUS_ENGINE_TOKEN=the-engine-api-token
+SAMURAI_AUTONOMOUS_ENGINE_TIMEOUT_MS=15000
+```
+
+The adapter fails closed when either URL or token is absent. Remote endpoints must use HTTPS; plain HTTP is accepted only for localhost development. The engine token stays in Core's environment and is sent only as a Bearer token to the configured engine origin.
+
+All bridge routes require the existing Core `X-API-Key`:
+
+| Route | Purpose |
+|---|---|
+| `GET /api/autonomous/health` | Engine health/configuration |
+| `GET /api/autonomous/missions` | List missions |
+| `POST /api/autonomous/missions` | Create a mission |
+| `GET /api/autonomous/missions/:id` | Read mission |
+| `GET /api/autonomous/missions/:id/events` | Read execution events |
+| `POST /api/autonomous/missions/:id/plan` | Build a plan |
+| `POST /api/autonomous/missions/:id/plan/manual` | Submit a locally validated manual plan without an LLM call |
+| `POST /api/autonomous/missions/:id/run` | Start execution |
+| `POST /api/autonomous/missions/:id/approve` | Approve/reject one pending action |
+| `POST /api/autonomous/missions/:id/stop` | Stop execution |
+
+The bridge is optional and disabled by default. It does not deploy the engine, create credentials, start a mission automatically, or bypass the engine's own allowlist/approval policies. First verify the adapter tests and Core CI, then configure a private staging endpoint manually. The Engine's default Docker Compose binds its port to `127.0.0.1`; a Core service on another host/container cannot use that loopback address. For remote Core, expose the Engine only through an authenticated HTTPS reverse proxy or a deliberately configured private TLS network. Do not point this bridge at a public plain-HTTP endpoint.
