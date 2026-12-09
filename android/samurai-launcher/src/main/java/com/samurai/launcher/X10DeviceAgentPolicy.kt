@@ -28,7 +28,7 @@ sealed class TargetResolution {
 
 internal object X10DeviceAgentPolicy {
     private val tapPrefix = Regex(
-        """^(?:samurai[\s,;:]*)?(?:нажми(?:\s+(?:на\s+)?кнопку)?|кликни(?:\s+(?:по\s+)?кнопке)?|tap|click)(?:\s+(?:on\s+the|on|the))?\s+(.+)$""",
+        """^(?:(?:samurai|самурай)[\s,;:]*)?(?:нажми(?:\s+(?:на\s+)?кнопку)?|кликни(?:\s+(?:по\s+)?кнопке)?|tap|click)(?:\s+(?:on\s+the|on|the))?\s+(.+)$""",
         RegexOption.IGNORE_CASE
     )
 
