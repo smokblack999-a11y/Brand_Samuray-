@@ -91,6 +91,13 @@ test("rejects count mismatch, excessive nodes, and invalid geometry", () => {
   );
 });
 
+test("rejects hidden and off-screen accessibility nodes", () => {
+  assert.throws(
+    () => normalizeAndroidSnapshot(snapshot([node({ visibleToUser: false })])),
+    { code: "ANDROID_GUI_HIDDEN_NODE_REJECTED" }
+  );
+});
+
 test("strips unknown fields and bounds visible text", () => {
   const result = normalizeAndroidSnapshot(snapshot([node({ text: "x".repeat(500), href: "https://internal.invalid" })]));
   assert.equal(result.nodes[0].text.length, 300);
