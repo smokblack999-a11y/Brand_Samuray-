@@ -45,3 +45,17 @@ There are no host permissions, content scripts, background polling, storage perm
 ## Validation
 
 A Node test validates composed-tree traversal, the least-privilege MV3 manifest, no-network capture code, and exact vendor-file hash. CI success does not replace loading the unpacked extension in a desktop Chrome browser and testing real pages.
+
+## Manual AccName fixture page
+
+The repository includes `fixtures/accname-1.2-manual.html` with examples for IDREF order, self-reference, hidden referenced text, description precedence, name-from-content, host-language `alt`, prohibited presentation-role naming, ShadowRoot IDREF, and assigned slots.
+
+For local testing from the repository root on a desktop with Python 3:
+
+```bash
+python3 -m http.server 8765
+```
+
+Open `http://127.0.0.1:8765/browser-extension/fixtures/accname-1.2-manual.html`, then use the extension popup to capture the page. Compare the element IDs and names against `window.SAMURAI_ACCNAME_FIXTURES` in DevTools. The expected values are diagnostic assertions for this pinned fixture, not an official W3C certification.
+
+The fixture also deliberately includes an unassigned slot child; it should not appear in the composed-tree inventory.
