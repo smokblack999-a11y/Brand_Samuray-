@@ -53,7 +53,7 @@ function textOf(node) {
   return cleanText(node && (node.innerText || node.textContent || ""));
 }
 
-function fallbackName(node, computationDoc) {
+function fallbackName(node, doc) {
   const evidence = [];
   const labelledBy = getAttr(node, "aria-labelledby");
   if (labelledBy && doc && typeof doc.getElementById === "function") {
@@ -65,7 +65,6 @@ function fallbackName(node, computationDoc) {
   const ariaLabel = getAttr(node, "aria-label");
   if (ariaLabel) return { name: ariaLabel, source: "aria-label", evidence: [{ source: "attribute", attribute: "aria-label" }] };
 
-  if (!naming.description) naming.description = fallbackDescription(node, computationDoc, naming.source);
   const tag = String(node.tagName || "").toLowerCase();
   if (tag === "img") {
     const alt = getAttr(node, "alt");
@@ -157,10 +156,11 @@ function analyzeElement(node, options = {}) {
     } else {
       naming = fallbackName(node, computationDoc);
       naming.error = computed && computed.error ? cleanText(computed.error) : "accname_computation_failed";
+      naming.description = fallbackDescription(node, computationDoc, naming.source);
     }
   } else {
     naming = fallbackName(node, computationDoc);
-    // Description fallback is applied after either computation path.
+    naming.description = fallbackDescription(node, computationDoc, naming.source);
   }
   const tag = String(node.tagName || "").toLowerCase();
   const type = tag === "input" ? (getAttr(node, "type") || "text").toLowerCase() : "";
