@@ -53,3 +53,22 @@ test("elements without getRootNode retain the original document context", () => 
   const document = { nodeType: 9 };
   assert.equal(createComputationContext({}, document), document);
 });
+
+
+test("ShadowRoot querySelector does not fall through to the outer Document", () => {
+  const inside = { marker: "inside" };
+  const outside = { marker: "outside" };
+  const shadowRoot = {
+    nodeType: 11,
+    querySelector(selector) { return selector === "label[for]" ? inside : null; },
+    querySelectorAll() { return [inside]; }
+  };
+  const document = {
+    nodeType: 9,
+    querySelector() { return outside; },
+    querySelectorAll() { return [outside]; }
+  };
+  const context = createComputationContext({ getRootNode() { return shadowRoot; } }, document);
+  assert.equal(context.querySelector("label[for]"), inside);
+  assert.notEqual(context.querySelector("label[for]"), outside);
+});
