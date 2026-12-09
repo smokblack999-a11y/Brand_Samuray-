@@ -557,9 +557,18 @@ class X10AccessibilityService : AccessibilityService() {
 
     private fun startPendingMission() {
         val targets = pendingMissionTargets ?: return
+        val expectedPackageName = pendingMissionPackageName ?: return
+        val expectedFingerprint = pendingMissionFingerprint ?: return
         pendingMissionTargets = null
+        pendingMissionPackageName = null
+        pendingMissionFingerprint = null
         overlayMissionButton?.isEnabled = false
-        val started = startSafeMission(targets, 5_000L) { }
+        val started = startSafeMission(
+            targets,
+            5_000L,
+            expectedPackageName,
+            expectedFingerprint
+        ) { }
         if (!started) {
             updateOverlayStatus("MISSION NOT STARTED · POLICY OR ACTIVE-MISSION BLOCK")
         } else {
