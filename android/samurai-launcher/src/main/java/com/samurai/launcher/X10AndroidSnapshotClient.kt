@@ -56,7 +56,7 @@ object X10AndroidSnapshotClient {
                 }
             }
             val response = JSONObject(output.toByteArray().toString(Charsets.UTF_8))
-            if (!response.optBoolean("ok", false)) {
+            if (!response.optBoolean("ok", false) || response.optJSONObject("snapshot") == null) {
                 throw IOException("CORE DID NOT ACCEPT THE SNAPSHOT")
             }
             return response
