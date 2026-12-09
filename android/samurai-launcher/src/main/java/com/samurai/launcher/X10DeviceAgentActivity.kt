@@ -24,6 +24,7 @@ class X10DeviceAgentActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var snapshotOutput: TextView
     private lateinit var executeButton: Button
+    private lateinit var missionInput: EditText
     private var recognizer: SpeechRecognizer? = null
     private var pendingTarget: String? = null
     private var pendingPackageName: String? = null
@@ -79,6 +80,26 @@ class X10DeviceAgentActivity : Activity() {
         }
         content.addView(commandInput, params())
         content.addView(button("CHECK EXACT TARGET") { checkCommand() }, params())
+
+        content.addView(text("BOUNDED AUTONOMOUS MISSION · MAX 3 CLICKS", 10f, theme.accent, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        missionInput = EditText(this).apply {
+            hint = "Exact labels separated by | e.g. Settings | Display | Brightness"
+            setTextColor(theme.text)
+            setHintTextColor(theme.muted)
+            textSize = 13f
+            minLines = 2
+            maxLines = 4
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panel(theme.raised, theme.accentDeep)
+        }
+        content.addView(missionInput, params())
+        content.addView(text(
+            "Подтверди весь маршрут один раз. Через 5 секунд агент выполнит до 3 точных нажатий в одном приложении. После каждого нажатия он заново читает экран. Если экран не изменился, приложение сменилось или цель неоднозначна — миссия останавливается. Платежи, отправка, удаление, разрешения и чувствительные поля заблокированы.",
+            10f, theme.muted, false
+        ).apply { setPadding(0, 0, 0, dp(8)) })
+        content.addView(button("ARM + START SAFE MISSION") { armSafeMission() }, params())
 
         executeButton = button("CONFIRM + CLICK ONE BUTTON") { confirmAndClick() }
         executeButton.isEnabled = false
@@ -329,6 +350,41 @@ class X10DeviceAgentActivity : Activity() {
                 status.text = "BLOCKED · " + resolution.reason
             }
         }
+    }
+
+    private fun armSafeMission() {
+        val targets = X10DeviceAgentPolicy.parseMissionTargets(missionInput.text.toString())
+        if (targets == null) {
+            status.text = "MISSION BLOCKED · ENTER 1–3 SAFE EXACT LABELS SEPARATED BY |"
+            return
+        }
+        val service = X10AccessibilityService.current()
+        if (service == null) {
+            status.text = "MISSION BLOCKED · ENABLE ACCESSIBILITY SERVICE FIRST"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("AUTHORIZE BOUNDED MISSION")
+            .setMessage(
+                "SAMURAI will attempt these exact labels in order:\n\n" +
+                    targets.mapIndexed { index, label -> (index + 1).toString() + ". " + label }.joinToString("\n") +
+                    "\n\nMaximum 3 clicks. One app only. Every click must cause a visible UI change. " +
+                    "No retry if verification fails. After confirmation you have 5 seconds to switch to the target app."
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("AUTHORIZE 5-SECOND START") { _, _ ->
+                val started = service.startSafeMission(targets, 5_000L) { message ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) status.text = message
+                    }
+                }
+                status.text = if (started) {
+                    "MISSION ARMED · SWITCH TO TARGET APP NOW · 5 SECONDS"
+                } else {
+                    "MISSION NOT STARTED · ANOTHER MISSION MAY BE ACTIVE OR POLICY REJECTED INPUT"
+                }
+            }
+            .show()
     }
 
     private fun confirmAndClick() {
