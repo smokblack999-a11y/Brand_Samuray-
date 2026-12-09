@@ -1,6 +1,7 @@
 package com.samurai.launcher
 
 import java.util.Locale
+import java.security.MessageDigest
 
 data class DeviceControl(
     val label: String,
@@ -14,7 +15,8 @@ data class DeviceControl(
 data class DeviceScreenObservation(
     val packageName: String,
     val controls: List<DeviceControl>,
-    val truncated: Boolean
+    val truncated: Boolean,
+    val fingerprint: String
 )
 
 sealed class TargetResolution {
@@ -26,7 +28,7 @@ sealed class TargetResolution {
 
 internal object X10DeviceAgentPolicy {
     private val tapPrefix = Regex(
-        """^(?:samurai[\s,;:]*)?(?:нажми(?:\s+(?:на\s+)?кнопку)?|кликни(?:\s+(?:по\s+)?кнопке)?|tap|click)(?:\s+(?:on|the))?\s+(.+)$""",
+        """^(?:samurai[\s,;:]*)?(?:нажми(?:\s+(?:на\s+)?кнопку)?|кликни(?:\s+(?:по\s+)?кнопке)?|tap|click)(?:\s+(?:on\s+the|on|the))?\s+(.+)$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -64,6 +66,23 @@ internal object X10DeviceAgentPolicy {
 
     fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
+
+    fun screenFingerprint(packageName: String, controls: List<DeviceControl>): String {
+        val payload = buildString {
+            append(packageName)
+            append('\n')
+            controls.forEach { control ->
+                append(control.label).append('|')
+                append(control.role).append('|')
+                append(control.enabled).append('|')
+                append(control.clickable).append('|')
+                append(control.bounds).append('\n')
+            }
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(payload.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
 
     fun isHighRiskLabel(label: String): Boolean {
         val value = normalize(label)
