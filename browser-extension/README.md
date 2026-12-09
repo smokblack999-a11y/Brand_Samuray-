@@ -1,0 +1,47 @@
+# SAMURAI GUI Capture — Chrome MV3 V1
+
+## Purpose
+
+A user-triggered desktop Chrome bridge that captures a bounded, read-only semantic snapshot of the active HTTP/HTTPS tab. It complements the Android AccessibilityService: this adapter reads the browser DOM, while Android exposes the platform accessibility tree.
+
+## Install for local testing
+
+1. Open `chrome://extensions`.
+2. Enable Developer mode.
+3. Choose **Load unpacked** and select this `browser-extension/` folder.
+4. Open an ordinary HTTP or HTTPS page.
+5. Click the SAMURAI GUI Capture extension icon, then **Capture active tab**.
+6. Inspect the snapshot JSON in the popup and use **Copy JSON** to copy it.
+
+The extension is not published to the Chrome Web Store and has not been tested on a physical device. Standard Chrome for Android does not provide the same desktop extension runtime; use the Android Accessibility Bridge on the Samsung A54.
+
+## Permissions
+
+- `activeTab`: temporary access to the active tab after the user opens the extension popup.
+- `scripting`: inject the vendored semantic engine and capture script into that active tab.
+- `clipboardWrite`: copy the snapshot only after the user presses **Copy JSON**.
+
+There are no host permissions, content scripts, background polling, storage permissions, or network APIs. Capture runs only after the user presses the button. It does not click, type, submit forms, navigate, alter page DOM, or send data to Core.
+
+## Semantic computation
+
+- Traverses ordinary DOM children, open Shadow Roots, and assigned slot elements.
+- Uses the vendored WhatSock prototype 2.64, byte-identical to the Core vendor (Git blob `4eb5edaf2d29033ce897f81ea5cb44c857897704`).
+- Supplies ShadowRoot-scoped IDREF lookup for elements inside open Shadow Roots.
+- Includes a conservative fallback when accessible-name computation could expose an embedded control's current value.
+- Limits traversal to 6,000 visited nodes, 300 candidate elements, and 180 KB serialized JSON.
+- Excludes hidden elements from the exported element list; W3C hidden-reference behavior inside the name computation remains governed by the prototype.
+- Marks all page-derived content as untrusted data.
+
+## Deliberate limits
+
+- Captures the top-level frame only in V1. Iframes are not traversed.
+- Closed Shadow Roots are inaccessible.
+- CSS-generated content, all host-language rules, role prohibition tables, and W3C 1.2 edge cases are not independently certified.
+- This is not a platform accessibility-tree dump and does not provide computer vision.
+- There is no Core upload, AI, Dual AI, Action Gateway, or automation action integration.
+- Browser compatibility is not yet independently tested across Chromium derivatives.
+
+## Validation
+
+A Node test validates composed-tree traversal, the least-privilege MV3 manifest, no-network capture code, and exact vendor-file hash. CI success does not replace loading the unpacked extension in a desktop Chrome browser and testing real pages.
