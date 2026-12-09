@@ -1,0 +1,36 @@
+name: SAMURAI Mail Intelligence Live DNS Audit
+
+on:
+  push:
+    branches: [feat/samurai-mail-intelligence-v1]
+    paths:
+      - "core/mail-intelligence/scripts/live-dns-audit.js"
+      - ".github/workflows/mail-intelligence-live-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-dns-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install existing Core dependencies
+        working-directory: core
+        run: npm ci
+      - name: Run read-only public DNS audit and persist to SQLite
+        working-directory: core
+        run: node mail-intelligence/scripts/live-dns-audit.js
+      - name: Upload JSON report and SQLite database
+        uses: actions/upload-artifact@v4
+        with:
+          name: samurai-mail-intelligence-live-dns-audit
+          path: |
+            core/mail-audit-output/mail-intelligence-live-report.json
+            core/mail-audit-output/mail-intelligence-live.sqlite
+          if-no-files-found: error
+          retention-days: 14
