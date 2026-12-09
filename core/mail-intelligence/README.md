@@ -65,3 +65,29 @@ Run from the repository root:
 ```sh
 node --test core/mail-intelligence/test/*.test.js
 ```
+
+
+## Provider Reality Check snapshot
+
+A separate evidence snapshot is available in `provider-reality-evidence.json` and exposed by the API:
+
+- `GET /providers/reality` — full provider registration/protocol evidence snapshot.
+- `GET /providers/reality/:domain` — evidence for one exact domain.
+
+The snapshot was manually reviewed on 2026-12-09 and contains 18 domain candidates. It separates mailbox-registration availability from published IMAP/SMTP/POP settings. Provider policy may depend on country, existing customer status, account type, migration eligibility, or the exact legacy address. A documented server setting is not a live connectivity test.
+
+The snapshot includes official provider sources where available. Where the provider's public documentation does not establish new-account eligibility, the status is `unknown`; where a hostname is not unambiguously mapped to a legacy suffix, it is left null rather than inferred. Some legacy or secondary evidence is explicitly marked as such.
+
+Important findings from the reviewed sources:
+
+- Comcast/Xfinity no longer creates new `@comcast.net` accounts.
+- BT withdrew first-time BT Email creation in October 2022; extras are limited to eligible existing account holders.
+- Telia says new Webmail accounts cannot be created since 1 October 2025.
+- Bell stopped offering new Bell/Sympatico email addresses in 2023; existing accounts have service-retention conditions.
+- Tele2's legacy email service has ended.
+- Skynet and Neuf are treated as legacy address spaces; provider docs support existing addresses, not new allocations on those exact suffixes.
+- Bluewin and Juno publish new-account signup paths; Posteo is paid and the `.de` primary-signup status is not confirmed.
+
+Unresolved provider-only labels from the original list (KPN, Virgin Media, Arcor) remain unresolved because no exact domain was supplied. No domain has been guessed for them.
+
+The evidence is a dated manual snapshot, not a continuously maintained feed. Re-check provider pages before operational, legal, or commercial decisions.
