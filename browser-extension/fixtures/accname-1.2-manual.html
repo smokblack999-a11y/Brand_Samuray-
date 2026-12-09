@@ -5,7 +5,7 @@
   <title>SAMURAI AccName 1.2 Manual Fixtures</title>
   <style>
     body { font: 16px system-ui; max-width: 820px; margin: 2rem auto; padding: 0 1rem; }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .display-none { display: none; }
     .pseudo-name::before { content: "Before"; }
     .pseudo-name::after { content: "After"; }
     .case { display: block; margin: .7rem 0; padding: .5rem; }
@@ -22,7 +22,7 @@
   <div id="invoice-name">invoice.pdf</div>
   <button id="case-self-reference" class="case" aria-label="Delete" aria-labelledby="case-self-reference invoice-name">Delete invoice</button>
 
-  <span id="hidden-label" class="visually-hidden">Hidden referenced label</span>
+  <span id="hidden-label" class="display-none">Hidden referenced label</span>
   <button id="case-hidden-reference" class="case" aria-labelledby="hidden-label">Visible fallback</button>
 
   <span id="description-one">Requires approval</span>
