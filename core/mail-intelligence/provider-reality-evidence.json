@@ -151,16 +151,18 @@
       },
       "protocols": {
         "imap": {
-          "status": "officially_documented_for_legacy_accounts",
-          "server": "mail.twc.com",
+          "status": "officially_documented_host_unresolved",
+          "server": null,
           "port": 993,
-          "security": "SSL/TLS"
+          "security": "SSL/TLS",
+          "note": "Spectrum publishes IMAP port/security and says hostnames vary by legacy domain, but its public text does not unambiguously map roadrunner.com to a specific host."
         },
         "smtp": {
-          "status": "officially_documented_for_legacy_accounts",
-          "server": "mail.twc.com",
+          "status": "officially_documented_host_unresolved",
+          "server": null,
           "port": 587,
-          "security": "SSL/TLS"
+          "security": "SSL/TLS",
+          "note": "Spectrum publishes SMTP port/security and says hostnames vary by legacy domain, but its public text does not unambiguously map roadrunner.com to a specific host."
         }
       },
       "sourceUrls": [
