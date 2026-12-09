@@ -586,6 +586,27 @@ class X10AccessibilityService : AccessibilityService() {
                 updateOverlayStatus("MISSION BLOCKED · OPEN THE TARGET APP AND OBSERVE A COMPLETE SCREEN")
                 return
             }
+            when (val firstTarget = X10DeviceAgentPolicy.resolveTarget(route.first(), observation.controls)) {
+                is TargetResolution.Found -> Unit
+                is TargetResolution.Ambiguous -> {
+                    pendingMissionTargets = null
+                    overlayMissionButton?.isEnabled = false
+                    updateOverlayStatus("MISSION BLOCKED · FIRST TARGET AMBIGUOUS")
+                    return
+                }
+                TargetResolution.NotFound -> {
+                    pendingMissionTargets = null
+                    overlayMissionButton?.isEnabled = false
+                    updateOverlayStatus("MISSION BLOCKED · FIRST TARGET NOT VISIBLE")
+                    return
+                }
+                is TargetResolution.Blocked -> {
+                    pendingMissionTargets = null
+                    overlayMissionButton?.isEnabled = false
+                    updateOverlayStatus("MISSION BLOCKED · " + firstTarget.reason)
+                    return
+                }
+            }
             pendingMissionTargets = route
             pendingMissionPackageName = observation.packageName
             pendingMissionFingerprint = observation.fingerprint
@@ -598,6 +619,10 @@ class X10AccessibilityService : AccessibilityService() {
                 " · TAP CONFIRM VOICE MISSION")
             return
         }
+        pendingMissionTargets = null
+        pendingMissionPackageName = null
+        pendingMissionFingerprint = null
+        overlayMissionButton?.isEnabled = false
         val target = X10DeviceAgentPolicy.parseTapCommand(transcript)
         if (target == null) {
             pendingTarget = null
