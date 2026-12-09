@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
         <package android:name="org.telegram.messenger" />
         <package android:name="com.samuraios.app" />
@@ -11,6 +12,9 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
     <application
         android:allowBackup="false"
@@ -20,6 +24,19 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
+        <service
+            android:name=".X10AccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true"
+            android:label="@string/x10_accessibility_service_label">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/x10_accessibility_service" />
+        </service>
+        <activity android:name=".X10DeviceAgentActivity" android:exported="false" />
         <activity android:name=".EngineTasksActivity" android:exported="false" />
         <activity android:name=".X10EngineActivity" android:exported="false" />
         <activity android:name=".EngineTaskDetailActivity" android:exported="false" />

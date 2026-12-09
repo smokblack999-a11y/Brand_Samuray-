@@ -1,6 +1,7 @@
 package com.samurai.launcher
 
 import android.app.Activity
+import android.content.Intent
 import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
@@ -45,6 +46,10 @@ class X10EngineActivity : Activity() {
             "Подключение к основному SAMURAI OS Core. Только HTTPS и X-API-Key. Ключ хранится зашифрованным через Android Keystore.",
             12f, theme.muted, false
         ).apply { setPadding(0, dp(8), 0, dp(14)) })
+
+        content.addView(button("OPEN DEVICE AGENT · HEARING + VISION") {
+            startActivity(Intent(this, X10DeviceAgentActivity::class.java))
+        }, params())
 
         content.addView(text("CORE HTTPS ENDPOINT", 10f, theme.accent, true))
         endpoint = field("https://your-core.example", saved?.endpoint.orEmpty(), false)
