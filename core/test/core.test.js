@@ -156,6 +156,95 @@ test('Telegram webhook requires secret and deduplicates business messages', asyn
   assert.equal(stats.stats.hot + stats.stats.warm + stats.stats.cold, 2);
 });
 
+test('Android browser snapshot ingest is authenticated, bounded, and read-only', async () => {
+  const payload = {
+    ok: true,
+    schemaVersion: 'android-accessibility-1.0',
+    source: 'samurai-android-accessibility-service',
+    readOnly: true,
+    untrustedUiContent: true,
+    capturedAt: Date.now(),
+    packageName: 'com.android.chrome',
+    nodeCount: 1,
+    truncated: false,
+    nodes: [{
+      className: 'android.widget.Button',
+      role: 'button',
+      packageName: 'com.android.chrome',
+      viewId: 'toolbar.save',
+      text: 'Save',
+      contentDescription: '',
+      textRedacted: false,
+      password: false,
+      editable: false,
+      clickable: true,
+      enabled: true,
+      focusable: true,
+      focused: false,
+      checkable: false,
+      checked: false,
+      selected: false,
+      scrollable: false,
+      visibleToUser: true,
+      depth: 1,
+      bounds: { left: 0, top: 0, right: 100, bottom: 50 }
+    }]
+  };
+
+  const denied = await fetch(`http://127.0.0.1:${port}/api/gui/intelligence/android-snapshot`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  assert.equal(denied.status, 401);
+
+  const accepted = await api('/api/gui/intelligence/android-snapshot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  assert.equal(accepted.status, 200);
+  const body = await accepted.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.snapshot.packageName, 'com.android.chrome');
+  assert.equal(body.snapshot.nodeCount, 1);
+  assert.equal(body.snapshot.clientTimestampUnverified, true);
+  assert.equal(body.snapshot.nodes[0].text, 'Save');
+
+  const unsupported = await api('/api/gui/intelligence/android-snapshot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...payload, packageName: 'com.example.other' })
+  });
+  assert.equal(unsupported.status, 400);
+  assert.equal((await unsupported.json()).error.code, 'UNSUPPORTED_ANDROID_GUI_PACKAGE');
+
+  const unredacted = {
+    ...payload,
+    nodes: [{
+      ...payload.nodes[0],
+      editable: true,
+      password: true,
+      textRedacted: true,
+      text: 'must-not-leak'
+    }]
+  };
+  const rejected = await api('/api/gui/intelligence/android-snapshot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(unredacted)
+  });
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error.code, 'ANDROID_GUI_SENSITIVE_TEXT_NOT_REDACTED');
+
+  const oversized = await api('/api/gui/intelligence/android-snapshot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...payload, padding: 'x'.repeat(260 * 1024) })
+  });
+  assert.equal(oversized.status, 413);
+});
+
 test('unknown route returns JSON 404', async () => {
   const r = await fetch(`http://127.0.0.1:${port}/does-not-exist`);
   assert.equal(r.status, 404);
