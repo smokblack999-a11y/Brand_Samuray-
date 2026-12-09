@@ -40,6 +40,7 @@ jobs:
           node --check rate-limit.js
           node --check openai.js
           node --check lead-engine.js
+          node --check revenue-recovery/audit.js
           node --check auto-service/audit.js
           node --check scripts/auto-service-audit.js
       - name: Unit tests
