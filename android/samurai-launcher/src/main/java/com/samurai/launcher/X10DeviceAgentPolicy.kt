@@ -37,7 +37,9 @@ internal object X10DeviceAgentPolicy {
         "отправ", "посыл", "транзакц", "перевод", "соглас", "подтверд", "разреш",
         "подпис", "заказать", "pay", "payment", "buy", "purchase", "delete", "remove",
         "clear", "send", "submit", "transfer", "approve", "confirm", "subscribe",
-        "checkout", "publish", "share", "install", "uninstall", "allow", "grant"
+        "checkout", "publish", "share", "install", "uninstall", "allow", "grant",
+        "accept", "agree", "cancel", "reset", "logout", "log out", "sign out", "yes", "ok",
+        "принять", "отмен", "сброс", "выйти", "выход"
     )
 
     private val sensitiveTerms = listOf(
