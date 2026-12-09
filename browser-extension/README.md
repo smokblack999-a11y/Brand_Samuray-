@@ -59,3 +59,17 @@ python3 -m http.server 8765
 Open `http://127.0.0.1:8765/browser-extension/fixtures/accname-1.2-manual.html`, then use the extension popup to capture the page. Compare the element IDs and names against `window.SAMURAI_ACCNAME_FIXTURES` in DevTools. The expected values are diagnostic assertions for this pinned fixture, not an official W3C certification.
 
 The fixture also deliberately includes an unassigned slot child; it should not appear in the composed-tree inventory.
+
+## Optional manual submission to Core
+
+After copying the JSON, save it locally as `snapshot.json`. An operator can submit it to the existing browser snapshot endpoint with an API key supplied locally:
+
+```bash
+curl --fail-with-body \
+  -H "X-API-Key: $CORE_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data-binary @snapshot.json \
+  "$CORE_BASE_URL/api/gui/intelligence/snapshot"
+```
+
+This request is separate from the extension. Core validates and returns the normalized snapshot; it does not persist it or invoke Dual AI. The endpoint has a 256 KB JSON body limit and a 20-request-per-minute process-local limiter. Do not put the API key into the web page or commit it to the repository.
