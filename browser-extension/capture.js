@@ -57,7 +57,7 @@
     if (!node || node.nodeType !== 1) return false;
     const tag = node.localName;
     if (tag === "textarea" || tag === "select" || node.isContentEditable) return true;
-    const role = clean(node.getAttribute("role"), 80).toLowerCase().split(/\\s+/)[0];
+    const role = clean(node.getAttribute("role"), 80).toLowerCase().split(/\s+/)[0];
     if (["textbox", "combobox", "listbox", "spinbutton", "slider", "scrollbar"].includes(role)) return true;
     if (tag === "input") {
       const type = (node.type || "text").toLowerCase();
