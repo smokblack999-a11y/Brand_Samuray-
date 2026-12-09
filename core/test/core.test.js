@@ -237,6 +237,18 @@ test('Android browser snapshot ingest is authenticated, bounded, and read-only',
   assert.equal(rejected.status, 400);
   assert.equal((await rejected.json()).error.code, 'ANDROID_GUI_SENSITIVE_TEXT_NOT_REDACTED');
 
+  const hidden = {
+    ...payload,
+    nodes: [{ ...payload.nodes[0], visibleToUser: false }]
+  };
+  const hiddenRejected = await api('/api/gui/intelligence/android-snapshot', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(hidden)
+  });
+  assert.equal(hiddenRejected.status, 400);
+  assert.equal((await hiddenRejected.json()).error.code, 'ANDROID_GUI_HIDDEN_NODE_REJECTED');
+
   const oversized = await api('/api/gui/intelligence/android-snapshot', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
