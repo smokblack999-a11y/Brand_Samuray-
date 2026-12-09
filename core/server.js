@@ -11,6 +11,7 @@ const telegramCamera = require("./telegram-camera");
 const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
 const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
+const freeAI = require("./dual-ai/free-mode");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 
@@ -189,6 +190,23 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
 });
 
 app.get("/api/dual-ai/config", requireApiKey, (req, res) => res.json({ ok: true, config: dualAI.config(), requestId: req.requestId }));
+app.get("/api/free-ai/status", requireApiKey, async (req, res) => {
+  const status = await freeAI.getStatus();
+  return res.status(status.ready ? 200 : 503).json({ ok: status.ready, status, requestId: req.requestId });
+});
+
+app.post("/api/free-ai/session", requireApiKey, dualRateLimit, async (req, res) => {
+  try {
+    const result = await freeAI.createFreeSession(req.body || {}, dualAI);
+    return res.status(201).json({ ok: true, ...result, requestId: req.requestId });
+  } catch (error) {
+    const unavailable = ["OLLAMA_UNAVAILABLE", "NO_LOCAL_MODELS", "LOCAL_OLLAMA_ONLY", "INVALID_OLLAMA_BASE_URL"].includes(error.code);
+    const invalid = ["MODEL_A_NOT_INSTALLED", "MODEL_B_NOT_INSTALLED", "TASK_REQUIRED", "TASK_TOO_LONG"].includes(error.code);
+    const status = unavailable ? 503 : invalid ? 400 : 500;
+    return res.status(status).json(errorBody(error.code || "FREE_AI_SESSION_FAILED", status === 500 ? "Free AI session failed" : error.message, req.requestId));
+  }
+});
+
 
 app.get("/api/dual-ai/sessions", requireApiKey, (req, res) => res.json({ ok: true, sessions: dualAI.list(), requestId: req.requestId }));
 
