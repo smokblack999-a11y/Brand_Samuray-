@@ -13,6 +13,9 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { createEngine } = require("./x10-engine/engine");
+const x10Engine = createEngine();
+x10Engine.recoverInterrupted();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -98,6 +101,49 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+app.get("/api/x10/engine/health", requireApiKey, (_req, res) => {
+  return res.json(x10Engine.health());
+});
+
+app.post("/api/x10/tasks", requireApiKey, (req, res) => {
+  try {
+    const task = x10Engine.createTask({ goal: req.body?.goal, metadata: req.body?.metadata });
+    return res.status(201).json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    return res.status(400).json(errorBody(error.code || "X10_TASK_CREATE_FAILED", error.message, req.requestId));
+  }
+});
+
+app.get("/api/x10/tasks", requireApiKey, (req, res) => {
+  return res.json({ ok: true, tasks: x10Engine.listTasks(req.query.limit), requestId: req.requestId });
+});
+
+app.get("/api/x10/tasks/:id", requireApiKey, (req, res) => {
+  const task = x10Engine.getTask(req.params.id);
+  if (!task) return res.status(404).json(errorBody("X10_TASK_NOT_FOUND", "X10 task not found", req.requestId));
+  return res.json({ ok: true, task, requestId: req.requestId });
+});
+
+app.post("/api/x10/tasks/:id/run", requireApiKey, async (req, res) => {
+  try {
+    const task = await x10Engine.runTask(req.params.id);
+    return res.json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = error.code === "TASK_NOT_FOUND" ? 404 : 409;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_RUN_FAILED", error.message, req.requestId));
+  }
+});
+
+app.post("/api/x10/tasks/:id/resume", requireApiKey, (req, res) => {
+  try {
+    const task = x10Engine.resumeTask(req.params.id);
+    return res.json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = error.code === "TASK_NOT_FOUND" ? 404 : 409;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_RESUME_FAILED", error.message, req.requestId));
+  }
+});
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
 

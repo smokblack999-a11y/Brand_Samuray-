@@ -40,6 +40,11 @@ jobs:
           node --check rate-limit.js
           node --check openai.js
           node --check lead-engine.js
+          node --check x10-engine/store.js
+          node --check x10-engine/planner.js
+          node --check x10-engine/critic.js
+          node --check x10-engine/tools.js
+          node --check x10-engine/engine.js
       - name: Unit tests
         working-directory: core
         run: npm test
