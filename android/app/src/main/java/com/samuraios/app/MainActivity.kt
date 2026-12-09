@@ -62,12 +62,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusText: TextView
     private lateinit var outputText: TextView
+    private lateinit var accessibilityStatusText: TextView
     private lateinit var chatIdInput: EditText
     private lateinit var messageInput: EditText
     private lateinit var galleryContainer: LinearLayout
     private var imageCapture: ImageCapture? = null
     private var boundCamera: androidx.camera.core.Camera? = null
     private var selectedPhoto: File? = null
+    // Kept in memory only; never persisted or uploaded by this bridge.
+    private var lastAccessibilitySnapshot: String? = null
     private var cameraExecutor: ExecutorService? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val locationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -82,6 +85,11 @@ class MainActivity : ComponentActivity() {
         if (hasPermissions()) startCamera() else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), permissionRequest)
         refreshGallery()
         checkCoreStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAccessibilityStatus()
     }
 
     override fun onDestroy() { cameraExecutor?.shutdown(); super.onDestroy() }
@@ -133,6 +141,30 @@ class MainActivity : ComponentActivity() {
             text = "СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ"
             setOnClickListener { saveCoreUrl() }
         })
+        root.addView(TextView(this).apply {
+            text = "Browser UI snapshot: открой Chrome или Samsung Internet и вызови системную кнопку специальных возможностей, назначенную SamuraiOS. Затем вернись сюда и загрузи последний снимок. Поля ввода и пароли редактируются."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 10, 0, 4)
+        })
+        accessibilityStatusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(230, 190, 110))
+            setPadding(0, 4, 0, 8)
+        }
+        root.addView(accessibilityStatusText)
+        root.addView(Button(this).apply {
+            text = "ЗАГРУЗИТЬ ПОСЛЕДНИЙ UI SNAPSHOT"
+            setOnClickListener { loadLastAccessibilitySnapshot() }
+        })
+        root.addView(Button(this).apply {
+            text = "ОЧИСТИТЬ UI SNAPSHOT"
+            setOnClickListener {
+                lastAccessibilitySnapshot = null
+                SamuraiAccessibilityService.clearSnapshot()
+                outputText.text = "Локальный UI snapshot очищен из памяти службы и приложения."
+            }
+        })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         val cameraFrame = FrameLayout(this)
         cameraFrame.addView(previewView, FrameLayout.LayoutParams(-1, -1))
@@ -162,6 +194,39 @@ class MainActivity : ComponentActivity() {
         outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
         root.addView(outputText)
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun refreshAccessibilityStatus() {
+        if (!::accessibilityStatusText.isInitialized) return
+        accessibilityStatusText.text = if (SamuraiAccessibilityService.isShortcutAvailable()) {
+            "ACCESSIBILITY BUTTON: AVAILABLE · открой браузер и вызови системную кнопку."
+        } else {
+            "ACCESSIBILITY BUTTON: UNAVAILABLE · включи службу SamuraiOS и назначь системную кнопку специальных возможностей в настройках Android."
+        }
+    }
+
+    private fun loadLastAccessibilitySnapshot() {
+        val snapshot = SamuraiAccessibilityService.captureSnapshot()
+        if (!snapshot.optBoolean("ok", false)) {
+            val error = snapshot.optString("error", "ACCESSIBILITY_CAPTURE_FAILED")
+            outputText.text = when (error) {
+                "ACCESSIBILITY_SERVICE_NOT_ENABLED" -> "BLOCKED: включи SamuraiOS UI Snapshot в Настройки Android → Специальные возможности."
+                "NO_BROWSER_SNAPSHOT" -> if (SamuraiAccessibilityService.isShortcutAvailable()) {
+                    "BLOCKED: снимка пока нет. Открой Chrome или Samsung Internet и нажми системную кнопку специальных возможностей, назначенную SamuraiOS."
+                } else {
+                    "BLOCKED: системная кнопка специальных возможностей недоступна. Проверь настройки панели навигации Android или назначение кнопки для SamuraiOS."
+                }
+                "UNSUPPORTED_ACTIVE_PACKAGE" -> "BLOCKED: снимок доступен только из Chrome или Samsung Internet."
+                else -> "BLOCKED: $error"
+            }
+            return
+        }
+
+        lastAccessibilitySnapshot = snapshot.toString()
+        val count = snapshot.optInt("nodeCount", 0)
+        val packageName = snapshot.optString("packageName", "unknown")
+        val truncated = snapshot.optBoolean("truncated", false)
+        outputText.text = "READ-ONLY BROWSER SNAPSHOT READY\nПакет: $packageName\nУзлов: $count\nОграничен: $truncated\n\nСнимок хранится только в памяти. Он не отправлялся на сервер и не передавался AI. Поля ввода и пароли отредактированы."
     }
 
     private fun startCamera() {
