@@ -67,7 +67,7 @@ internal object X10DeviceAgentPolicy {
     fun parseMissionTargets(raw: String): List<String>? {
         if (raw.length > 500) return null
         val targets = raw.split('|', '\n')
-            .map { it.trim().removeSurrounding("«", "»").removeSurrounding("\\\"").trim() }
+            .map { it.trim().removeSurrounding("«", "»").removeSurrounding("\"").trim() }
             .filter { it.isNotEmpty() }
         if (targets.isEmpty() || targets.size > 3) return null
         if (targets.any { it.length > 120 || isHighRiskLabel(it) || containsSensitiveContent(it) }) return null
