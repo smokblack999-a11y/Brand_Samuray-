@@ -25,6 +25,27 @@ class X10DeviceAgentPolicyTest {
     }
 
     @Test
+    fun parsesBoundedSafeMissionTargets() {
+        assertEquals(
+            listOf("Settings", "Display", "Brightness"),
+            X10DeviceAgentPolicy.parseMissionTargets("Settings | Display | Brightness")
+        )
+        assertEquals(
+            listOf("Продолжить", "Далее"),
+            X10DeviceAgentPolicy.parseMissionTargets("«Продолжить» | Далее")
+        )
+    }
+
+    @Test
+    fun rejectsUnsafeAmbiguousOrOversizedMissionTargets() {
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets(""))
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets("A | B | C | D"))
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets("Settings | settings"))
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets("Settings | Оплатить"))
+        assertEquals(null, X10DeviceAgentPolicy.parseMissionTargets("Settings | Пароль"))
+    }
+
+    @Test
     fun resolvesOnlyOneExactEnabledClickableControl() {
         val control = DeviceControl("Продолжить", "Button", "sample.app", true, true, "0,0,100,40")
         val result = X10DeviceAgentPolicy.resolveTarget("  ПРОДОЛЖИТЬ  ", listOf(control))
