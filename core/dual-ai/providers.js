@@ -1,6 +1,7 @@
 "use strict";
 
 const OpenAI = require("openai");
+const { localBaseUrl } = require("./ollama-policy");
 
 const DEFAULT_TIMEOUT = Math.max(5000, Number(process.env.DUAL_AI_TIMEOUT_MS || 30000));
 
@@ -82,13 +83,16 @@ async function anthropicText({ model, instructions, input, jsonSchema }) {
   }
 }
 
-async function ollamaText({ model, instructions, input, jsonSchema }) {
-  const base = String(process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
+async function ollamaText({ model, instructions, input, jsonSchema, localOnly = false }) {
+  const base = localOnly
+    ? localBaseUrl(process.env.OLLAMA_BASE_URL)
+    : String(process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT);
   try {
     const response = await fetch(base + "/api/chat", {
       method: "POST",
+      redirect: localOnly ? "error" : "follow",
       signal: controller.signal,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -112,11 +116,11 @@ async function ollamaText({ model, instructions, input, jsonSchema }) {
   }
 }
 
-async function complete({ provider, model, instructions, input, jsonSchema }) {
+async function complete({ provider, model, instructions, input, jsonSchema, localOnly = false }) {
   const p = String(provider || "openai").toLowerCase();
   if (p === "openai") return openaiText({ model, instructions, input, jsonSchema });
   if (p === "anthropic") return anthropicText({ model, instructions, input, jsonSchema });
-  if (p === "ollama") return ollamaText({ model, instructions, input, jsonSchema });
+  if (p === "ollama") return ollamaText({ model, instructions, input, jsonSchema, localOnly });
   throw new Error("UNSUPPORTED_PROVIDER");
 }
 
