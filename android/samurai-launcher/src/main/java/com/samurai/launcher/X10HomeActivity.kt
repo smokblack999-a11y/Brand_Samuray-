@@ -127,6 +127,8 @@ class X10HomeActivity : Activity() {
             setPadding(dp(18), dp(20), dp(18), dp(24))
         }
         scroll.addView(content, ViewGroup.LayoutParams(-1, -2))
+        // Attach the scroll container before setting the root as the activity content.
+        root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
