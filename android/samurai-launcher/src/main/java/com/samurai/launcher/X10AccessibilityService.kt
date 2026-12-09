@@ -38,6 +38,8 @@ class X10AccessibilityService : AccessibilityService() {
     private var overlayView: LinearLayout? = null
     private var overlayStatus: TextView? = null
     private var overlayClickButton: Button? = null
+    private var overlayMissionButton: Button? = null
+    private var pendingMissionTargets: List<String>? = null
     private var overlayWindowManager: WindowManager? = null
     private var pendingTarget: String? = null
     private var pendingPackageName: String? = null
@@ -102,6 +104,9 @@ class X10AccessibilityService : AccessibilityService() {
         val click = makeOverlayButton("CONFIRM CLICK") { clickPendingTarget() }
         click.isEnabled = false
         overlayClickButton = click
+        val mission = makeOverlayButton("CONFIRM VOICE MISSION") { startPendingMission() }
+        mission.isEnabled = false
+        overlayMissionButton = mission
         val stop = makeOverlayButton("STOP MISSION") { cancelSafeMission("USER_STOPPED") }
         val hide = makeOverlayButton("HIDE PANEL") { closeControlPanel() }
 
@@ -110,6 +115,7 @@ class X10AccessibilityService : AccessibilityService() {
         panel.addView(observe)
         panel.addView(listen)
         panel.addView(click)
+        panel.addView(mission)
         panel.addView(stop)
         panel.addView(hide)
 
@@ -147,6 +153,8 @@ class X10AccessibilityService : AccessibilityService() {
         pendingTarget = null
         pendingPackageName = null
         pendingFingerprint = null
+        pendingMissionTargets = null
+        overlayMissionButton = null
         val view = overlayView
         overlayView = null
         overlayStatus = null
@@ -183,7 +191,12 @@ class X10AccessibilityService : AccessibilityService() {
     }
 
     fun cancelSafeMission(reason: String = "USER_STOPPED") {
-        if (!missionActive) return
+        pendingMissionTargets = null
+        overlayMissionButton?.isEnabled = false
+        if (!missionActive) {
+            updateOverlayStatus("NO ACTIVE MISSION")
+            return
+        }
         missionHandler.removeCallbacksAndMessages(null)
         reportMission("MISSION STOPPED · " + reason)
         clearMission()
@@ -518,7 +531,38 @@ class X10AccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun startPendingMission() {
+        val targets = pendingMissionTargets ?: return
+        pendingMissionTargets = null
+        overlayMissionButton?.isEnabled = false
+        val started = startSafeMission(targets, 5_000L) { }
+        if (!started) {
+            updateOverlayStatus("MISSION NOT STARTED · POLICY OR ACTIVE-MISSION BLOCK")
+        } else {
+            updateOverlayStatus("MISSION AUTHORIZED · SWITCH TO TARGET APP · 5 SECONDS")
+        }
+    }
+
     private fun resolveSpokenClick(transcript: String) {
+        val route = X10DeviceAgentPolicy.parseMissionCommand(transcript)
+        if (route != null) {
+            val observation = observeControls()
+            if (observation == null || observation.truncated || observation.packageName == packageName) {
+                pendingMissionTargets = null
+                overlayMissionButton?.isEnabled = false
+                updateOverlayStatus("MISSION BLOCKED · OPEN THE TARGET APP AND OBSERVE A COMPLETE SCREEN")
+                return
+            }
+            pendingMissionTargets = route
+            overlayMissionButton?.isEnabled = true
+            pendingTarget = null
+            pendingPackageName = null
+            pendingFingerprint = null
+            overlayClickButton?.isEnabled = false
+            updateOverlayStatus("HEARD MISSION · " + route.joinToString(" → ") +
+                " · TAP CONFIRM VOICE MISSION")
+            return
+        }
         val target = X10DeviceAgentPolicy.parseTapCommand(transcript)
         if (target == null) {
             pendingTarget = null
