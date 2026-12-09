@@ -38,6 +38,8 @@ class X10AccessibilityService : AccessibilityService() {
     private var overlayClickButton: Button? = null
     private var overlayWindowManager: WindowManager? = null
     private var pendingTarget: String? = null
+    private var pendingPackageName: String? = null
+    private var pendingFingerprint: String? = null
     private var localRecognizer: SpeechRecognizer? = null
 
     override fun onServiceConnected() {
@@ -131,6 +133,8 @@ class X10AccessibilityService : AccessibilityService() {
     fun closeControlPanel() {
         destroyLocalRecognizer()
         pendingTarget = null
+        pendingPackageName = null
+        pendingFingerprint = null
         val view = overlayView
         overlayView = null
         overlayStatus = null
@@ -145,25 +149,33 @@ class X10AccessibilityService : AccessibilityService() {
     fun observeControls(): DeviceScreenObservation? {
         val scan = scanCurrentWindow() ?: return null
         return try {
+            val controls = scan.candidates.map { it.control }
             DeviceScreenObservation(
                 packageName = scan.packageName,
-                controls = scan.candidates.map { it.control },
-                truncated = scan.truncated
+                controls = controls,
+                truncated = scan.truncated,
+                fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
             )
         } finally {
             release(scan)
         }
     }
 
-    fun clickExactLabel(label: String): String {
+    fun clickExactLabel(label: String, expectedPackageName: String, expectedFingerprint: String): String {
         if (X10DeviceAgentPolicy.isHighRiskLabel(label)) return "BLOCKED_HIGH_RISK"
         if (X10DeviceAgentPolicy.containsSensitiveContent(label)) return "BLOCKED_SENSITIVE_TARGET"
 
         val scan = scanCurrentWindow() ?: return "NO_ACTIVE_WINDOW"
         try {
             if (scan.truncated) return "BLOCKED_TREE_LIMIT_REACHED"
+            if (scan.packageName != expectedPackageName) return "BLOCKED_APP_CHANGED"
+            val controls = scan.candidates.map { it.control }
+            val currentFingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
+            if (expectedFingerprint.isBlank() || currentFingerprint != expectedFingerprint) {
+                return "BLOCKED_SCREEN_CHANGED"
+            }
 
-            when (val resolution = X10DeviceAgentPolicy.resolveTarget(label, scan.candidates.map { it.control })) {
+            when (val resolution = X10DeviceAgentPolicy.resolveTarget(label, controls)) {
                 is TargetResolution.Blocked -> return "BLOCKED_" + resolution.reason
                 is TargetResolution.Ambiguous -> return "BLOCKED_AMBIGUOUS_" + resolution.count
                 TargetResolution.NotFound -> return "TARGET_NOT_FOUND"
@@ -276,6 +288,8 @@ class X10AccessibilityService : AccessibilityService() {
         }
         val labels = observation.controls.take(5).joinToString(" · ") { it.label }
         pendingTarget = null
+        pendingPackageName = null
+        pendingFingerprint = null
         overlayClickButton?.isEnabled = false
         updateOverlayStatus(
             observation.packageName + " · " + observation.controls.size +
@@ -362,6 +376,8 @@ class X10AccessibilityService : AccessibilityService() {
         when (val result = X10DeviceAgentPolicy.resolveTarget(target, observation.controls)) {
             is TargetResolution.Found -> {
                 pendingTarget = target
+                pendingPackageName = observation.packageName
+                pendingFingerprint = observation.fingerprint
                 overlayClickButton?.isEnabled = true
                 overlayClickButton?.text = "CONFIRM: " + target
                 updateOverlayStatus(
@@ -371,6 +387,8 @@ class X10AccessibilityService : AccessibilityService() {
             }
             is TargetResolution.Ambiguous -> {
                 pendingTarget = null
+                pendingPackageName = null
+                pendingFingerprint = null
                 overlayClickButton?.isEnabled = false
                 updateOverlayStatus("BLOCKED · " + result.count + " EXACT MATCHES")
             }
@@ -389,9 +407,13 @@ class X10AccessibilityService : AccessibilityService() {
 
     private fun clickPendingTarget() {
         val target = pendingTarget ?: return
+        val app = pendingPackageName ?: return
+        val fingerprint = pendingFingerprint ?: return
         pendingTarget = null
+        pendingPackageName = null
+        pendingFingerprint = null
         overlayClickButton?.isEnabled = false
-        val result = clickExactLabel(target)
+        val result = clickExactLabel(target, app, fingerprint)
         overlayClickButton?.text = "CONFIRM CLICK"
         updateOverlayStatus(
             if (result == "ACTION_DISPATCHED") {
