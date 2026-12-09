@@ -40,6 +40,8 @@ class X10AccessibilityService : AccessibilityService() {
     private var overlayClickButton: Button? = null
     private var overlayMissionButton: Button? = null
     private var pendingMissionTargets: List<String>? = null
+    private var pendingMissionPackageName: String? = null
+    private var pendingMissionFingerprint: String? = null
     private var overlayWindowManager: WindowManager? = null
     private var pendingTarget: String? = null
     private var pendingPackageName: String? = null
@@ -50,6 +52,8 @@ class X10AccessibilityService : AccessibilityService() {
     private var missionStepIndex = 0
     private var missionPackageName: String? = null
     private var missionFingerprint: String? = null
+    private var missionExpectedPackageName: String? = null
+    private var missionExpectedFingerprint: String? = null
     private var missionActive = false
     private var missionCallback: ((String) -> Unit)? = null
 
@@ -154,6 +158,8 @@ class X10AccessibilityService : AccessibilityService() {
         pendingPackageName = null
         pendingFingerprint = null
         pendingMissionTargets = null
+        pendingMissionPackageName = null
+        pendingMissionFingerprint = null
         overlayMissionButton = null
         val view = overlayView
         overlayView = null
@@ -169,6 +175,8 @@ class X10AccessibilityService : AccessibilityService() {
     fun startSafeMission(
         targets: List<String>,
         startDelayMs: Long = 5_000L,
+        expectedPackageName: String? = null,
+        expectedFingerprint: String? = null,
         onUpdate: (String) -> Unit
     ): Boolean {
         if (missionActive || targets.isEmpty() || targets.size > 3) return false
@@ -178,11 +186,15 @@ class X10AccessibilityService : AccessibilityService() {
                     X10DeviceAgentPolicy.containsSensitiveContent(it)
             }) return false
         if (targets.map { X10DeviceAgentPolicy.normalize(it) }.toSet().size != targets.size) return false
+        if ((expectedPackageName == null) != (expectedFingerprint == null)) return false
+        if (expectedPackageName != null && expectedFingerprint.isNullOrBlank()) return false
 
         missionTargets = targets.toList()
         missionStepIndex = 0
         missionPackageName = null
         missionFingerprint = null
+        missionExpectedPackageName = expectedPackageName
+        missionExpectedFingerprint = expectedFingerprint
         missionCallback = onUpdate
         missionActive = true
         reportMission("MISSION ARMED · SWITCH TO TARGET APP · STARTS IN 5 SECONDS")
@@ -192,6 +204,8 @@ class X10AccessibilityService : AccessibilityService() {
 
     fun cancelSafeMission(reason: String = "USER_STOPPED") {
         pendingMissionTargets = null
+        pendingMissionPackageName = null
+        pendingMissionFingerprint = null
         overlayMissionButton?.isEnabled = false
         if (!missionActive) {
             updateOverlayStatus("NO ACTIVE MISSION")
@@ -222,6 +236,14 @@ class X10AccessibilityService : AccessibilityService() {
             val fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
             val expectedPackage = missionPackageName
             if (expectedPackage == null) {
+                if (missionExpectedPackageName != null && scan.packageName != missionExpectedPackageName) {
+                    finishMission("BLOCKED · TARGET APPLICATION CHANGED BEFORE START")
+                    return
+                }
+                if (missionExpectedFingerprint != null && fingerprint != missionExpectedFingerprint) {
+                    finishMission("BLOCKED · TARGET SCREEN CHANGED BEFORE START")
+                    return
+                }
                 missionPackageName = scan.packageName
                 missionFingerprint = fingerprint
             } else {
@@ -318,6 +340,8 @@ class X10AccessibilityService : AccessibilityService() {
         missionStepIndex = 0
         missionPackageName = null
         missionFingerprint = null
+        missionExpectedPackageName = null
+        missionExpectedFingerprint = null
         missionCallback = null
     }
 
@@ -554,6 +578,8 @@ class X10AccessibilityService : AccessibilityService() {
                 return
             }
             pendingMissionTargets = route
+            pendingMissionPackageName = observation.packageName
+            pendingMissionFingerprint = observation.fingerprint
             overlayMissionButton?.isEnabled = true
             pendingTarget = null
             pendingPackageName = null
