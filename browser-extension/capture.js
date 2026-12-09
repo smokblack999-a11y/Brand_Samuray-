@@ -48,7 +48,7 @@
   }
 
   const CONTROL_SELECTOR = [
-    "input", "select", "textarea", "[contenteditable=true]",
+    "input", "select", "textarea", "[contenteditable]:not([contenteditable=false])",
     "[role=textbox]", "[role=combobox]", "[role=listbox]",
     "[role=spinbutton]", "[role=slider]", "[role=scrollbar]"
   ].join(",");
