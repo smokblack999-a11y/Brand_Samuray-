@@ -26,6 +26,7 @@ class X10DeviceAgentActivity : Activity() {
     private lateinit var executeButton: Button
     private var recognizer: SpeechRecognizer? = null
     private var pendingTarget: String? = null
+    private var pendingOverlayStart = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,9 @@ class X10DeviceAgentActivity : Activity() {
         }, params())
         content.addView(button("PUSH TO TALK · LOCAL ONLY") {
             requestMicAndListen()
+        }, params())
+        content.addView(button("START FLOATING CROSS-APP CONTROL PANEL") {
+            startFloatingPanel()
         }, params())
 
         content.addView(text("TRANSCRIPT / COMMAND", 10f, theme.accent, true).apply {
@@ -153,6 +157,40 @@ class X10DeviceAgentActivity : Activity() {
             } else {
                 status.text = "MICROPHONE PERMISSION DENIED · NO RECORDING STARTED"
             }
+        } else if (requestCode == OVERLAY_MIC_PERMISSION_REQUEST) {
+            pendingOverlayStart = false
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                openFloatingPanel()
+            } else {
+                status.text = "MICROPHONE PERMISSION DENIED · FLOATING VOICE PANEL NOT STARTED"
+            }
+        }
+    }
+
+    private fun startFloatingPanel() {
+        if (X10AccessibilityService.current() == null) {
+            status.text = "ENABLE SAMURAI X10 DEVICE AGENT IN ANDROID ACCESSIBILITY SETTINGS FIRST"
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingOverlayStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), OVERLAY_MIC_PERMISSION_REQUEST)
+            return
+        }
+        openFloatingPanel()
+    }
+
+    private fun openFloatingPanel() {
+        val service = X10AccessibilityService.current()
+        if (service == null) {
+            status.text = "ACCESSIBILITY SERVICE DISCONNECTED"
+            return
+        }
+        val opened = service.showControlPanel()
+        status.text = if (opened) {
+            "FLOATING CONTROL PANEL READY · SWITCH TO THE APP YOU WANT TO CONTROL"
+        } else {
+            "FLOATING PANEL FAILED · CHECK MICROPHONE PERMISSION AND ACCESSIBILITY"
         }
     }
 
@@ -342,5 +380,6 @@ class X10DeviceAgentActivity : Activity() {
 
     companion object {
         private const val MIC_PERMISSION_REQUEST = 731
+        private const val OVERLAY_MIC_PERMISSION_REQUEST = 732
     }
 }
