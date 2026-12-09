@@ -68,10 +68,6 @@ function requestId(req, res, next) {
 
 app.use(requestId);
 
-if (mailIntelligence) {
-  if (String(process.env.MAIL_INTELLIGENCE_SEED_PROVIDERS || "").toLowerCase() === "true") mailIntelligence.seedKnownDomains();
-  app.use("/api/mail-intelligence", requireApiKey, mailIntelligence.createRouter());
-}
 app.use((req, res, next) => {
   const timer = setTimeout(() => {
     if (!res.headersSent) res.status(503).json(errorBody("REQUEST_TIMEOUT", "Request timed out", req.requestId));
@@ -79,6 +75,11 @@ app.use((req, res, next) => {
   res.on("finish", () => clearTimeout(timer));
   next();
 });
+
+if (mailIntelligence) {
+  if (String(process.env.MAIL_INTELLIGENCE_SEED_PROVIDERS || "").toLowerCase() === "true") mailIntelligence.seedKnownDomains();
+  app.use("/api/mail-intelligence", requireApiKey, mailIntelligence.createRouter());
+}
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
