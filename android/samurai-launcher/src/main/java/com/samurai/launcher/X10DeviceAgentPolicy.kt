@@ -38,9 +38,10 @@ internal object X10DeviceAgentPolicy {
         "подпис", "заказать", "pay", "payment", "buy", "purchase", "delete", "remove",
         "clear", "send", "submit", "transfer", "approve", "confirm", "subscribe",
         "checkout", "publish", "share", "install", "uninstall", "allow", "grant",
-        "accept", "agree", "cancel", "reset", "logout", "log out", "sign out", "yes", "ok",
+        "accept", "agree", "cancel", "reset", "logout", "log out", "sign out",
         "принять", "отмен", "сброс", "выйти", "выход"
     )
+    private val highRiskExactLabels = setOf("ok", "yes", "да")
 
     private val sensitiveTerms = listOf(
         "парол", "password", "passcode", "otp", "одноразов", "смс-код", "код подтверж",
@@ -99,7 +100,7 @@ internal object X10DeviceAgentPolicy {
 
     fun isHighRiskLabel(label: String): Boolean {
         val value = normalize(label)
-        return highRiskTerms.any { value.contains(it) }
+        return value in highRiskExactLabels || highRiskTerms.any { value.contains(it) }
     }
 
     fun containsSensitiveContent(label: String): Boolean {
