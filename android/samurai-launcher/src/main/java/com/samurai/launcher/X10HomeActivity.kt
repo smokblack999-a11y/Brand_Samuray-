@@ -208,6 +208,10 @@ class X10HomeActivity : Activity() {
             startActivity(Intent(this, EngineConnectionActivity::class.java))
         }, fullWidth(bottom = 18))
 
+        content.addView(featureCard("DEVICE AGENT / GUI INTELLIGENCE", "LOCAL VOICE · ACCESSIBILITY · SCREEN CONTROLS", t) {
+            startActivity(Intent(this, X10DeviceAgentActivity::class.java))
+        }, fullWidth(bottom = 18))
+
         content.addView(section("PINNED APPS  /  ИЗБРАННОЕ", t))
         favoriteRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(t.surface, t.accentDeep, 12); setPadding(dp(10), dp(8), dp(10), dp(8)) }
         content.addView(favoriteRow, fullWidth(bottom = 16))
