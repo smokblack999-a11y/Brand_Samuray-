@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SAMURAI GUI Capture</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <h1>SAMURAI GUI Capture</h1>
+    <p class="note">Manual capture only. No clicks, form submission, page mutation, network calls or background monitoring.</p>
+    <button id="capture">Capture active tab</button>
+    <p id="status" role="status" aria-live="polite">Ready. Open an ordinary HTTP or HTTPS page.</p>
+    <section id="summary" hidden>
+      <h2>Snapshot summary</h2>
+      <dl>
+        <dt>Origin</dt><dd id="origin">—</dd>
+        <dt>Elements</dt><dd id="count">—</dd>
+        <dt>DOM nodes inspected</dt><dd id="visited">—</dd>
+        <dt>Traversal truncated</dt><dd id="truncated">—</dd>
+      </dl>
+      <button id="copy" disabled>Copy JSON</button>
+      <textarea id="snapshot" rows="12" readonly spellcheck="false" aria-label="Captured snapshot JSON"></textarea>
+    </section>
+    <p class="warning">Page text is untrusted data. Form values and password fields are not exported. Some names are conservatively computed when embedded controls could expose entered values.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

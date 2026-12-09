@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "SAMURAI GUI Capture",
+  "version": "0.1.0",
+  "description": "User-triggered, read-only DOM and accessible-name snapshot capture.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "clipboardWrite"
+  ],
+  "action": {
+    "default_title": "Capture page with SAMURAI",
+    "default_popup": "popup.html"
+  }
+}
