@@ -13,6 +13,8 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { auditAutoService } = require("./auto-service/audit");
+const { parseCsvLeads } = require("./revenue-recovery/audit");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -98,6 +100,23 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+
+app.post("/api/auto-service/revenue-audit", requireApiKey, leadRateLimit, (req, res) => {
+  try {
+    const body = req.body || {};
+    const payload = typeof body.csv === "string"
+      ? { ...body, leads: parseCsvLeads(body.csv) }
+      : body;
+    const report = auditAutoService(payload);
+    return res.json({ ok: true, report, requestId: req.requestId });
+  } catch (error) {
+    const status = Number.isInteger(error.statusCode) ? error.statusCode : 400;
+    const code = error.code || "AUTO_SERVICE_AUDIT_FAILED";
+    const message = status >= 500 ? "Auto-service audit failed" : error.message;
+    return res.status(status).json(errorBody(code, message, req.requestId));
+  }
+});
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
 
