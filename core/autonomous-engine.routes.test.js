@@ -137,7 +137,9 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     const manualPlanPayloadExpected = {
       title: "Manual bridge plan",
       summary: "No LLM is required",
-      steps: [{ id: "inspect", action: "inspect" }],\n      outcome_a: { kind: "url_contains", value: "/done" },\n      outcome_b: { kind: "text_contains", value: "Completed" },
+      steps: [{ id: "inspect", action: "inspect" }],
+      outcome_a: { kind: "url_contains", value: "/done" },
+      outcome_b: { kind: "text_contains", value: "Completed" },
     };
     const manualPlan = await fetch(`${base}/api/autonomous/missions/mission-123/plan/manual`, {
       method: "POST", headers, body: JSON.stringify(manualPlanPayloadExpected),
