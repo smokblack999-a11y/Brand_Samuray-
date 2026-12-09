@@ -37,9 +37,10 @@ test("labels economic output as illustrative and uses only supplied assumptions"
     ...sample,
     assumptions: { grossProfitPerWin: 200, recoveryRatePct: 50, pilotFee: 100, operatingCost: 20, measurementDays: 14 }
   });
-  assert.equal(report.illustrativeScenario.atRiskLeadCount, 2);
-  assert.equal(report.illustrativeScenario.illustrativeGrossProfitIfAssumptionHolds, 200);
-  assert.equal(report.illustrativeScenario.illustrativeNetContributionAfterStatedCosts, 80);
+  assert.equal(report.illustrativeScenario.atRiskLeadCount, 1);
+  assert.equal(report.illustrativeScenario.openLeadCountExcludedFromScenario, 1);
+  assert.equal(report.illustrativeScenario.illustrativeGrossProfitIfAssumptionHolds, 100);
+  assert.equal(report.illustrativeScenario.illustrativeNetContributionAfterStatedCosts, -20);
   assert.equal(report.illustrativeScenario.isForecast, false);
 });
 
