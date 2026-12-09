@@ -68,7 +68,7 @@ internal object X10DeviceAgentPolicy {
     }
 
     private val missionPrefix = Regex(
-        """^(?:(?:samurai|самурай)[\\s,;:]*)?(?:выполни|запусти|сделай|run|execute)\\s+(?:миссию|маршрут|mission|route)\\s*[:,-]?\\s*(.+)$""",
+        """^(?:(?:samurai|самурай)[\s,;:]*)?(?:выполни|запусти|сделай|run|execute)\s+(?:миссию|маршрут|mission|route)\s*[:,-]?\s*(.+)$""",
         RegexOption.IGNORE_CASE
     )
 
