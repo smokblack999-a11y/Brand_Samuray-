@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class X10DeviceAgentActivity : Activity() {
     private val theme get() = SamuraiThemeStore(this).load()
@@ -24,6 +26,10 @@ class X10DeviceAgentActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var snapshotOutput: TextView
     private lateinit var executeButton: Button
+    private lateinit var browserSnapshotOutput: TextView
+    private lateinit var uploadSnapshotButton: Button
+    private var latestBrowserSnapshot: JSONObject? = null
+    private val snapshotExecutor = Executors.newSingleThreadExecutor()
     private var recognizer: SpeechRecognizer? = null
     private var pendingTarget: String? = null
     private var pendingPackageName: String? = null
@@ -57,6 +63,16 @@ class X10DeviceAgentActivity : Activity() {
         content.addView(button("OBSERVE CURRENT SCREEN CONTROLS") {
             showScreenObservation()
         }, params())
+
+        content.addView(button("CAPTURE BROWSER SNAPSHOT · READ ONLY") {
+            captureBrowserSnapshot()
+        }, params())
+        uploadSnapshotButton = button("UPLOAD SNAPSHOT TO CORE · HTTPS") {
+            confirmUploadBrowserSnapshot()
+        }.apply { isEnabled = false }
+        content.addView(uploadSnapshotButton, params())
+        browserSnapshotOutput = text("No browser snapshot captured.", 10f, theme.muted, false)
+        content.addView(browserSnapshotOutput, params())
         content.addView(button("PUSH TO TALK · LOCAL ONLY") {
             requestMicAndListen()
         }, params())
@@ -139,6 +155,99 @@ class X10DeviceAgentActivity : Activity() {
         pendingPackageName = null
         pendingFingerprint = null
         executeButton.isEnabled = false
+    }
+
+    private fun captureBrowserSnapshot() {
+        val service = X10AccessibilityService.current()
+        if (service == null) {
+            latestBrowserSnapshot = null
+            uploadSnapshotButton.isEnabled = false
+            status.text = "BLOCKED · ACCESSIBILITY SERVICE NOT ENABLED"
+            browserSnapshotOutput.text = "Enable SAMURAI X10 Device Agent in Android Accessibility settings first."
+            return
+        }
+
+        val snapshot = runCatching { service.captureBrowserSnapshot() }.getOrElse {
+            latestBrowserSnapshot = null
+            uploadSnapshotButton.isEnabled = false
+            status.text = "SNAPSHOT CAPTURE FAILED · " + (it.message ?: "unknown")
+            return
+        }
+        if (!snapshot.optBoolean("ok", false)) {
+            latestBrowserSnapshot = null
+            uploadSnapshotButton.isEnabled = false
+            status.text = "BROWSER SNAPSHOT UNAVAILABLE · " + snapshot.optString("error", "UNKNOWN")
+            browserSnapshotOutput.text = "Only Chrome and Samsung Internet are supported for browser snapshots."
+            return
+        }
+
+        latestBrowserSnapshot = JSONObject(snapshot.toString())
+        uploadSnapshotButton.isEnabled = true
+        val nodes = snapshot.optJSONArray("nodes")
+        val count = nodes?.length() ?: 0
+        val preview = (0 until minOf(count, 16)).mapNotNull { index ->
+            val node = nodes?.optJSONObject(index) ?: return@mapNotNull null
+            val label = node.optString("text").ifBlank { node.optString("contentDescription") }
+            label.takeIf { it.isNotBlank() }?.let { "• " + it.take(100) }
+        }
+        browserSnapshotOutput.text =
+            "APP: " + snapshot.optString("packageName") +
+            "\nNODES: " + count +
+            "\nTRUNCATED: " + snapshot.optBoolean("truncated") +
+            "\nREAD ONLY · UNTRUSTED PAGE CONTENT" +
+            (if (preview.isEmpty()) "" else "\n\n" + preview.joinToString("\n"))
+        status.text = "BROWSER ACCESSIBILITY SNAPSHOT CAPTURED · NOT UPLOADED"
+    }
+
+    private fun confirmUploadBrowserSnapshot() {
+        val snapshot = latestBrowserSnapshot ?: run {
+            status.text = "CAPTURE A BROWSER SNAPSHOT FIRST"
+            return
+        }
+        val connection = X10CoreConnectionStore(this).load()
+        if (connection == null) {
+            AlertDialog.Builder(this)
+                .setTitle("CORE CONNECTION REQUIRED")
+                .setMessage("Сначала подключи HTTPS SAMURAI Core в разделе SAMURAI ENGINE. Ключ хранится через Android Keystore.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("OPEN CORE SETTINGS") { _, _ ->
+                    startActivity(Intent(this, X10EngineActivity::class.java))
+                }
+                .show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("UPLOAD BROWSER SNAPSHOT TO CORE?")
+            .setMessage(
+                "В SAMURAI Core по HTTPS будут отправлены видимый текст страницы и метаданные accessibility-дерева. " +
+                "Поля ввода и пароли редактируются. Данные страницы считаются недоверенными. " +
+                "Этот endpoint только проверяет и нормализует snapshot: AI-анализ и выполнение действий не запускаются. Продолжить?"
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("UPLOAD") { _, _ -> uploadBrowserSnapshot(connection, snapshot) }
+            .show()
+    }
+
+    private fun uploadBrowserSnapshot(connection: X10CoreConnection, snapshot: JSONObject) {
+        uploadSnapshotButton.isEnabled = false
+        status.text = "UPLOADING SNAPSHOT TO CORE OVER HTTPS..."
+        snapshotExecutor.execute {
+            val result = runCatching { X10AndroidSnapshotClient.upload(connection, JSONObject(snapshot.toString())) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { response ->
+                    val accepted = response.optJSONObject("snapshot")
+                    status.text = "CORE ACCEPTED SNAPSHOT · " +
+                        (accepted?.optInt("nodeCount", 0) ?: 0) +
+                        " NODES · NO AI OR ACTION EXECUTION"
+                    uploadSnapshotButton.isEnabled = false
+                }.onFailure { error ->
+                    status.text = "SNAPSHOT UPLOAD FAILED · " + (error.message ?: "unknown")
+                    uploadSnapshotButton.isEnabled = latestBrowserSnapshot != null
+                }
+            }
+        }
     }
 
     private fun requestMicAndListen() {
@@ -395,6 +504,8 @@ class X10DeviceAgentActivity : Activity() {
 
     override fun onDestroy() {
         destroyRecognizer()
+        snapshotExecutor.shutdownNow()
+        latestBrowserSnapshot = null
         super.onDestroy()
     }
 
