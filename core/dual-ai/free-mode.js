@@ -1,7 +1,7 @@
 "use strict";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 function localBaseUrl(raw) {
   let url;
