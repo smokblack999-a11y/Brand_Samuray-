@@ -1,0 +1,30 @@
+"use strict";
+
+const path = require("node:path");
+const { createMailStore } = require("./sqlite-store");
+const { inspectDomain } = require("./dns-engine");
+const { createMailRouter } = require("./api");
+const { seedKnownDomains, KNOWN_DOMAIN_SEEDS, UNRESOLVED_PROVIDER_NAMES } = require("./provider-registry");
+
+function createMailIntelligence(options = {}) {
+  const filePath = options.filePath || process.env.MAIL_INTELLIGENCE_DB ||
+    path.join(__dirname, "data", "mail-intelligence.sqlite");
+  const store = createMailStore({ filePath });
+  return Object.freeze({
+    store,
+    inspectDomain,
+    createRouter: () => createMailRouter({ store, inspectDomain: options.inspectDomain || inspectDomain }),
+    seedKnownDomains: () => seedKnownDomains(store),
+    close: () => store.close()
+  });
+}
+
+module.exports = {
+  createMailIntelligence,
+  createMailStore,
+  createMailRouter,
+  inspectDomain,
+  seedKnownDomains,
+  KNOWN_DOMAIN_SEEDS,
+  UNRESOLVED_PROVIDER_NAMES
+};

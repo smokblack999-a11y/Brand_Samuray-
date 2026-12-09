@@ -14,6 +14,9 @@ const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 
+const mailIntelligenceEnabled = String(process.env.MAIL_INTELLIGENCE_ENABLED || "").toLowerCase() === "true";
+const mailIntelligence = mailIntelligenceEnabled ? require("./mail-intelligence").createMailIntelligence() : null;
+
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
@@ -64,6 +67,11 @@ function requestId(req, res, next) {
 }
 
 app.use(requestId);
+
+if (mailIntelligence) {
+  if (String(process.env.MAIL_INTELLIGENCE_SEED_PROVIDERS || "").toLowerCase() === "true") mailIntelligence.seedKnownDomains();
+  app.use("/api/mail-intelligence", requireApiKey, mailIntelligence.createRouter());
+}
 app.use((req, res, next) => {
   const timer = setTimeout(() => {
     if (!res.headersSent) res.status(503).json(errorBody("REQUEST_TIMEOUT", "Request timed out", req.requestId));
@@ -374,7 +382,10 @@ server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
+  server.close(() => {
+    if (mailIntelligence) mailIntelligence.close();
+    process.exit(0);
+  });
   setTimeout(() => process.exit(1), 10000).unref();
 }
 process.once("SIGTERM", () => shutdown("SIGTERM"));
