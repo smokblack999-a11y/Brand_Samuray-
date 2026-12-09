@@ -6,6 +6,8 @@ on:
     paths:
       - "core/mail-intelligence/**"
       - ".github/workflows/mail-intelligence.yml"
+      - "core/server.js"
+      - ".gitignore"
   pull_request:
     paths:
       - "core/mail-intelligence/**"
