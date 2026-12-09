@@ -7,6 +7,8 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -41,6 +43,13 @@ class X10AccessibilityService : AccessibilityService() {
     private var pendingPackageName: String? = null
     private var pendingFingerprint: String? = null
     private var localRecognizer: SpeechRecognizer? = null
+    private val missionHandler = Handler(Looper.getMainLooper())
+    private var missionTargets: List<String> = emptyList()
+    private var missionStepIndex = 0
+    private var missionPackageName: String? = null
+    private var missionFingerprint: String? = null
+    private var missionActive = false
+    private var missionCallback: ((String) -> Unit)? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -93,6 +102,7 @@ class X10AccessibilityService : AccessibilityService() {
         val click = makeOverlayButton("CONFIRM CLICK") { clickPendingTarget() }
         click.isEnabled = false
         overlayClickButton = click
+        val stop = makeOverlayButton("STOP MISSION") { cancelSafeMission("USER_STOPPED") }
         val hide = makeOverlayButton("HIDE PANEL") { closeControlPanel() }
 
         panel.addView(title)
@@ -100,6 +110,7 @@ class X10AccessibilityService : AccessibilityService() {
         panel.addView(observe)
         panel.addView(listen)
         panel.addView(click)
+        panel.addView(stop)
         panel.addView(hide)
 
         val manager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -131,6 +142,7 @@ class X10AccessibilityService : AccessibilityService() {
     }
 
     fun closeControlPanel() {
+        cancelSafeMission("PANEL_CLOSED")
         destroyLocalRecognizer()
         pendingTarget = null
         pendingPackageName = null
@@ -144,6 +156,152 @@ class X10AccessibilityService : AccessibilityService() {
         if (view != null && manager != null) {
             try { manager.removeView(view) } catch (_: Exception) { }
         }
+    }
+
+    fun startSafeMission(
+        targets: List<String>,
+        startDelayMs: Long = 5_000L,
+        onUpdate: (String) -> Unit
+    ): Boolean {
+        if (missionActive || targets.isEmpty() || targets.size > 3) return false
+        if (targets.any {
+                it.isBlank() || it.length > 120 ||
+                    X10DeviceAgentPolicy.isHighRiskLabel(it) ||
+                    X10DeviceAgentPolicy.containsSensitiveContent(it)
+            }) return false
+        if (targets.map { X10DeviceAgentPolicy.normalize(it) }.toSet().size != targets.size) return false
+
+        missionTargets = targets.toList()
+        missionStepIndex = 0
+        missionPackageName = null
+        missionFingerprint = null
+        missionCallback = onUpdate
+        missionActive = true
+        reportMission("MISSION ARMED · SWITCH TO TARGET APP · STARTS IN 5 SECONDS")
+        missionHandler.postDelayed({ executeMissionStep() }, startDelayMs.coerceIn(1_000L, 10_000L))
+        return true
+    }
+
+    fun cancelSafeMission(reason: String = "USER_STOPPED") {
+        if (!missionActive) return
+        missionHandler.removeCallbacksAndMessages(null)
+        reportMission("MISSION STOPPED · " + reason)
+        clearMission()
+    }
+
+    private fun executeMissionStep() {
+        if (!missionActive) return
+        val scan = scanCurrentWindow()
+        if (scan == null) {
+            finishMission("BLOCKED · NO ACTIVE APPLICATION WINDOW")
+            return
+        }
+        try {
+            if (scan.truncated) {
+                finishMission("BLOCKED · SCREEN TREE LIMIT REACHED")
+                return
+            }
+            val controls = scan.candidates.map { it.control }
+            val fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
+            val expectedPackage = missionPackageName
+            if (expectedPackage == null) {
+                missionPackageName = scan.packageName
+                missionFingerprint = fingerprint
+            } else {
+                if (scan.packageName != expectedPackage) {
+                    finishMission("BLOCKED · APPLICATION CHANGED DURING MISSION")
+                    return
+                }
+                if (fingerprint != missionFingerprint) {
+                    finishMission("BLOCKED · SCREEN CHANGED BEFORE NEXT STEP")
+                    return
+                }
+            }
+
+            val target = missionTargets.getOrNull(missionStepIndex)
+            if (target == null) {
+                finishMission("MISSION COMPLETED · " + missionStepIndex + " STEPS VERIFIED")
+                return
+            }
+            when (val resolution = X10DeviceAgentPolicy.resolveTarget(target, controls)) {
+                is TargetResolution.Blocked -> finishMission("BLOCKED · " + resolution.reason)
+                is TargetResolution.Ambiguous -> finishMission("BLOCKED · TARGET AMBIGUOUS · " + resolution.count)
+                TargetResolution.NotFound -> finishMission("BLOCKED · TARGET NOT FOUND · " + target)
+                is TargetResolution.Found -> {
+                    val candidate = scan.candidates.singleOrNull { it.control == resolution.control }
+                    if (candidate == null) {
+                        finishMission("BLOCKED · TARGET STALE")
+                        return
+                    }
+                    if (!candidate.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        finishMission("BLOCKED · ANDROID REJECTED CLICK")
+                        return
+                    }
+                    missionFingerprint = fingerprint
+                    reportMission("STEP " + (missionStepIndex + 1) + "/" + missionTargets.size +
+                        " · CLICK DISPATCHED · VERIFYING SCREEN CHANGE")
+                    missionHandler.postDelayed({ verifyMissionStep() }, MISSION_VERIFY_DELAY_MS)
+                }
+            }
+        } finally {
+            release(scan)
+        }
+    }
+
+    private fun verifyMissionStep() {
+        if (!missionActive) return
+        val scan = scanCurrentWindow()
+        if (scan == null) {
+            finishMission("BLOCKED · NO ACTIVE WINDOW AFTER CLICK")
+            return
+        }
+        try {
+            if (scan.truncated) {
+                finishMission("BLOCKED · SCREEN TREE LIMIT REACHED AFTER CLICK")
+                return
+            }
+            if (scan.packageName != missionPackageName) {
+                finishMission("BLOCKED · APPLICATION CHANGED AFTER CLICK")
+                return
+            }
+            val controls = scan.candidates.map { it.control }
+            val fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
+            if (fingerprint == missionFingerprint) {
+                finishMission("BLOCKED · NO VISIBLE SCREEN CHANGE · NO RETRY")
+                return
+            }
+            missionFingerprint = fingerprint
+            missionStepIndex += 1
+            reportMission("STEP " + missionStepIndex + "/" + missionTargets.size + " · SCREEN CHANGE VERIFIED")
+            if (missionStepIndex >= missionTargets.size) {
+                finishMission("MISSION COMPLETED · " + missionStepIndex + " STEPS VERIFIED")
+            } else {
+                missionHandler.postDelayed({ executeMissionStep() }, MISSION_NEXT_STEP_DELAY_MS)
+            }
+        } finally {
+            release(scan)
+        }
+    }
+
+    private fun reportMission(message: String) {
+        updateOverlayStatus(message)
+        missionCallback?.invoke(message)
+    }
+
+    private fun finishMission(message: String) {
+        if (!missionActive) return
+        reportMission(message)
+        clearMission()
+    }
+
+    private fun clearMission() {
+        missionActive = false
+        missionHandler.removeCallbacksAndMessages(null)
+        missionTargets = emptyList()
+        missionStepIndex = 0
+        missionPackageName = null
+        missionFingerprint = null
+        missionCallback = null
     }
 
     fun observeControls(): DeviceScreenObservation? {
@@ -460,6 +618,8 @@ class X10AccessibilityService : AccessibilityService() {
         private const val MAX_CONTROLS = 200
         private const val MAX_DEPTH = 24
         private const val MAX_LABEL_CHARS = 120
+        private const val MISSION_VERIFY_DELAY_MS = 900L
+        private const val MISSION_NEXT_STEP_DELAY_MS = 350L
 
         @Volatile
         private var activeService: X10AccessibilityService? = null
