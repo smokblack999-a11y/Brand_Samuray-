@@ -280,6 +280,8 @@ class X10AccessibilityService : AccessibilityService() {
             }
         }
 
+        if (nodes.length() == 0) return snapshotError("EMPTY_BROWSER_SNAPSHOT")
+
         return JSONObject()
             .put("ok", true)
             .put("schemaVersion", "android-accessibility-1.0")
