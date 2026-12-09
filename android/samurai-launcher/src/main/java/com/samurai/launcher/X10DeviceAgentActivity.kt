@@ -26,6 +26,8 @@ class X10DeviceAgentActivity : Activity() {
     private lateinit var executeButton: Button
     private var recognizer: SpeechRecognizer? = null
     private var pendingTarget: String? = null
+    private var pendingPackageName: String? = null
+    private var pendingFingerprint: String? = null
     private var pendingOverlayStart = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,6 +136,8 @@ class X10DeviceAgentActivity : Activity() {
             "\n\n" + if (lines.isEmpty()) "NO SAFE CLICKABLE CONTROLS FOUND" else lines.joinToString("\n")
         status.text = "SCREEN OBSERVED · ACCESSIBILITY TREE ONLY · NO PIXEL OCR"
         pendingTarget = null
+        pendingPackageName = null
+        pendingFingerprint = null
         executeButton.isEnabled = false
     }
 
@@ -272,6 +276,8 @@ class X10DeviceAgentActivity : Activity() {
         val target = X10DeviceAgentPolicy.parseTapCommand(commandInput.text.toString())
         if (target == null) {
             pendingTarget = null
+            pendingPackageName = null
+            pendingFingerprint = null
             executeButton.isEnabled = false
             status.text = "COMMAND NOT SUPPORTED · USE: НАЖМИ КНОПКУ + EXACT LABEL"
             return
@@ -281,12 +287,16 @@ class X10DeviceAgentActivity : Activity() {
         val observation = service?.observeControls()
         if (observation == null) {
             pendingTarget = null
+            pendingPackageName = null
+            pendingFingerprint = null
             executeButton.isEnabled = false
             status.text = "BLOCKED · ACCESSIBILITY SERVICE OR ACTIVE WINDOW UNAVAILABLE"
             return
         }
         if (observation.truncated) {
             pendingTarget = null
+            pendingPackageName = null
+            pendingFingerprint = null
             executeButton.isEnabled = false
             status.text = "BLOCKED · SCREEN TREE LIMIT REACHED"
             return
@@ -295,12 +305,16 @@ class X10DeviceAgentActivity : Activity() {
         when (val resolution = X10DeviceAgentPolicy.resolveTarget(target, observation.controls)) {
             is TargetResolution.Found -> {
                 pendingTarget = target
+                pendingPackageName = observation.packageName
+                pendingFingerprint = observation.fingerprint
                 executeButton.isEnabled = true
                 status.text = "ONE EXACT MATCH FOUND · " + resolution.control.label +
                     " · APP " + resolution.control.packageName
             }
             is TargetResolution.Ambiguous -> {
                 pendingTarget = null
+                pendingPackageName = null
+                pendingFingerprint = null
                 executeButton.isEnabled = false
                 status.text = "BLOCKED · " + resolution.count + " EXACT MATCHES · TARGET IS AMBIGUOUS"
             }
@@ -319,6 +333,8 @@ class X10DeviceAgentActivity : Activity() {
 
     private fun confirmAndClick() {
         val target = pendingTarget ?: return
+        val expectedPackageName = pendingPackageName ?: return
+        val expectedFingerprint = pendingFingerprint ?: return
         AlertDialog.Builder(this)
             .setTitle("CONFIRM ONE ACCESSIBILITY CLICK")
             .setMessage("SAMURAI will search the active screen again and click only one enabled control whose accessible label exactly equals:\n\n" +
@@ -332,13 +348,17 @@ class X10DeviceAgentActivity : Activity() {
                     return@setPositiveButton
                 }
                 executeButton.isEnabled = false
-                val result = service.clickExactLabel(target)
+                val result = service.clickExactLabel(target, expectedPackageName, expectedFingerprint)
                 pendingTarget = null
+                pendingPackageName = null
+                pendingFingerprint = null
                 val resultMessage = when (result) {
                     "ACTION_DISPATCHED" -> "ACTION DISPATCHED TO ANDROID · VERIFY SCREEN RESULT"
                     "TARGET_NOT_FOUND" -> "BLOCKED · TARGET DISAPPEARED BEFORE CLICK"
                     "BLOCKED_TREE_LIMIT_REACHED" -> "BLOCKED · SCREEN TREE TOO LARGE TO PROVE UNIQUENESS"
                     "NO_ACTIVE_WINDOW" -> "BLOCKED · NO ACTIVE WINDOW"
+                    "BLOCKED_APP_CHANGED" -> "BLOCKED · ACTIVE APP CHANGED AFTER APPROVAL"
+                    "BLOCKED_SCREEN_CHANGED" -> "BLOCKED · SCREEN CHANGED AFTER APPROVAL"
                     "ACTION_REJECTED_BY_ANDROID" -> "ANDROID REJECTED ACCESSIBILITY CLICK"
                     else -> "BLOCKED · " + result
                 }
