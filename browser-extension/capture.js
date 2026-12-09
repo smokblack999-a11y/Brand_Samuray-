@@ -170,11 +170,21 @@
   }
 
   function isVisible(node) {
-    if (node.hidden || node.inert || node.getAttribute("aria-hidden") === "true") return false;
-    for (let current = node; current && current.nodeType === 1; current = current.parentElement) {
+    const seen = new Set();
+    let current = node;
+    while (current && current.nodeType === 1 && !seen.has(current)) {
+      seen.add(current);
       if (current.hidden || current.inert || current.getAttribute("aria-hidden") === "true") return false;
       const style = window.getComputedStyle(current);
       if (style.display === "none" || style.visibility === "hidden" || style.contentVisibility === "hidden") return false;
+      if (current.parentElement) {
+        current = current.parentElement;
+      } else {
+        // Continue across a ShadowRoot boundary so a hidden/inert host is honored.
+        let root = null;
+        try { root = current.getRootNode(); } catch (_) {}
+        current = root && root.host ? root.host : null;
+      }
     }
     const rect = node.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
