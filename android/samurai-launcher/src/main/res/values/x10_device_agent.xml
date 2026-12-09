@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x10_accessibility_service_label">SAMURAI X10 Device Agent</string>
+    <string name="x10_accessibility_description">Reads accessible labels of the active screen only when requested and can perform one explicitly confirmed click on a unique exact label. Does not store screen content or monitor accessibility events.</string>
+</resources>
