@@ -10,7 +10,7 @@
   const UPSTREAM_BLOB = "4eb5edaf2d29033ce897f81ea5cb44c857897704";
   const SELECTOR = [
     "button", "a[href]", "input:not([type=hidden])", "select", "textarea",
-    "summary", "[role]", "[tabindex]", "[contenteditable=true]"
+    "summary", "[role]", "[tabindex]", "[contenteditable]"
   ].join(",");
 
   const clean = (value, limit = MAX_TEXT) =>
@@ -48,8 +48,8 @@
   }
 
   const CONTROL_SELECTOR = [
-    "input", "select", "textarea", "[contenteditable]:not([contenteditable=false])",
-    "[role=textbox]", "[role=combobox]", "[role=listbox]",
+    "input", "select", "textarea", "[contenteditable]",
+    "[role=textbox]", "[role=searchbox]", "[role=combobox]", "[role=listbox]",
     "[role=spinbutton]", "[role=slider]", "[role=scrollbar]"
   ].join(",");
 
@@ -58,7 +58,7 @@
     const tag = node.localName;
     if (tag === "textarea" || tag === "select" || node.isContentEditable) return true;
     const role = clean(node.getAttribute("role"), 80).toLowerCase().split(/\s+/)[0];
-    if (["textbox", "combobox", "listbox", "spinbutton", "slider", "scrollbar"].includes(role)) return true;
+    if (["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "scrollbar"].includes(role)) return true;
     if (tag === "input") {
       const type = (node.type || "text").toLowerCase();
       return !["button", "submit", "reset", "image", "hidden"].includes(type);
@@ -232,7 +232,7 @@
       computationError = "suppressed_editable_or_embedded_control_value_risk";
     }
 
-    if (!name.name && !hidden) name = fallbackName(node, scope, !editableSurface);
+    if (!name.name && !hidden) name = fallbackName(node, scope, !editableSurface && !embeddedControlRisk);
     if (!description && !hidden) {
       const describedBy = clean(node.getAttribute("aria-describedby") || "", 1000);
       if (describedBy) {
