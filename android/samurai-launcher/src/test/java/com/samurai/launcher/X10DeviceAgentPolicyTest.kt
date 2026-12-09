@@ -85,6 +85,7 @@ class X10DeviceAgentPolicyTest {
                 listOf(DeviceControl(label, "Button", "sample.app", true, true, "0,0,100,40"))
             ) is TargetResolution.Blocked)
         }
+        assertFalse(X10DeviceAgentPolicy.isHighRiskLabel("Book now"))
         assertFalse(X10DeviceAgentPolicy.containsSensitiveContent("Продолжить"))
         assertTrue(X10DeviceAgentPolicy.containsSensitiveContent("Пароль"))
         assertTrue(X10DeviceAgentPolicy.containsSensitiveContent("user@example.com"))
