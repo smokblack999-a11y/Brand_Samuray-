@@ -60,19 +60,19 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     const payload = raw ? JSON.parse(raw) : null;
 
     if (req.method === "GET" && req.url === "/api/health") return json(res, 200, { ok: true, service: "SAMURAI Autonomous Engine" });
-    if (req.method === "GET" && req.url === "/api/tasks") return json(res, 200, { tasks: [] });
+    if (req.method === "GET" && req.url === "/api/tasks") return json(res, 200, []);
     if (req.method === "POST" && req.url === "/api/tasks") {
       createdPayload = payload;
       return json(res, 201, { id: "mission-123", status: "draft", payload });
     }
     if (req.method === "GET" && req.url === "/api/tasks/mission-123") return json(res, 200, { id: "mission-123", status: "planned" });
-    if (req.method === "GET" && req.url === "/api/tasks/mission-123/events") return json(res, 200, { events: [{ type: "created" }] });
+    if (req.method === "GET" && req.url === "/api/tasks/mission-123/events") return json(res, 200, [{ id: 1, task_id: "mission-123", event: "created" }]);
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/plan") return json(res, 200, { id: "mission-123", status: "planned" });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/plan/manual") {
       manualPlanPayload = payload;
       return json(res, 200, { id: "mission-123", status: "planned", plan: payload });
     }
-    if (req.method === "POST" && req.url === "/api/tasks/mission-123/run") return json(res, 202, { id: "mission-123", status: "running" });
+    if (req.method === "POST" && req.url === "/api/tasks/mission-123/run") return json(res, 200, { ok: true, status: "queued", task_id: "mission-123" });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/approve?approved=false") return json(res, 200, { id: "mission-123", approved: false });
     if (req.method === "POST" && req.url === "/api/tasks/mission-123/stop") return json(res, 200, { id: "mission-123", status: "stopped" });
     return json(res, 404, { detail: "Not found" });
@@ -111,7 +111,11 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     assert.equal((await health.json()).engine.service, "SAMURAI Autonomous Engine");
     assert.equal(lastAuthorization, "Bearer engine-test-token");
 
-    const payload = { name: "Local bridge test", goal: "Run the approved local test mission.", start_url: "https://example.test" };
+    const listed = await fetch(`${base}/api/autonomous/missions`, { headers });
+    assert.equal(listed.status, 200);
+    assert.deepEqual((await listed.json()).missions, []);
+
+    const payload = { name: "Local bridge test", goal: "Run the approved local test mission.", start_url: "https://example.test", outcome_a: { kind: "url_contains", value: "/done" }, outcome_b: { kind: "text_contains", value: "Completed" } };
     const created = await fetch(`${base}/api/autonomous/missions`, {
       method: "POST", headers, body: JSON.stringify(payload),
     });
@@ -125,7 +129,7 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
 
     const events = await fetch(`${base}/api/autonomous/missions/mission-123/events`, { headers });
     assert.equal(events.status, 200);
-    assert.equal((await events.json()).events.events[0].type, "created");
+    assert.equal((await events.json()).events[0].event, "created");
 
     const plan = await fetch(`${base}/api/autonomous/missions/mission-123/plan`, { method: "POST", headers });
     assert.equal(plan.status, 200);
@@ -134,6 +138,8 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
       title: "Manual bridge plan",
       summary: "No LLM is required",
       steps: [{ id: "inspect", action: "inspect" }],
+      outcome_a: { kind: "url_contains", value: "/done" },
+      outcome_b: { kind: "text_contains", value: "Completed" },
     };
     const manualPlan = await fetch(`${base}/api/autonomous/missions/mission-123/plan/manual`, {
       method: "POST", headers, body: JSON.stringify(manualPlanPayloadExpected),
@@ -147,6 +153,7 @@ test("Core Autonomous Engine routes enforce Core auth and proxy to the configure
     assert.equal(invalidManualPlan.status, 400);
     const run = await fetch(`${base}/api/autonomous/missions/mission-123/run`, { method: "POST", headers });
     assert.equal(run.status, 200);
+    assert.deepEqual((await run.json()).result, { ok: true, status: "queued", task_id: "mission-123" });
 
     const invalidApproval = await fetch(`${base}/api/autonomous/missions/mission-123/approve`, {
       method: "POST", headers, body: JSON.stringify({ approved: "false" }),
