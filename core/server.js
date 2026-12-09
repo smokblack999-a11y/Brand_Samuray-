@@ -192,7 +192,8 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
 app.get("/api/dual-ai/config", requireApiKey, (req, res) => res.json({ ok: true, config: dualAI.config(), requestId: req.requestId }));
 app.get("/api/free-ai/status", requireApiKey, async (req, res) => {
   const status = await freeAI.getStatus();
-  return res.status(status.ready ? 200 : 503).json({ ok: status.ready, status, requestId: req.requestId });
+  if (!status.ready) return res.status(503).json({ ...errorBody(status.code, "Local Ollama is not ready", req.requestId), status });
+  return res.json({ ok: true, status, requestId: req.requestId });
 });
 
 app.post("/api/free-ai/session", requireApiKey, dualRateLimit, async (req, res) => {
