@@ -223,14 +223,19 @@ function auditRevenueLeakage(input) {
     : (respondedMinutes[respondedMinutes.length / 2 - 1] + respondedMinutes[respondedMinutes.length / 2]) / 2;
   const p90 = respondedMinutes.length === 0 ? null : respondedMinutes[Math.ceil(respondedMinutes.length * 0.9) - 1];
 
-  const noRecordedResponseUnconverted = noRecordedResponse.filter((lead) => lead.outcome !== "won").length;
-  const lateUnconverted = late.filter((lead) => lead.outcome !== "won").length;
-  const atRiskCount = noRecordedResponseUnconverted + lateUnconverted;
+  const noRecordedResponseLost = noRecordedResponse.filter((lead) => lead.outcome === "lost").length;
+  const lateLost = late.filter((lead) => lead.outcome === "lost").length;
+  const noRecordedResponseOpen = noRecordedResponse.filter((lead) => lead.outcome === "open").length;
+  const lateOpen = late.filter((lead) => lead.outcome === "open").length;
+  const lostWithPotentialResponseGap = noRecordedResponseLost + lateLost;
+  const openWithPotentialResponseGap = noRecordedResponseOpen + lateOpen;
+  const atRiskCount = lostWithPotentialResponseGap;
   let scenario = null;
   if (assumptions) {
     const illustrativeGrossProfit = atRiskCount * assumptions.recoveryRatePct / 100 * assumptions.grossProfitPerWin;
     scenario = {
       atRiskLeadCount: atRiskCount,
+      openLeadCountExcludedFromScenario: openWithPotentialResponseGap,
       recoveryRatePct: assumptions.recoveryRatePct,
       grossProfitPerWin: assumptions.grossProfitPerWin,
       illustrativeGrossProfitIfAssumptionHolds: round(illustrativeGrossProfit),
@@ -263,10 +268,14 @@ function auditRevenueLeakage(input) {
       noRecordedResponse: summarizeGroup(noRecordedResponse)
     },
     leakageReview: {
-      unconvertedLeadsWithNoRecordedResponse: noRecordedResponseUnconverted,
-      lateResponseLeadsNotWon: lateUnconverted,
-      totalUnconvertedLeadsWithPotentialResponseGap: atRiskCount,
-      interpretation: "Potential response gap only; missing timestamps can mean missing logging, and response speed alone does not prove a lead was lost."
+      lostLeadsWithNoRecordedResponse: noRecordedResponseLost,
+      lostLeadsWithLateResponse: lateLost,
+      openLeadsWithNoRecordedResponse: noRecordedResponseOpen,
+      openLeadsWithLateResponse: lateOpen,
+      totalLostLeadsWithPotentialResponseGap: lostWithPotentialResponseGap,
+      totalOpenLeadsWithPotentialResponseGap: openWithPotentialResponseGap,
+      totalUnconvertedLeadsWithPotentialResponseGap: lostWithPotentialResponseGap + openWithPotentialResponseGap,
+      interpretation: "Potential response gap only. Economic recovery scenarios use closed-lost leads only; open leads are reported separately and excluded. Missing timestamps can mean missing logging, and response speed alone does not prove causation."
     },
     illustrativeScenario: scenario,
     dataQuality: {
