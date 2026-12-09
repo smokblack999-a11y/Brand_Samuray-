@@ -45,7 +45,10 @@ test("router registers domains and returns stored DNS scan results", async t => 
 
   const fetched = await fetch(base + "/mail/domains/example.com");
   assert.equal(fetched.status, 200);
-  assert.equal((await fetched.json()).latestScan.domain, "example.com");
+  const fetchedPayload = await fetched.json();
+  assert.equal(fetchedPayload.latestScan.domain, "example.com");
+  assert.equal(fetchedPayload.securityAudit.numericScore, null);
+  assert.equal(fetchedPayload.compatibility.imap.status, "unknown");
 });
 
 test("router rejects unknown domains for scan", async t => {

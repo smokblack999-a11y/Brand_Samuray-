@@ -3,6 +3,8 @@
 const path = require("node:path");
 const { createMailStore } = require("./sqlite-store");
 const { inspectDomain } = require("./dns-engine");
+const { assessSecurity } = require("./security-audit");
+const { getMailCompatibility } = require("./compatibility");
 const { createMailRouter } = require("./api");
 const { seedKnownDomains, KNOWN_DOMAIN_SEEDS, UNRESOLVED_PROVIDER_NAMES } = require("./provider-registry");
 
@@ -24,6 +26,8 @@ module.exports = {
   createMailStore,
   createMailRouter,
   inspectDomain,
+  assessSecurity,
+  getMailCompatibility,
   seedKnownDomains,
   KNOWN_DOMAIN_SEEDS,
   UNRESOLVED_PROVIDER_NAMES

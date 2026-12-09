@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createMailStore } = require("../sqlite-store");
-const { KNOWN_DOMAIN_SEEDS } = require("../provider-registry");
+const { KNOWN_DOMAIN_SEEDS, seedKnownDomains } = require("../provider-registry");
 
 test("persists domains, deduplicates and stores scan history", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-mail-"));
@@ -43,4 +43,16 @@ test("requires an explicit database path and rejects malformed domains", () => {
     store.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("seed registry preserves unknown provenance and deduplicates its candidates", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-mail-seed-"));
+  const store = createMailStore({ filePath: path.join(dir, "mail.sqlite") });
+  t.after(() => { store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const seeded = seedKnownDomains(store);
+  assert.equal(seeded.length, KNOWN_DOMAIN_SEEDS.length);
+  assert.ok(seeded.every(item => item.provenance_status === "unknown"));
+  assert.equal(store.listDomains().length, KNOWN_DOMAIN_SEEDS.length);
+  seedKnownDomains(store);
+  assert.equal(store.listDomains().length, KNOWN_DOMAIN_SEEDS.length);
 });

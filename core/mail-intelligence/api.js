@@ -3,6 +3,8 @@
 const express = require("express");
 const { normalizeDomain } = require("./domain-normalizer");
 const { inspectDomain } = require("./dns-engine");
+const { assessSecurity } = require("./security-audit");
+const { getMailCompatibility } = require("./compatibility");
 
 function createMailRouter(options = {}) {
   if (!options.store) throw new Error("store is required");
@@ -28,7 +30,8 @@ function createMailRouter(options = {}) {
       const domain = normalizeDomain(req.params.domain);
       const record = store.getDomain(domain);
       if (!record) return res.status(404).json({ ok: false, error: { code: "DOMAIN_NOT_FOUND" } });
-      return res.json({ ok: true, domain: record, latestScan: store.getLatestScan(domain) });
+      const latestScan = store.getLatestScan(domain);
+      return res.json({ ok: true, domain: record, latestScan, securityAudit: latestScan ? assessSecurity(latestScan) : null, compatibility: getMailCompatibility(domain) });
     } catch (error) {
       return res.status(400).json({ ok: false, error: { code: error.code || "INVALID_DOMAIN", message: error.message } });
     }
@@ -40,7 +43,7 @@ function createMailRouter(options = {}) {
       if (!store.getDomain(domain)) return res.status(404).json({ ok: false, error: { code: "DOMAIN_NOT_FOUND" } });
       const result = await scan(domain, { dkimSelectors: req.body?.dkimSelectors });
       const saved = store.recordScan(domain, result);
-      return res.json({ ok: true, domain: saved, scan: result });
+      return res.json({ ok: true, domain: saved, scan: result, securityAudit: assessSecurity(result), compatibility: getMailCompatibility(domain) });
     } catch (error) {
       const status = error.code === "INVALID_DOMAIN" ? 400 : error.code === "DOMAIN_NOT_FOUND" ? 404 : 502;
       return res.status(status).json({ ok: false, error: { code: error.code || "SCAN_FAILED", message: error.message } });

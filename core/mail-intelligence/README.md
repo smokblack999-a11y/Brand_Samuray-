@@ -7,6 +7,8 @@ Status: isolated V1 module with opt-in Core HTTP integration.
 - Normalize bare DNS hostnames and reject email addresses, URLs, IP addresses, wildcards, and malformed labels.
 - Keep a provider seed registry from the user-supplied list. All imported records start with `provenance_status=unknown`; registry membership is not proof of current provider ownership or mailbox availability.
 - Inspect public DNS MX, TXT/SPF, _dmarc TXT, NS, and A records.
+- Summarize SPF/DMARC/DKIM signals without presenting them as a certification or numeric security score.
+- Report IMAP/SMTP/POP3 compatibility as unknown until current provider documentation is collected; no active protocol probing is performed.
 - Check DKIM only when explicit selectors are supplied. A missing selector is not a failed DKIM result.
 - Persist domains and scan history in a local SQLite database.
 - Expose an Express router mounted behind the Core's existing API-key middleware.
@@ -36,8 +38,8 @@ When enabled, mounted at `/api/mail-intelligence` and protected by the existing 
 
 - `GET /domains?limit=100` — list known domains.
 - `POST /domains` — register a domain. JSON body: `{"domain":"example.com","source":"manual","provenanceStatus":"unknown"}`.
-- `GET /domains/:domain` — retrieve a domain and latest scan.
-- `POST /domains/:domain/scan` — run public DNS inspection. Optional body: `{"dkimSelectors":["selector1"]}`.
+- `GET /domains/:domain` — retrieve a domain, latest scan, security signal summary, and compatibility status.
+- `POST /domains/:domain/scan` — run public DNS inspection and return security signal/compatibility summaries. Optional body: `{"dkimSelectors":["selector1"]}`.
 
 ## Data interpretation
 
