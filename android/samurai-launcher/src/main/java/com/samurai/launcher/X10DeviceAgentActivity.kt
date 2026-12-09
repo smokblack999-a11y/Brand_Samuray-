@@ -296,7 +296,7 @@ class X10DeviceAgentActivity : Activity() {
                 executeButton.isEnabled = false
                 val result = service.clickExactLabel(target)
                 pendingTarget = null
-                status.text = when (result) {
+                val resultMessage = when (result) {
                     "ACTION_DISPATCHED" -> "ACTION DISPATCHED TO ANDROID · VERIFY SCREEN RESULT"
                     "TARGET_NOT_FOUND" -> "BLOCKED · TARGET DISAPPEARED BEFORE CLICK"
                     "BLOCKED_TREE_LIMIT_REACHED" -> "BLOCKED · SCREEN TREE TOO LARGE TO PROVE UNIQUENESS"
@@ -305,6 +305,7 @@ class X10DeviceAgentActivity : Activity() {
                     else -> "BLOCKED · " + result
                 }
                 showScreenObservation()
+                status.text = resultMessage
             }
             .show()
     }
