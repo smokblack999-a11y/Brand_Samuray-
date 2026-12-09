@@ -268,8 +268,15 @@ class X10DeviceAgentActivity : Activity() {
                     if (transcript.isBlank()) {
                         status.text = "NO SPEECH RECOGNIZED · TRY AGAIN"
                     } else {
-                        status.text = "TRANSCRIPT READY · REVIEW BEFORE EXECUTION"
-                        checkCommand()
+                        val route = X10DeviceAgentPolicy.parseMissionCommand(transcript)
+                        if (route != null) {
+                            missionInput.setText(route.joinToString(" | "))
+                            status.text = "VOICE MISSION PARSED · REVIEW AND AUTHORIZE THE ROUTE"
+                            armSafeMission()
+                        } else {
+                            status.text = "TRANSCRIPT READY · REVIEW BEFORE EXECUTION"
+                            checkCommand()
+                        }
                     }
                 }
 
