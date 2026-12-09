@@ -67,6 +67,17 @@ internal object X10DeviceAgentPolicy {
         return target
     }
 
+    private val missionPrefix = Regex(
+        """^(?:(?:samurai|самурай)[\\s,;:]*)?(?:выполни|запусти|сделай|run|execute)\\s+(?:миссию|маршрут|mission|route)\\s*[:,-]?\\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun parseMissionCommand(transcript: String): List<String>? {
+        if (transcript.length > 500) return null
+        val route = missionPrefix.matchEntire(transcript.trim())?.groupValues?.getOrNull(1) ?: return null
+        return parseMissionTargets(route)
+    }
+
     fun parseMissionTargets(raw: String): List<String>? {
         if (raw.length > 500) return null
         val targets = raw.split('|', '\n')
