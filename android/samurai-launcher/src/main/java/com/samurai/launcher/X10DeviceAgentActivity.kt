@@ -100,6 +100,10 @@ class X10DeviceAgentActivity : Activity() {
             10f, theme.muted, false
         ).apply { setPadding(0, 0, 0, dp(8)) })
         content.addView(button("ARM + START SAFE MISSION") { armSafeMission() }, params())
+        content.addView(button("STOP SAFE MISSION") {
+            X10AccessibilityService.current()?.cancelSafeMission("USER_STOPPED_FROM_AGENT")
+            status.text = "STOP REQUEST SENT · CHECK MISSION STATUS"
+        }, params())
 
         executeButton = button("CONFIRM + CLICK ONE BUTTON") { confirmAndClick() }
         executeButton.isEnabled = false
