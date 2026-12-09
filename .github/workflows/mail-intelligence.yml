@@ -27,5 +27,8 @@ jobs:
       - name: Install existing Core dependencies
         working-directory: core
         run: npm ci
+      - name: Run existing Core regression suite
+        working-directory: core
+        run: npm test
       - name: Run Mail Intelligence tests
         run: node --test core/mail-intelligence/test/*.test.js
