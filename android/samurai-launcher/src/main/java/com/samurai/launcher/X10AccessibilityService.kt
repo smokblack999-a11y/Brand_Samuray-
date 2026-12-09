@@ -27,7 +27,7 @@ class X10AccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
+    override fun onUnbind(intent: android.content.Intent): Boolean {
         if (activeService === this) activeService = null
         return super.onUnbind(intent)
     }
