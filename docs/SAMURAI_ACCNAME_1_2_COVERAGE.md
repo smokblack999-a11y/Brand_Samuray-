@@ -10,6 +10,7 @@ This file is a coverage ledger, not a conformance claim. The W3C AccName 1.2 doc
 | Open ShadowRoot inventory traversal | CODE EXISTS | composed-tree.js and composed-tree.test.js |
 | Assigned slot inventory traversal | CODE EXISTS | composed-tree.test.js |
 | ShadowRoot-scoped IDREF lookup adapter | CODE EXISTS | computation-context.js, computation-context.test.js, adapter context test |
+| Fallback name/description IDREF lookup scoped to ShadowRoot | CODE EXISTS | gui-intelligence.test.js regression fixtures |
 | Core normalized snapshot API | CODE EXISTS | snapshot.js and Core route |
 
 ## Not yet verified against W3C 1.2
@@ -21,6 +22,7 @@ This file is a coverage ledger, not a conformance claim. The W3C AccName 1.2 doc
 - Browser accessibility-tree parity across engines.
 - Cross-origin iframe traversal and closed ShadowRoot visibility.
 - Complete official W3C test-suite pass.
+- Full recursive fallback implementation: the fallback remains deliberately partial and is not a substitute for the WhatSock adapter.
 
 ## Security and provenance boundary
 
