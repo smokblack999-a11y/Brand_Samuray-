@@ -5,12 +5,36 @@ const { normalizeDomain } = require("./domain-normalizer");
 const { inspectDomain } = require("./dns-engine");
 const { assessSecurity } = require("./security-audit");
 const { getMailCompatibility } = require("./compatibility");
+const { listProviderReality, getProviderReality } = require("./provider-reality");
 
 function createMailRouter(options = {}) {
   if (!options.store) throw new Error("store is required");
   const store = options.store;
   const scan = options.inspectDomain || inspectDomain;
   const router = express.Router();
+
+  router.get("/providers/reality", (req, res) => {
+    const evidence = listProviderReality();
+    return res.json({
+      ok: true,
+      checkedAt: evidence.checkedAt,
+      sourceListProvenance: evidence.sourceListProvenance,
+      count: evidence.providers.length,
+      providers: evidence.providers,
+      unresolvedNames: evidence.unresolvedNames
+    });
+  });
+
+  router.get("/providers/reality/:domain", (req, res) => {
+    try {
+      const domain = normalizeDomain(req.params.domain);
+      const provider = getProviderReality(domain);
+      if (!provider) return res.status(404).json({ ok: false, error: { code: "PROVIDER_NOT_FOUND" } });
+      return res.json({ ok: true, checkedAt: listProviderReality().checkedAt, provider });
+    } catch (error) {
+      return res.status(400).json({ ok: false, error: { code: error.code || "INVALID_DOMAIN", message: error.message } });
+    }
+  });
 
   router.get("/domains", (req, res) => {
     res.json({ ok: true, domains: store.listDomains(req.query.limit) });
