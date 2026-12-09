@@ -78,7 +78,7 @@ class X10DeviceAgentPolicyTest {
 
     @Test
     fun blocksHighRiskAndSensitiveTargets() {
-        val labels = listOf("Оплатить", "Удалить", "Отправить", "Confirm", "Разрешить")
+        val labels = listOf("Оплатить", "Удалить", "Отправить", "Confirm", "Разрешить", "Accept", "Cancel", "Reset", "Log out", "OK")
         for (label in labels) {
             assertTrue(X10DeviceAgentPolicy.resolveTarget(
                 label,
