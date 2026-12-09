@@ -36,8 +36,13 @@ function createComputationContext(node, document) {
     return null;
   }
 
+  const querySelector = typeof root.querySelector === "function"
+    ? root.querySelector.bind(root)
+    : (selector) => Array.from(querySelectorAll(selector) || [])[0] || null;
+
   return {
     getElementById,
+    querySelector,
     querySelectorAll,
     defaultView: document && document.defaultView || null,
     // Keep the document body available to upstream visibility helpers. A
