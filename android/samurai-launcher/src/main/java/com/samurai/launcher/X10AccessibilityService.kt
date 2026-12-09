@@ -201,6 +201,10 @@ class X10AccessibilityService : AccessibilityService() {
                 finishMission("BLOCKED · SCREEN TREE LIMIT REACHED")
                 return
             }
+            if (scan.packageName == packageName) {
+                finishMission("BLOCKED · SWITCH FROM SAMURAI TO THE TARGET APP")
+                return
+            }
             val controls = scan.candidates.map { it.control }
             val fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
             val expectedPackage = missionPackageName
