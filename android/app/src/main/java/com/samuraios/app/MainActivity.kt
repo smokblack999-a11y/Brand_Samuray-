@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusText: TextView
     private lateinit var outputText: TextView
+    private lateinit var accessibilityStatusText: TextView
     private lateinit var chatIdInput: EditText
     private lateinit var messageInput: EditText
     private lateinit var galleryContainer: LinearLayout
@@ -84,6 +85,11 @@ class MainActivity : ComponentActivity() {
         if (hasPermissions()) startCamera() else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), permissionRequest)
         refreshGallery()
         checkCoreStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAccessibilityStatus()
     }
 
     override fun onDestroy() { cameraExecutor?.shutdown(); super.onDestroy() }
@@ -141,6 +147,12 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.LTGRAY)
             setPadding(0, 10, 0, 4)
         })
+        accessibilityStatusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(230, 190, 110))
+            setPadding(0, 4, 0, 8)
+        }
+        root.addView(accessibilityStatusText)
         root.addView(Button(this).apply {
             text = "ЗАГРУЗИТЬ ПОСЛЕДНИЙ UI SNAPSHOT"
             setOnClickListener { loadLastAccessibilitySnapshot() }
@@ -186,6 +198,15 @@ class MainActivity : ComponentActivity() {
         outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
         root.addView(outputText)
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun refreshAccessibilityStatus() {
+        if (!::accessibilityStatusText.isInitialized) return
+        accessibilityStatusText.text = if (SamuraiAccessibilityService.isShortcutAvailable()) {
+            "ACCESSIBILITY BUTTON: AVAILABLE · открой браузер и вызови системную кнопку."
+        } else {
+            "ACCESSIBILITY BUTTON: UNAVAILABLE · включи службу SamuraiOS и назначь системную кнопку специальных возможностей в настройках Android."
+        }
     }
 
     private fun loadLastAccessibilitySnapshot() {
