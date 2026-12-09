@@ -11,6 +11,7 @@ Keep the user-facing Android experience in one installed SAMURAI X10 Launcher pa
 - Accessibility observation and one exact, unique, enabled button click remain behind explicit owner action and a fresh screen fingerprint check.
 - Browser snapshot capture is read-only and restricted to Chrome (com.android.chrome) and Samsung Internet (com.sec.android.app.sbrowser).
 - Editable and password node text/content descriptions are redacted.
+- Nodes not marked `visibleToUser=true` are excluded on Android and rejected by Core.
 - Snapshot upload is a separate user-confirmed action to the configured HTTPS SamuraiOS Core endpoint.
 - The client uses the existing encrypted X10 Core connection store, sends X-API-Key, disables redirects, and rejects payloads above 240 KiB.
 - Core validates the schema, package allowlist, node count, node/package consistency, bounds, depth, and sensitive-field redaction; endpoint rate limit is 20 requests/minute and server body limit is 256 KiB.
@@ -30,6 +31,7 @@ Keep the user-facing Android experience in one installed SAMURAI X10 Launcher pa
 - Snapshot capture occurs only after the user opens Device Agent and presses the capture control.
 - Snapshot upload requires a separate confirmation that visible page text and accessibility metadata will be sent to the configured HTTPS Core.
 - The API key is not sent across redirects; non-2xx responses fail closed.
+- The snapshot contract rejects hidden/off-screen nodes; it is not a guarantee that all pixels or all visually obscured content are absent.
 - The server marks client capture time as unverified. There is no cryptographic capture attestation or replay protection in V1.
 - Snapshots are not stored by this endpoint. The app retains the last snapshot only in Activity memory and clears that reference when the Activity is destroyed.
 - Device Agent's separate one-click action remains a local AccessibilityService operation; snapshot upload does not trigger it.
