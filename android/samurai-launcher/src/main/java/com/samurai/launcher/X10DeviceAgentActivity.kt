@@ -112,7 +112,7 @@ class X10DeviceAgentActivity : Activity() {
         content.addView(snapshotOutput, params())
 
         content.addView(text(
-            "V1 умеет только одно точное нажатие по уникальной доступной подписи. Ввод текста, пароли, OTP, платежи, отправка, удаление, согласия и другие опасные действия не автоматизируются.",
+            "Одиночный режим требует подтверждения каждого нажатия. Safe Mission выполняет максимум 3 заранее заданных точных нажатия в одном внешнем приложении после отдельного подтверждения маршрута. Ввод текста, пароли, OTP, платежи, отправка, удаление, согласия и другие опасные действия не автоматизируются.",
             10f, theme.muted, false
         ).apply { setPadding(0, dp(14), 0, dp(8)) })
 
@@ -373,6 +373,11 @@ class X10DeviceAgentActivity : Activity() {
             )
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("AUTHORIZE 5-SECOND START") { _, _ ->
+                val currentService = X10AccessibilityService.current()
+                if (currentService !== service) {
+                    status.text = "MISSION BLOCKED · ACCESSIBILITY SERVICE DISCONNECTED"
+                    return@setPositiveButton
+                }
                 val started = service.startSafeMission(targets, 5_000L) { message ->
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) status.text = message
