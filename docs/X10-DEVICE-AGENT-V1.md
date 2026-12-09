@@ -34,9 +34,9 @@ Passing Gradle tests/build proves compilation and policy-unit behavior only. It 
 
 ## Safe Mission Loop (V1.1)
 
-- The owner may pre-authorize a route of 1–3 exact accessible button labels, separated by `|` or newlines.
+- The owner may speak or enter a route of 1–3 exact accessible button labels, separated by `|` or newlines (voice grammar: “Самурай, выполни маршрут: Settings | Display”). The owner must explicitly confirm the route.
 - After confirmation, a five-second switch window lets the owner foreground the target app.
-- The mission is limited to one external app package; it will not execute against the SAMURAI launcher itself.
+- The mission is limited to one external app package; it will not execute against the SAMURAI launcher itself. Voice-started missions are additionally bound to the package and screen fingerprint observed when the route was confirmed.
 - Before each click, the agent rescans the active Accessibility tree, rejects truncated trees, requires one exact enabled match, and applies the high-risk/sensitive-target blocklist.
 - After each dispatched click, it waits 900 ms and rescans. It advances only when the same app remains foregrounded and the accessible-control fingerprint changes.
 - Missing/ambiguous targets, no visible change, app switches, service disconnects, and user stop all halt the mission. No action is retried.
