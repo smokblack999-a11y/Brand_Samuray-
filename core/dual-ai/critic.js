@@ -45,8 +45,10 @@ function deterministicChecks(task, answer) {
 }
 
 function boundedScore(value) {
-  const score = Number(value);
-  return Number.isFinite(score) ? Math.max(0, Math.min(1, score)) : 0;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error("invalid_critic_score_range");
+  }
+  return value;
 }
 
 function parseVerdict(raw) {
