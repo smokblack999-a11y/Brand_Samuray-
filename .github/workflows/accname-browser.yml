@@ -49,6 +49,9 @@ jobs:
       - name: Run GUI Intelligence unit tests
         run: node --test gui-intelligence/*.test.js
 
+      - name: Run protected GUI audit API integration test
+        run: node --test test/gui-intelligence-api.test.js
+
       - name: Install isolated Playwright test runner
         run: npm install --no-save --package-lock=false @playwright/test@1.56.1
 
