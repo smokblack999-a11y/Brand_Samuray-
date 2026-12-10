@@ -6,7 +6,7 @@ Sell a narrow, measurable service to automotive service businesses: inspect thei
 
 The current engine can inspect browser-produced semantic snapshots. V1 adds deterministic checks for:
 - interactive controls without accessible names;
-- interactive controls with generic labels such as "Click here", "More", or "Submit".
+- interactive controls with clearly generic labels such as "Click here", "More", or a bare "Button"/"Link". Conventional labels like "Submit" and "Continue" are intentionally not flagged without more form context.
 
 The engine does not infer conversion losses, claim WCAG/W3C conformance, submit forms, inspect payments, or change customer websites.
 
