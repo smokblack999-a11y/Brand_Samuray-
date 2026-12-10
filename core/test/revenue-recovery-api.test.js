@@ -34,7 +34,7 @@ test.before(async () => {
       AUTO_REPLY: "false",
       OPENAI_API_KEY: "",
       CORE_API_KEY: API_KEY,
-      LEAD_RATE_LIMIT_MAX: "3",
+      LEAD_RATE_LIMIT_MAX: "7",
       TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET
     },
     stdio: ["ignore", "ignore", "pipe"]
