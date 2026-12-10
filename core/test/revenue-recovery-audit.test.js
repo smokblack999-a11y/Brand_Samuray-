@@ -30,6 +30,25 @@ test("accepts supported ISO currency codes and rejects unknown three-letter code
   );
 });
 
+test("rejects unknown fields that could carry unused personal data", () => {
+  const lead = sample.leads[0];
+  assert.throws(
+    () => auditRevenueLeakage({ ...sample, customerEmail: "person@example.com" }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("person@example.com")
+  );
+  assert.throws(
+    () => auditRevenueLeakage({ ...sample, leads: [{ ...lead, customerEmail: "person@example.com" }] }),
+    error => error.code === "INVALID_METRIC"
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      ...sample,
+      assumptions: { grossProfitPerWin: 200, recoveryRatePct: 10, pilotFee: 20, operatingCost: 5, customerPhone: "+70000000000" }
+    }),
+    error => error.code === "INVALID_METRIC"
+  );
+});
+
 test("calculates response gaps without calling them proven lost revenue", () => {
   const report = auditRevenueLeakage(sample);
   assert.equal(report.schemaVersion, "samurai.revenue-recovery.audit.v1");
