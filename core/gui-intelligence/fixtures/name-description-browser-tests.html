@@ -8,39 +8,64 @@
     body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; }
     .fixture { border: 1px solid #8886; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    #results li { margin: .35rem 0; }
-    .pass { color: #087443; } .fail { color: #b42318; }
+    #results li { margin: .35rem 0; } .pass { color: #087443; } .fail { color: #b42318; }
   </style>
   <script src="../vendor/accname-prototype.js"></script>
 </head>
 <body>
   <h1>SAMURAI AccName / Description browser fixtures</h1>
-  <p>Manual/browser-backed fixture runner for the vendored WhatSock 2.64 prototype. This is not the complete W3C test suite and does not certify AccName 1.2 conformance.</p>
+  <p>Browser-backed regression fixtures adapted from upstream WhatSock test.js cases. This is a focused subset, not the complete upstream folder or official W3C suite. It does not certify AccName 1.2 conformance.</p>
   <p id="summary">Running…</p>
   <ol id="results"></ol>
-
   <section class="fixture" aria-label="fixture set">
     <button id="case-label" aria-label="Open navigation">Ignored visible text</button>
-    <span id="label-a">Search</span>
-    <span id="label-b">orders</span>
+    <span id="label-a">Search</span><span id="label-b">orders</span>
     <button id="case-labelledby" aria-labelledby="label-a label-b" aria-label="Wrong name">Go</button>
-    <span id="description-a">Enter a customer name.</span>
-    <span id="description-b">Partial matches are supported.</span>
+    <span id="description-a">Enter a customer name.</span><span id="description-b">Partial matches are supported.</span>
     <input id="case-description" aria-label="Customer search" aria-describedby="description-a description-b">
     <img id="case-alt" alt="SAMURAI emblem" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
     <button id="case-title" title="Close dialog"></button>
     <span id="hidden-label" hidden>Hidden referenced label</span>
     <button id="case-hidden-reference" aria-labelledby="hidden-label"></button>
-    <span id="cycle-a" aria-labelledby="cycle-b">Cycle A text</span>
-    <span id="cycle-b" aria-labelledby="cycle-a">Cycle B text</span>
+    <span id="cycle-a" aria-labelledby="cycle-b">Cycle A text</span><span id="cycle-b" aria-labelledby="cycle-a">Cycle B text</span>
     <button id="case-cycle" aria-labelledby="cycle-a"></button>
-    <button id="case-whitespace" aria-label="  Save   current\n changes  "></button>
-  </section>
+    <button id="case-whitespace" aria-label="  Save   current
+ changes  "></button>
 
+    <img id="hidden-inline" alt="fallback" aria-labelledby="hidden-inline-label">
+    <div id="hidden-inline-label" style="visibility:hidden"><span>inline hidden text</span></div>
+    <img id="hidden-direct" alt="fallback" aria-labelledby="hidden-direct-label">
+    <div id="hidden-direct-label" style="visibility:hidden">direct hidden text</div>
+    <img id="hidden-nested" alt="fallback" aria-labelledby="hidden-nested-label">
+    <div id="hidden-nested-label" style="visibility:hidden"><div><span>nested</span> <b>hidden text</b></div></div>
+    <img id="hidden-deep" alt="fallback" aria-labelledby="hidden-deep-label">
+    <div id="hidden-deep-label" style="visibility:hidden"><span><span><span>deep hidden text</span></span></span></div>
+    <img id="display-none" alt="fallback" aria-labelledby="display-none-label">
+    <div id="display-none-label" style="display:none"><span>display none text</span></div>
+    <img id="hidden-ancestor" alt="fallback" aria-labelledby="hidden-ancestor-label">
+    <div style="display:none"><div id="hidden-ancestor-label"><span>ancestor hidden text</span></div></div>
+    <img id="visibility-ancestor" alt="fallback" aria-labelledby="visibility-ancestor-label">
+    <div style="visibility:hidden"><div id="visibility-ancestor-label"><span>ancestor visibility text</span></div></div>
+    <img id="hidden-attribute" alt="fallback" aria-labelledby="hidden-attribute-label">
+    <div id="hidden-attribute-label" hidden><span>hidden attribute text</span></div>
+    <img id="aria-hidden" alt="fallback" aria-labelledby="aria-hidden-label">
+    <div id="aria-hidden-label" aria-hidden="true"><span>aria hidden text</span></div>
+    <button id="visible-target" aria-labelledby="visible-target-label"></button>
+    <div id="visible-target-label"><span>visible text</span><span style="visibility:hidden">hidden by visibility</span><span style="display:none">hidden by display</span><span aria-hidden="true">aria hidden child</span></div>
+    <button id="multi-target" aria-labelledby="multi-hidden multi-visible"></button>
+    <div id="multi-hidden" style="visibility:hidden"><span>hello</span></div><div id="multi-visible"><span>world</span></div>
+    <button id="self-reference" aria-labelledby="self-reference self-hidden">self</button>
+    <div id="self-hidden" style="visibility:hidden"><span>foo</span></div>
+    <img id="nested-aria-label" alt="fallback" aria-labelledby="nested-label">
+    <div id="nested-label" style="visibility:hidden"><span aria-label="override">ignored text</span></div>
+    <button id="nested-svg" aria-labelledby="svg-label"></button>
+    <div id="svg-label" style="visibility:hidden"><svg><title>svg icon</title></svg></div>
+    <button id="nested-list" aria-labelledby="list-label"></button>
+    <div id="list-label" style="visibility:hidden"><ul><li>first</li><li>second</li></ul></div>
+  </section>
   <script>
     (function () {
-      const results = document.getElementById("results");
-      const checks = [];
+      const results = document.getElementById("results"), checks = [];
       function check(name, fn) {
         try { fn(); checks.push({ name, ok: true }); }
         catch (error) { checks.push({ name, ok: false, error: String(error && error.message || error) }); }
@@ -55,19 +80,29 @@
       function equal(actual, expected, label) {
         if (actual !== expected) throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
       }
-
       check("aria-label overrides descendant text", () => equal(computed("case-label").name, "Open navigation", "name"));
       check("aria-labelledby resolves IDREFs in declared order", () => equal(computed("case-labelledby").name, "Search orders", "name"));
-      check("aria-describedby computes the accessible description in IDREF order", () => equal(computed("case-description").desc, "Enter a customer name. Partial matches are supported.", "description"));
-      check("img alt supplies the accessible name", () => equal(computed("case-alt").name, "SAMURAI emblem", "name"));
-      check("title supplies a name when no stronger name exists", () => equal(computed("case-title").name, "Close dialog", "name"));
+      check("aria-describedby computes description in IDREF order", () => equal(computed("case-description").desc, "Enter a customer name. Partial matches are supported.", "description"));
+      check("img alt supplies accessible name", () => equal(computed("case-alt").name, "SAMURAI emblem", "name"));
+      check("title supplies name when no stronger name exists", () => equal(computed("case-title").name, "Close dialog", "name"));
       check("hidden referenced content remains eligible for IDREF naming", () => equal(computed("case-hidden-reference").name, "Hidden referenced label", "name"));
-      check("cyclic IDREF references terminate without throwing", () => {
-        const result = computed("case-cycle");
-        if (typeof result.name !== "string") throw new Error("name result is not a string");
-      });
-      check("whitespace in author-provided names is normalized", () => equal(computed("case-whitespace").name, "Save current changes", "name"));
-
+      check("cyclic IDREF references terminate", () => { if (typeof computed("case-cycle").name !== "string") throw new Error("name is not a string"); });
+      check("author-provided whitespace is normalized", () => equal(computed("case-whitespace").name, "Save current changes", "name"));
+      check("visibility-hidden referenced inline child is included", () => equal(computed("hidden-inline").name, "inline hidden text", "name"));
+      check("visibility-hidden direct text is included", () => equal(computed("hidden-direct").name, "direct hidden text", "name"));
+      check("nested descendants of hidden referenced node are included", () => equal(computed("hidden-nested").name, "nested hidden text", "name"));
+      check("deeply nested hidden referenced text is included", () => equal(computed("hidden-deep").name, "deep hidden text", "name"));
+      check("display-none referenced target is included", () => equal(computed("display-none").name, "display none text", "name"));
+      check("target inside display-none ancestor is included", () => equal(computed("hidden-ancestor").name, "ancestor hidden text", "name"));
+      check("target inside visibility-hidden ancestor is included", () => equal(computed("visibility-ancestor").name, "ancestor visibility text", "name"));
+      check("hidden attribute referenced target is included", () => equal(computed("hidden-attribute").name, "hidden attribute text", "name"));
+      check("aria-hidden referenced target is included", () => equal(computed("aria-hidden").name, "aria hidden text", "name"));
+      check("hidden descendants of visible referenced target are excluded", () => equal(computed("visible-target").name, "visible text", "name"));
+      check("multiple IDREF targets preserve order and include hidden target", () => equal(computed("multi-target").name, "hello world", "name"));
+      check("self-reference does not block subsequent IDREF target", () => equal(computed("self-reference").name, "self foo", "name"));
+      check("nested aria-label inside hidden target is honored", () => equal(computed("nested-aria-label").name, "override", "name"));
+      check("SVG title inside hidden target contributes name", () => equal(computed("nested-svg").name, "svg icon", "name"));
+      check("nested list text inside hidden target is computed", () => equal(computed("nested-list").name, "first second", "name"));
       for (const item of checks) {
         const li = document.createElement("li");
         li.className = item.ok ? "pass" : "fail";
@@ -75,9 +110,7 @@
         results.appendChild(li);
       }
       const passed = checks.filter(item => item.ok).length;
-      document.getElementById("summary").textContent =
-        passed + "/" + checks.length + " browser fixtures passed · WhatSock " +
-        (window.getAccNameVersion || "version unknown") + " · manual browser run required";
+      document.getElementById("summary").textContent = passed + "/" + checks.length + " browser fixtures passed · WhatSock " + (window.getAccNameVersion || "version unknown") + " · browser execution required";
     })();
   </script>
 </body>
