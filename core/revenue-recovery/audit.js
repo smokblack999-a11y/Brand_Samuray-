@@ -137,8 +137,7 @@ function parseCsvLeads(csv) {
       id: values[index.lead_id] || "",
       createdAt: values[index.created_at] || "",
       firstResponseAt: values[index.first_response_at] || null,
-      outcome: values[index.outcome] || "",
-      sourceRow: i + 2
+      outcome: values[index.outcome] || ""
     };
   });
 }
