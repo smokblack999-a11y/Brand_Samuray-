@@ -27,32 +27,40 @@ function createGithubReliabilityWorker(options = {}) {
   const onResult = typeof options.onResult === "function" ? options.onResult : () => {};
   let timer = null;
   let inFlight = false;
+  let activeRun = null;
   let stopped = true;
 
-  async function tick() {
-    if (stopped || inFlight) return { skipped: true };
+  function tick() {
+    if (stopped || inFlight) return Promise.resolve({ skipped: true });
     inFlight = true;
-    try {
-      const snapshot = await monitor.check();
-      const journal = store.record(snapshot);
-      const result = {
-        ok: true,
-        status: snapshot && snapshot.status || "unknown",
-        recorded: Boolean(journal && journal.recorded),
-        duplicate: Boolean(journal && journal.duplicate)
-      };
-      try { onResult(result); } catch { /* observers must not break polling */ }
-      return result;
-    } catch (error) {
-      const failure = {
-        ok: false,
-        code: String(error && error.code || "GITHUB_RELIABILITY_POLL_FAILED")
-      };
-      try { onError(failure); } catch { /* observers must not break polling */ }
-      return failure;
-    } finally {
-      inFlight = false;
-    }
+    const run = (async () => {
+      try {
+        const snapshot = await monitor.check();
+        const journal = store.record(snapshot);
+        const result = {
+          ok: true,
+          status: snapshot && snapshot.status || "unknown",
+          recorded: Boolean(journal && journal.recorded),
+          duplicate: Boolean(journal && journal.duplicate)
+        };
+        try { onResult(result); } catch { /* observers must not break polling */ }
+        return result;
+      } catch (error) {
+        const failure = {
+          ok: false,
+          code: String(error && error.code || "GITHUB_RELIABILITY_POLL_FAILED")
+        };
+        try { onError(failure); } catch { /* observers must not break polling */ }
+        return failure;
+      } finally {
+        inFlight = false;
+      }
+    })();
+    activeRun = run;
+    void run.then(() => {
+      if (activeRun === run) activeRun = null;
+    });
+    return run;
   }
 
   function start() {
@@ -72,9 +80,15 @@ function createGithubReliabilityWorker(options = {}) {
     return true;
   }
 
+  function stopAndWait() {
+    stop();
+    return activeRun || Promise.resolve();
+  }
+
   return {
     start,
     stop,
+    stopAndWait,
     tick,
     getState() {
       return { running: !stopped, inFlight, intervalMs };
