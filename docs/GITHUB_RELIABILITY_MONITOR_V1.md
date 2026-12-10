@@ -64,7 +64,7 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 
 The Core process can run a supervised in-process polling worker. It is disabled unless `GITHUB_RELIABILITY_POLLING_ENABLED=true` is set. When enabled, Core performs one check immediately after the HTTP server starts, then schedules checks at the configured interval. The default interval is five minutes; values are clamped to 30 seconds through one hour using `GITHUB_RELIABILITY_POLL_INTERVAL_MS`.
 
-The worker skips a timer tick while a previous check or journal write is still in flight, reports only a stable error code (not upstream error text), and stops its timer during SIGTERM/SIGINT shutdown. A check already in flight is not forcibly cancelled; the monitor's per-request timeout bounds upstream calls. The worker uses the existing JSONL journal and adds no package dependency. It remains single-process only; do not enable it on multiple Core replicas sharing the same journal.
+The worker skips a timer tick while a previous check or journal write is still in flight, reports only a stable error code (not upstream error text), and stops its timer during SIGTERM/SIGINT shutdown. Graceful shutdown waits for the active check and journal write to settle before closing the HTTP server; a hard-stop timeout remains as a final bound. An active check is not forcibly cancelled; the monitor's per-request timeout bounds upstream calls. The worker uses the existing JSONL journal and adds no package dependency. It remains single-process only; do not enable it on multiple Core replicas sharing the same journal.
 
 Example environment:
 
