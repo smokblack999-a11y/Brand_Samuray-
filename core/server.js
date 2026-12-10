@@ -17,6 +17,12 @@ const { createGithubReliabilityMonitor } = require("./github-reliability");
 const githubReliabilityMonitor = createGithubReliabilityMonitor();
 const { createGithubReliabilityStore } = require("./github-reliability-store");
 const githubReliabilityStore = createGithubReliabilityStore();
+const { createGithubReliabilityWorker } = require("./github-reliability-worker");
+const githubReliabilityWorker = createGithubReliabilityWorker({
+  monitor: githubReliabilityMonitor,
+  store: githubReliabilityStore,
+  intervalMs: process.env.GITHUB_RELIABILITY_POLL_INTERVAL_MS
+});
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -404,11 +410,16 @@ app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not 
 
 function startServer() {
   const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
+  if (String(process.env.GITHUB_RELIABILITY_POLLING_ENABLED || "").toLowerCase() === "true") {
+    githubReliabilityWorker.start();
+    console.log(JSON.stringify({ event: "github_reliability_worker_started", intervalMs: githubReliabilityWorker.getState().intervalMs }));
+  }
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
   function shutdown(signal) {
     console.log(JSON.stringify({ event: "shutdown", signal }));
+    githubReliabilityWorker.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 10000).unref();
   }
