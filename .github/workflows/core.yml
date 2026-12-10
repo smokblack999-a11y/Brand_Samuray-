@@ -67,6 +67,7 @@ jobs:
           node --check agent-control.js
           node --check github-reliability.js
           node --check github-reliability-store.js
+          node --check github-reliability-worker.js
 
       - name: Unit tests
         run: npm test
