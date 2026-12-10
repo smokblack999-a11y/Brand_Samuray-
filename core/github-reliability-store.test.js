@@ -77,6 +77,24 @@ test("corrupt journal fails closed", () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("semantically invalid journal records fail closed", () => {
+  const { dir, store } = tempStore();
+  try {
+    const base = {
+      eventId: "a".repeat(64),
+      incidentId: "ghri_00000000-0000-0000-0000-000000000000",
+      observedAt: "2026-12-08T04:00:00.000Z",
+      status: "degraded"
+    };
+    fs.writeFileSync(store.filePath, JSON.stringify({ ...base, type: "UNKNOWN_EVENT" }) + "\n");
+    assert.throws(() => store.list(), { code: "GITHUB_RELIABILITY_STORE_CORRUPT" });
+
+    const validTypeWrongHash = { ...base, type: "INCIDENT_STARTED" };
+    fs.writeFileSync(store.filePath, JSON.stringify(validTypeWrongHash) + "\n");
+    assert.throws(() => store.list(), { code: "GITHUB_RELIABILITY_STORE_CORRUPT" });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("capacity limit does not overwrite old evidence", () => {
   const { dir, store } = tempStore({ maxBytes: 1024 });
   try {
