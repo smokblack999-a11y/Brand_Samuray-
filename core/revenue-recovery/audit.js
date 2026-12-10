@@ -4,6 +4,7 @@ const MAX_LEADS = 10000;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const OUTCOMES = new Set(["open", "won", "lost"]);
 const REQUIRED_CSV_COLUMNS = ["lead_id", "created_at", "first_response_at", "outcome"];
+const { normalizeSupportedCurrency } = require("./currency-codes");
 
 function fail(code, message, statusCode = 400) {
   const error = new Error(message);
@@ -192,8 +193,7 @@ function auditRevenueLeakage(input) {
   if (input.leads.length < 1) fail("INVALID_METRIC", "at least one lead is required");
   if (input.leads.length > MAX_LEADS) fail("TOO_MANY_LEADS", "At most " + MAX_LEADS + " leads can be audited", 413);
 
-  const currency = String(input.currency || "").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) fail("INVALID_METRIC", "currency must be a 3-letter code, e.g. USD");
+  const currency = normalizeSupportedCurrency(input.currency);
   const slaMinutes = finiteNumber(input.slaMinutes === undefined ? 5 : input.slaMinutes, "slaMinutes", { min: 1, max: 1440 });
   const assumptions = normalizeAssumptions(input.assumptions);
   const ids = new Set();
