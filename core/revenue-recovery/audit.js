@@ -143,11 +143,17 @@ function parseCsvLeads(csv) {
   });
 }
 
+function rejectUnknownKeys(value, allowed, field) {
+  const unknown = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (unknown.length) fail("INVALID_METRIC", field + " contains unsupported fields");
+}
+
 function normalizeAssumptions(value) {
   if (value === undefined || value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     fail("INVALID_METRIC", "assumptions must be an object");
   }
+  rejectUnknownKeys(value, ["grossProfitPerWin", "recoveryRatePct", "pilotFee", "operatingCost", "measurementDays"], "assumptions");
   return {
     grossProfitPerWin: finiteNumber(value.grossProfitPerWin, "assumptions.grossProfitPerWin", { min: 0, max: 1_000_000_000 }),
     recoveryRatePct: finiteNumber(value.recoveryRatePct, "assumptions.recoveryRatePct", { min: 0, max: 100 }),
@@ -189,6 +195,7 @@ function auditRevenueLeakage(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     fail("INVALID_METRIC", "JSON object is required");
   }
+  rejectUnknownKeys(input, ["currency", "slaMinutes", "assumptions", "leads"], "request");
   if (!Array.isArray(input.leads)) fail("INVALID_METRIC", "leads must be an array");
   if (input.leads.length < 1) fail("INVALID_METRIC", "at least one lead is required");
   if (input.leads.length > MAX_LEADS) fail("TOO_MANY_LEADS", "At most " + MAX_LEADS + " leads can be audited", 413);
@@ -201,6 +208,7 @@ function auditRevenueLeakage(input) {
     if (!lead || typeof lead !== "object" || Array.isArray(lead)) {
       fail("INVALID_METRIC", "leads[" + index + "] must be an object");
     }
+    rejectUnknownKeys(lead, ["id", "createdAt", "firstResponseAt", "outcome"], "leads[" + index + "]");
     const id = String(lead.id || "").trim();
     if (!id || id.length > 128) fail("INVALID_METRIC", "leads[" + index + "].id is required and must be at most 128 characters");
     if (ids.has(id)) fail("DUPLICATE_LEAD_ID", "Duplicate lead id; use unique pseudonymous identifiers");
