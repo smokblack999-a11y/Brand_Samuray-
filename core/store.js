@@ -74,6 +74,9 @@ function updateLead(id, patch) {
 function listLeads(limit = 100) {
   return read().slice(-Math.max(1, Math.min(Number(limit) || 100, 1000))).reverse();
 }
+function listAllLeads() {
+  return read();
+}
 function stats() {
   const rows = read();
   return {
@@ -89,4 +92,4 @@ function stats() {
       : 0
   };
 }
-module.exports = { saveLead, claimEvent, updateLead, listLeads, stats, hasEvent };
+module.exports = { saveLead, claimEvent, updateLead, listLeads, listAllLeads, stats, hasEvent };

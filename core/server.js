@@ -8,13 +8,24 @@ const { scoreLead } = require("./lead-engine");
 const { generateReply, checkOpenAI } = require("./openai");
 const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
-const { saveLead, claimEvent, updateLead, listLeads, stats } = require("./store");
+const { saveLead, updateLead, listLeads, listAllLeads, stats } = require("./store");
+const { TelegramDeliveryStore } = require("./telegram-delivery-store");
 const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
 
 const app = express();
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const deliveryStore = new TelegramDeliveryStore({
+  dbPath: path.join(DATA_DIR, "telegram-delivery.sqlite"),
+  leaseMs: Math.max(5_000, Number(process.env.TELEGRAM_DELIVERY_LEASE_MS || 30_000))
+});
+const legacyImported = deliveryStore.importLegacy(listAllLeads());
+const recoveredDelivery = deliveryStore.recoverExpired();
+if (legacyImported || recoveredDelivery.processingFailed || recoveredDelivery.sendsQuarantined) {
+  console.log(JSON.stringify({ event: "telegram_delivery_store_initialized", legacyImported, ...recoveredDelivery }));
+}
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
 const WEBHOOK_SECRET = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
@@ -274,6 +285,17 @@ app.post("/api/lead/analyze", requireApiKey, leadRateLimit, async (req, res) => 
   }
 });
 
+app.get("/api/telegram/delivery/unknown", requireApiKey, (req, res) => {
+  const events = deliveryStore.listUnknown(req.query.limit).map(item => ({
+    eventKey: item.event_key,
+    leadId: item.lead_id,
+    state: item.state,
+    error: item.error,
+    updatedAt: item.updated_at
+  }));
+  return res.json({ ok: true, events, count: events.length, requestId: req.requestId });
+});
+
 app.get("/api/telegram/me", requireApiKey, async (req, res) => {
   try {
     const result = await telegramCamera.getMe();
@@ -350,59 +372,59 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
     }
 
     const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
-    const claim = claimEvent(eventKey, {
-      source: "telegram_business",
-      businessConnectionId: message.business_connection_id,
-      chatId: message.chat.id,
-      messageId: message.message_id,
-      customer: message.from?.id || null,
-      message: message.text
-    });
-
-    if (!claim.claimed) {
-      // Once reply delivery starts, never ask Telegram to replay the update:
-      // the remote send may have succeeded even if our connection failed.
-      const status = String(claim.item?.status || "");
-      if (status === "completed" || status.startsWith("reply_")) {
-        console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, status, requestId: req.requestId }));
+    const deliveryClaim = deliveryStore.claim(eventKey);
+    if (!deliveryClaim.claimed) {
+      const state = String(deliveryClaim.item?.state || "");
+      if (state === "completed" || state.startsWith("reply_")) {
+        console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, status: state, requestId: req.requestId }));
         return res.sendStatus(200);
       }
       return res.status(503).json(errorBody("EVENT_IN_PROGRESS", "Event is already being processed; retry later", req.requestId));
     }
 
+    const leadItem = saveLead({
+      eventKey,
+      source: "telegram_business",
+      businessConnectionId: message.business_connection_id,
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      customer: message.from?.id || null,
+      message: message.text,
+      status: "processing"
+    });
+    updateLead(leadItem.id, { status: "processing", error: null });
+
     let result;
     try {
       result = await analyze(message.text, process.env.BUSINESS_NAME);
     } catch (error) {
-      updateLead(claim.item.id, { status: "failed", error: error.message });
+      updateLead(leadItem.id, { status: "failed", error: error.message });
+      deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
       console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
       return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
     }
 
     const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
-    // Persist the analyzed lead and send intent in one write. Avoid an
-    // intermediate reply_pending state that could be ACKed after a process crash.
-    updateLead(claim.item.id, {
+    updateLead(leadItem.id, {
       ...result.lead,
       reply: result.reply,
       status: autoReply ? "reply_sending" : "completed",
       ...(autoReply ? { replyDelivery: "attempting" } : {})
     });
-    console.log(JSON.stringify({ event: "lead", id: claim.item.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
+    deliveryStore.markAnalyzed(eventKey, { claimToken: deliveryClaim.claimToken, leadId: leadItem.id, reply: result.reply, autoReply });
 
+    console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
     if (!autoReply) return res.sendStatus(200);
 
-    // The durable reply_sending state prevents automatic replay if the send
-    // outcome becomes ambiguous; such events require reconciliation.
     try {
       await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
-      updateLead(claim.item.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
+      deliveryStore.markSent(eventKey);
+      updateLead(leadItem.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
       return res.sendStatus(200);
     } catch (error) {
-      updateLead(claim.item.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
+      deliveryStore.markUnknown(eventKey, error.message);
+      updateLead(leadItem.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
       console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
-      // A 200 prevents Telegram redelivery from causing a duplicate customer reply.
-      // Reconciliation must be manual because Telegram send is not exactly-once.
       return res.sendStatus(200);
     }
   } catch (error) {
@@ -419,7 +441,10 @@ server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
+  server.close(() => {
+    deliveryStore.close();
+    process.exit(0);
+  });
   setTimeout(() => process.exit(1), 10000).unref();
 }
 process.once("SIGTERM", () => shutdown("SIGTERM"));
