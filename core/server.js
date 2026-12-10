@@ -399,7 +399,7 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       result = await analyze(message.text, process.env.BUSINESS_NAME);
     } catch (error) {
       updateLead(leadItem.id, { status: "failed", error: error.message });
-      deliveryStore.markFailed(eventKey, error.message);
+      deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
       console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
       return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
     }
@@ -411,7 +411,7 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       status: autoReply ? "reply_sending" : "completed",
       ...(autoReply ? { replyDelivery: "attempting" } : {})
     });
-    deliveryStore.markAnalyzed(eventKey, { leadId: leadItem.id, reply: result.reply, autoReply });
+    deliveryStore.markAnalyzed(eventKey, { claimToken: deliveryClaim.claimToken, leadId: leadItem.id, reply: result.reply, autoReply });
 
     console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
     if (!autoReply) return res.sendStatus(200);
