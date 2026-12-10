@@ -49,3 +49,11 @@ See `docs/SAMURAI_ACCNAME_1_2_COVERAGE.md` for the explicit coverage ledger.
 - It inspects DOM-backed interfaces only; it does not provide computer vision.
 - Closed Shadow Roots and cross-origin frames are not traversed.
 - Hidden-state detection in the outer inventory is conservative and separate from AccName's hidden-reference traversal rules.
+
+## Lead Interface Audit V1
+
+`auditLeadInterface(snapshot)` validates the bounded snapshot contract and reports deterministic findings for unnamed interactive controls and generic interactive names. Its heuristic score is not a conversion-rate prediction or a full accessibility score.
+
+Core exposes the read-only endpoint `POST /api/gui/intelligence/audit`, protected by `X-API-Key` and the GUI snapshot rate limit. It accepts a browser-produced semantic snapshot; Core does not fetch customer URLs or interact with pages.
+
+See `docs/SAMURAI_LEAD_INTERFACE_AUDIT_PRODUCT_BRIEF.md` for the narrow commercial hypothesis and validation gates.
