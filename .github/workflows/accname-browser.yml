@@ -5,7 +5,9 @@ on:
     branches:
       - test/samurai-accname-name-description-v1-20261210
     paths:
-      - "core/gui-intelligence/fixtures/**"
+      - "core/gui-intelligence/**"
+      - "core/test/gui-intelligence-api.test.js"
+      - "core/server.js"
       - "core/gui-intelligence/vendor/accname-prototype.js"
       - ".github/workflows/accname-browser.yml"
   pull_request:
