@@ -31,7 +31,7 @@ global.fetch = async (input) => {
       availability_7d: 100,
       availability_30d: 100,
       availability_90d: 100,
-      probes: [{ status: "up" }]
+      probes: [{ status: "degraded" }]
     }), { status: 200 });
   }
   if (url === "https://api.uptimeproject.org/v1/services/github/incidents?limit=20") {
@@ -76,7 +76,7 @@ test("GitHub infrastructure snapshot and incident HTTP routes enforce auth, pers
     assert.equal(snapshotResponse.status, 200);
     const snapshotPayload = await snapshotResponse.json();
     assert.equal(snapshotPayload.ok, true);
-    assert.equal(snapshotPayload.reliability.status, "operational");
+    assert.equal(snapshotPayload.reliability.status, "degraded");
     assert.equal(snapshotPayload.reliability.sources.uptimeProject.state, "ok");
     assert.equal(snapshotPayload.reliability.sources.githubStatus.state, "ok");
     assert.equal(snapshotPayload.journal.state, "ok");
@@ -89,8 +89,8 @@ test("GitHub infrastructure snapshot and incident HTTP routes enforce auth, pers
     const payload = await healthy.json();
     assert.equal(payload.ok, true);
     assert.ok(Array.isArray(payload.incidents));
-    assert.equal(payload.active, null);
-    assert.equal(payload.incidents.length, 0);
+    assert.equal(payload.active.status, "degraded");
+    assert.equal(payload.incidents.length, 1);
 
     const journalPath = path.join(dataDir, "github-reliability-events.jsonl");
     fs.writeFileSync(journalPath, "{broken-json}\n");
