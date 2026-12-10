@@ -73,7 +73,7 @@ test("overlapping timer ticks are skipped while a provider check is in flight", 
   worker.stop();
 });
 
-test("provider and journal errors are reported without stopping future polling", async () => {
+test("provider errors are reported without stopping future polling", async () => {
   const scheduler = fakeScheduler();
   const failures = [];
   let checks = 0;
