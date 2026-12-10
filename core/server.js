@@ -380,18 +380,20 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
     }
 
     const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
+    // Persist the analyzed lead and send intent in one write. Avoid an
+    // intermediate reply_pending state that could be ACKed after a process crash.
     updateLead(claim.item.id, {
       ...result.lead,
       reply: result.reply,
-      status: autoReply ? "reply_pending" : "completed"
+      status: autoReply ? "reply_sending" : "completed",
+      ...(autoReply ? { replyDelivery: "attempting" } : {})
     });
     console.log(JSON.stringify({ event: "lead", id: claim.item.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
 
     if (!autoReply) return res.sendStatus(200);
 
-    // Persist the send-intent before calling Telegram. If the request outcome
-    // becomes ambiguous, the event is quarantined instead of auto-replayed.
-    updateLead(claim.item.id, { status: "reply_sending", replyDelivery: "attempting" });
+    // The durable reply_sending state prevents automatic replay if the send
+    // outcome becomes ambiguous; such events require reconciliation.
     try {
       await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
       updateLead(claim.item.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
