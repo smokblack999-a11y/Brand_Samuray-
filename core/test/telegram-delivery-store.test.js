@@ -83,7 +83,7 @@ test("expired lease fences off a stale worker", t => {
   store.markAnalyzed("fenced-event", { claimToken: newClaim.claimToken, reply: null, autoReply: false }, 2003);
   assert.equal(store.get("fenced-event").state, "completed");
 });
-\ntest("legacy reply_sending records import as unknown, never as retryable", t => {
+test("legacy reply_sending records import as unknown, never as retryable", t => {
   const store = fixture(t);
   const imported = store.importLegacy([
     { id: "old-1", eventKey: "legacy-sending", status: "reply_sending", reply: "Hello" },
