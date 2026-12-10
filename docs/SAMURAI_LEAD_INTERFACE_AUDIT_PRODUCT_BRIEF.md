@@ -63,8 +63,9 @@ The Core server must not fetch arbitrary customer URLs. The browser runtime owns
 - CODE EXISTS: read-only semantic DOM inventory and normalized snapshot contract.
 - CODE EXISTS: focused WhatSock AccName browser fixtures.
 - VERIFIED: 23/23 focused fixtures passed in Chromium and Firefox in GitHub Actions run 48619863195.
-- VERIFIED: 16 GUI Intelligence unit tests passed, including the new Lead Interface Audit tests, in GitHub Actions run 48654421656.
-- VERIFIED: 1 protected audit API integration test passed (unauthorized request rejected; authenticated request returned the expected finding) in run 48654421656.
-- VERIFIED: the same run completed the 23/23 browser fixtures in Chromium and Firefox.
+- VERIFIED: GUI Intelligence unit tests and the protected audit API integration test passed; the API test confirms requests without `X-API-Key` are rejected and authenticated requests return the expected finding.
+- VERIFIED: full Core CI and Core X22 CI passed on final product-code revision `e75e1e952be960fc610a6f91362a34826c5f6dd7` (runs 48654897675 and 48654897677).
+- VERIFIED: Android debug APK build passed on the same revision (run 48654897608); this is a CI build result, not a device-installation test.
+- VERIFIED: 23/23 focused browser fixtures passed in Chromium and Firefox in run 48654421656. A fresh browser run for the final false-positive refinement is still in progress (run 48654897736).
 - BLOCKED for production deployment pending dependency remediation: read-only npm audit reported 2 high-severity findings, `ethers` (direct) and transitive `ws`; the audit metadata indicates a major-version change for the suggested ethers fix. No forced downgrade or dependency mutation was applied.
 - NOT IMPLEMENTED: browser collector/extension, customer report UI, authorized live-site pilot, payment, recurring monitoring.
