@@ -102,6 +102,35 @@ test("provider errors are reported without stopping future polling", async () =>
   worker.stop();
 });
 
+test("journal write errors are reported and later polls continue", async () => {
+  const scheduler = fakeScheduler();
+  const failures = [];
+  let writes = 0;
+  const worker = createGithubReliabilityWorker({
+    monitor: { async check() { return { status: "degraded" }; } },
+    store: { record() {
+      writes += 1;
+      if (writes === 1) {
+        const error = new Error("journal path must not be exposed");
+        error.code = "GITHUB_RELIABILITY_STORE_CAPACITY_REACHED";
+        throw error;
+      }
+      return { recorded: true };
+    } },
+    onError: failure => failures.push(failure),
+    setIntervalFn: scheduler.setIntervalFn,
+    clearIntervalFn: scheduler.clearIntervalFn
+  });
+  worker.start();
+  await flush();
+  assert.deepEqual(failures, [{ ok: false, code: "GITHUB_RELIABILITY_STORE_CAPACITY_REACHED" }]);
+  scheduler.scheduled[0].fn();
+  await flush();
+  assert.equal(writes, 2);
+  assert.equal(worker.getState().running, true);
+  worker.stop();
+});
+
 test("stopped worker does not run a queued timer callback", async () => {
   const scheduler = fakeScheduler();
   let checks = 0;
