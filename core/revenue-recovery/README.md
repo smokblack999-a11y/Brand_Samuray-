@@ -36,7 +36,7 @@ L-003,2026-10-01T09:00:00Z,,lost
 - `created_at`: ISO-8601 timestamp with explicit timezone.
 - `first_response_at`: same format; blank means no response timestamp was recorded.
 - `outcome`: exactly `open`, `won`, or `lost`.
-- `currency`: an uppercase three-letter display code; this version validates its shape but does not verify membership in ISO 4217. Confirm the code with the client before presenting monetary figures.
+- `currency`: normalized to uppercase and checked against the MVP supported ISO 4217 allow-list (including KZT, USD and EUR). The allow-list is a supported subset, not the full ISO catalogue; confirm the code with the client before presenting monetary figures.
 - Extra columns are rejected. Remove every unused column before transfer; do not send message text, phone numbers, emails or other direct identifiers.
 - Group win rate is calculated only over closed outcomes (`won` + `lost`); open leads are reported separately and excluded from the denominator.
 - SLA timing currently uses elapsed clock minutes, not business hours or a holiday calendar.
