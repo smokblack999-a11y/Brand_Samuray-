@@ -118,6 +118,21 @@ test("revenue recovery audit endpoint rejects mixed CSV and JSON lead modes", as
   assert.equal(body.error.code, "INVALID_METRIC");
 });
 
+test("revenue recovery audit endpoint rejects non-string CSV even when JSON leads are supplied", async () => {
+  const response = await request("/api/revenue-recovery/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      currency: "USD",
+      csv: 123,
+      leads: [{ id: "A", createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }]
+    })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, "INVALID_CSV");
+});
+
 test("revenue recovery audit endpoint rejects unknown top-level fields", async () => {
   const response = await request("/api/revenue-recovery/audit", {
     method: "POST",
