@@ -73,6 +73,32 @@ test("overlapping timer ticks are skipped while a provider check is in flight", 
   worker.stop();
 });
 
+test("stopAndWait drains the in-flight check and prevents queued ticks", async () => {
+  const scheduler = fakeScheduler();
+  let resolveCheck;
+  let checks = 0;
+  const worker = createGithubReliabilityWorker({
+    monitor: { check() { checks += 1; return new Promise(resolve => { resolveCheck = resolve; }); } },
+    store: { record() { return { recorded: true }; } },
+    setIntervalFn: scheduler.setIntervalFn,
+    clearIntervalFn: scheduler.clearIntervalFn
+  });
+  worker.start();
+  await Promise.resolve();
+  let drained = false;
+  const stopping = worker.stopAndWait().then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false);
+  assert.equal(worker.getState().running, false);
+  assert.equal(worker.getState().inFlight, true);
+  resolveCheck({ status: "operational" });
+  await stopping;
+  assert.equal(drained, true);
+  assert.equal(worker.getState().inFlight, false);
+  await scheduler.scheduled[0].fn();
+  assert.equal(checks, 1);
+});
+
 test("provider errors are reported without stopping future polling", async () => {
   const scheduler = fakeScheduler();
   const failures = [];
