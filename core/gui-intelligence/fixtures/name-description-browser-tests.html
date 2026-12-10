@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SAMURAI AccName / Description browser fixtures</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; }
+    .fixture { border: 1px solid #8886; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #results li { margin: .35rem 0; }
+    .pass { color: #087443; } .fail { color: #b42318; }
+  </style>
+  <script src="../vendor/accname-prototype.js"></script>
+</head>
+<body>
+  <h1>SAMURAI AccName / Description browser fixtures</h1>
+  <p>Manual/browser-backed fixture runner for the vendored WhatSock 2.64 prototype. This is not the complete W3C test suite and does not certify AccName 1.2 conformance.</p>
+  <p id="summary">Running…</p>
+  <ol id="results"></ol>
+
+  <section class="fixture" aria-label="fixture set">
+    <button id="case-label" aria-label="Open navigation">Ignored visible text</button>
+    <span id="label-a">Search</span>
+    <span id="label-b">orders</span>
+    <button id="case-labelledby" aria-labelledby="label-a label-b" aria-label="Wrong name">Go</button>
+    <span id="description-a">Enter a customer name.</span>
+    <span id="description-b">Partial matches are supported.</span>
+    <input id="case-description" aria-label="Customer search" aria-describedby="description-a description-b">
+    <img id="case-alt" alt="SAMURAI emblem" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+    <button id="case-title" title="Close dialog"></button>
+    <span id="hidden-label" hidden>Hidden referenced label</span>
+    <button id="case-hidden-reference" aria-labelledby="hidden-label"></button>
+    <span id="cycle-a" aria-labelledby="cycle-b">Cycle A text</span>
+    <span id="cycle-b" aria-labelledby="cycle-a">Cycle B text</span>
+    <button id="case-cycle" aria-labelledby="cycle-a"></button>
+    <button id="case-whitespace" aria-label="  Save   current\n changes  "></button>
+  </section>
+
+  <script>
+    (function () {
+      const results = document.getElementById("results");
+      const checks = [];
+      function check(name, fn) {
+        try { fn(); checks.push({ name, ok: true }); }
+        catch (error) { checks.push({ name, ok: false, error: String(error && error.message || error) }); }
+      }
+      function computed(id) {
+        const node = document.getElementById(id);
+        if (!node) throw new Error("missing fixture node: " + id);
+        const result = window.getAccName(node);
+        if (result && result.error) throw new Error(String(result.error.message || result.error));
+        return result || {};
+      }
+      function equal(actual, expected, label) {
+        if (actual !== expected) throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
+      }
+
+      check("aria-label overrides descendant text", () => equal(computed("case-label").name, "Open navigation", "name"));
+      check("aria-labelledby resolves IDREFs in declared order", () => equal(computed("case-labelledby").name, "Search orders", "name"));
+      check("aria-describedby computes the accessible description in IDREF order", () => equal(computed("case-description").desc, "Enter a customer name. Partial matches are supported.", "description"));
+      check("img alt supplies the accessible name", () => equal(computed("case-alt").name, "SAMURAI emblem", "name"));
+      check("title supplies a name when no stronger name exists", () => equal(computed("case-title").name, "Close dialog", "name"));
+      check("hidden referenced content remains eligible for IDREF naming", () => equal(computed("case-hidden-reference").name, "Hidden referenced label", "name"));
+      check("cyclic IDREF references terminate without throwing", () => {
+        const result = computed("case-cycle");
+        if (typeof result.name !== "string") throw new Error("name result is not a string");
+      });
+      check("whitespace in author-provided names is normalized", () => equal(computed("case-whitespace").name, "Save current changes", "name"));
+
+      for (const item of checks) {
+        const li = document.createElement("li");
+        li.className = item.ok ? "pass" : "fail";
+        li.textContent = (item.ok ? "PASS — " : "FAIL — ") + item.name + (item.error ? " (" + item.error + ")" : "");
+        results.appendChild(li);
+      }
+      const passed = checks.filter(item => item.ok).length;
+      document.getElementById("summary").textContent =
+        passed + "/" + checks.length + " browser fixtures passed · WhatSock " +
+        (window.getAccNameVersion || "version unknown") + " · manual browser run required";
+    })();
+  </script>
+</body>
+</html>
