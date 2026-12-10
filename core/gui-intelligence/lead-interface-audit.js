@@ -9,8 +9,7 @@ const INTERACTIVE_ROLES = new Set([
 ]);
 
 const AMBIGUOUS_NAMES = new Set([
-  "click here", "here", "more", "go", "submit", "button", "link",
-  "read more", "learn more", "open", "continue"
+  "click here", "here", "more", "button", "link", "read more", "learn more"
 ]);
 
 function auditLeadInterface(input) {
