@@ -27,7 +27,25 @@ function createGithubReliabilityStore(options = {}) {
     return lines.map((line, index) => {
       try {
         const event = JSON.parse(line);
-        if (!event || typeof event !== "object" || typeof event.type !== "string" || typeof event.eventId !== "string") throw new Error("invalid event shape");
+        const validTypes = new Set(["INCIDENT_STARTED", "INCIDENT_UPDATED", "INCIDENT_RECOVERED"]);
+        const validStatuses = event && event.type === "INCIDENT_RECOVERED"
+          ? new Set(["operational"])
+          : new Set(["degraded", "outage"]);
+        const observedAt = event && Date.parse(event.observedAt);
+        const expectedEventId = event && typeof event.observedAt === "string" && typeof event.status === "string"
+          ? crypto.createHash("sha256").update(event.observedAt + ":" + event.status).digest("hex")
+          : "";
+        if (
+          !event || typeof event !== "object" || Array.isArray(event) ||
+          !validTypes.has(event.type) ||
+          typeof event.eventId !== "string" || !/^[a-f0-9]{64}$/.test(event.eventId) ||
+          event.eventId !== expectedEventId ||
+          typeof event.incidentId !== "string" || !/^ghri_[a-f0-9-]{36}$/.test(event.incidentId) ||
+          typeof event.observedAt !== "string" || !Number.isFinite(observedAt) ||
+          !validStatuses.has(event.status) ||
+          (event.type === "INCIDENT_STARTED" && event.sourceStates !== undefined &&
+            (!event.sourceStates || typeof event.sourceStates !== "object" || Array.isArray(event.sourceStates)))
+        ) throw new Error("invalid event shape");
         return event;
       } catch {
         const error = new Error("GITHUB_RELIABILITY_STORE_CORRUPT at line " + (index + 1));
