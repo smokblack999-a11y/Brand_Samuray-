@@ -39,6 +39,11 @@ jobs:
       - name: Install project dependencies
         run: npm ci
 
+      - name: Report dependency audit (read-only)
+        run: |
+          npm audit --json > /tmp/samurai-npm-audit.json || true
+          node -e 'const a=require("/tmp/samurai-npm-audit.json"); const out={metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,via:(v.via||[]).map(x=>typeof x==="string"?x:{name:x.name,title:x.title,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}))}; console.log(JSON.stringify(out,null,2));'
+
       - name: Run GUI Intelligence unit tests
         run: node --test gui-intelligence/*.test.js
 
