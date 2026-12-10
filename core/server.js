@@ -419,7 +419,7 @@ function startServer() {
 
   function shutdown(signal) {
     console.log(JSON.stringify({ event: "shutdown", signal }));
-    const forceExit = setTimeout(() => process.exit(1), 10000);
+    const forceExit = setTimeout(() => process.exit(1), 30000);
     forceExit.unref();
     const closeServer = () => server.close(() => {
       clearTimeout(forceExit);
