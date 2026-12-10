@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 
 const DEFAULT_LEASE_MS = 30_000;
@@ -22,6 +23,7 @@ class TelegramDeliveryStore {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS telegram_delivery_events (
         event_key TEXT PRIMARY KEY,
+        claim_token TEXT,
         lead_id TEXT,
         state TEXT NOT NULL CHECK (state IN ('processing','failed','completed','reply_sending','reply_unknown')),
         delivery_state TEXT NOT NULL CHECK (delivery_state IN ('not_started','attempting','sent','unknown')),
@@ -38,19 +40,19 @@ class TelegramDeliveryStore {
       get: this.db.prepare("SELECT * FROM telegram_delivery_events WHERE event_key = ?"),
       insert: this.db.prepare(`
         INSERT INTO telegram_delivery_events
-          (event_key, lead_id, state, delivery_state, payload_json, lease_until, created_at, updated_at)
-        VALUES (?, NULL, 'processing', 'not_started', NULL, ?, ?, ?)
+          (event_key, claim_token, lead_id, state, delivery_state, payload_json, lease_until, created_at, updated_at)
+        VALUES (?, ?, NULL, 'processing', 'not_started', NULL, ?, ?, ?)
         ON CONFLICT(event_key) DO NOTHING
       `),
       retryFailed: this.db.prepare(`
         UPDATE telegram_delivery_events
-        SET state='processing', lease_until=?, error=NULL, updated_at=?
+        SET state='processing', claim_token=?, lease_until=?, error=NULL, updated_at=?
         WHERE event_key=? AND state='failed' AND delivery_state='not_started'
       `),
       analyzed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET lead_id=?, state=?, delivery_state=?, payload_json=?, lease_until=?, error=NULL, updated_at=?
-        WHERE event_key=? AND state='processing'
+        WHERE event_key=? AND state='processing' AND claim_token=?
       `),
       sent: this.db.prepare(`
         UPDATE telegram_delivery_events
@@ -65,7 +67,7 @@ class TelegramDeliveryStore {
       failed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='failed', lease_until=NULL, error=?, updated_at=?
-        WHERE event_key=? AND state='processing'
+        WHERE event_key=? AND state='processing' AND claim_token=?
       `),
       expiredProcessing: this.db.prepare(`
         UPDATE telegram_delivery_events
@@ -111,19 +113,21 @@ class TelegramDeliveryStore {
       const leaseUntil = now + this.leaseMs;
       this.statements.expiredProcessing.run(stamp, now);
       this.statements.expiredSending.run(stamp, now);
-      const inserted = this.statements.insert.run(eventKey, leaseUntil, stamp, stamp);
+      const claimToken = crypto.randomUUID();
+      const inserted = this.statements.insert.run(eventKey, claimToken, leaseUntil, stamp, stamp);
       let item = this.statements.get.get(eventKey);
-      if (Number(inserted.changes) === 1) return { claimed: true, item };
+      if (Number(inserted.changes) === 1) return { claimed: true, item, claimToken };
       if (item.state === "failed" && item.delivery_state === "not_started") {
-        this.statements.retryFailed.run(leaseUntil, stamp, eventKey);
+        const retried = this.statements.retryFailed.run(claimToken, leaseUntil, stamp, eventKey);
         item = this.statements.get.get(eventKey);
-        return { claimed: true, item };
+        return { claimed: Number(retried.changes) === 1, item, ...(Number(retried.changes) === 1 ? { claimToken } : {}) };
       }
       return { claimed: false, item };
     });
   }
 
-  markAnalyzed(eventKey, { leadId = null, reply = null, autoReply = false } = {}, now = Date.now()) {
+  markAnalyzed(eventKey, { claimToken, leadId = null, reply = null, autoReply = false } = {}, now = Date.now()) {
+    if (!claimToken) throw new Error("claimToken is required");
     const stamp = nowIso(now);
     const result = this.statements.analyzed.run(
       leadId,
@@ -132,9 +136,10 @@ class TelegramDeliveryStore {
       autoReply ? JSON.stringify({ reply }) : null,
       autoReply ? now + this.leaseMs : null,
       stamp,
-      eventKey
+      eventKey,
+      claimToken
     );
-    if (Number(result.changes) !== 1) throw new Error("delivery event is not in processing state");
+    if (Number(result.changes) !== 1) throw new Error("delivery event lease was lost or is not in processing state");
     return this.statements.get.get(eventKey);
   }
 
@@ -150,9 +155,10 @@ class TelegramDeliveryStore {
     return this.statements.get.get(eventKey);
   }
 
-  markFailed(eventKey, error, now = Date.now()) {
-    const result = this.statements.failed.run(String(error || "processing failed").slice(0, 1000), nowIso(now), eventKey);
-    if (Number(result.changes) !== 1) throw new Error("delivery event is not in processing state");
+  markFailed(eventKey, error, claimToken, now = Date.now()) {
+    if (!claimToken) throw new Error("claimToken is required");
+    const result = this.statements.failed.run(String(error || "processing failed").slice(0, 1000), nowIso(now), eventKey, claimToken);
+    if (Number(result.changes) !== 1) throw new Error("delivery event lease was lost or is not in processing state");
     return this.statements.get.get(eventKey);
   }
 
