@@ -109,14 +109,15 @@ class TelegramDeliveryStore {
     return this.transaction(() => {
       const stamp = nowIso(now);
       const leaseUntil = now + this.leaseMs;
-      this.statements.insert.run(eventKey, leaseUntil, stamp, stamp);
+      const inserted = this.statements.insert.run(eventKey, leaseUntil, stamp, stamp);
       let item = this.statements.get.get(eventKey);
+      if (Number(inserted.changes) === 1) return { claimed: true, item };
       if (item.state === "failed" && item.delivery_state === "not_started") {
         this.statements.retryFailed.run(leaseUntil, stamp, eventKey);
         item = this.statements.get.get(eventKey);
         return { claimed: true, item };
       }
-      return { claimed: item.state === "processing" && item.created_at === stamp, item };
+      return { claimed: false, item };
     });
   }
 
