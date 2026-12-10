@@ -94,3 +94,45 @@ test("legacy reply_sending records import as unknown, never as retryable", t => 
   assert.equal(store.get("legacy-sent").delivery_state, "sent");
   assert.equal(store.claim("legacy-sending", 1000).claimed, false);
 });
+
+
+test("separate SQLite connections observe one durable claim", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-delivery-shared-"));
+  const dbPath = path.join(dir, "delivery.sqlite");
+  const firstStore = new TelegramDeliveryStore({ dbPath, leaseMs: 1_000 });
+  const secondStore = new TelegramDeliveryStore({ dbPath, leaseMs: 1_000 });
+  t.after(() => {
+    firstStore.close();
+    secondStore.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const first = firstStore.claim("shared-connection-event", 1000);
+  const second = secondStore.claim("shared-connection-event", 1001);
+  assert.equal(first.claimed, true);
+  assert.equal(second.claimed, false);
+  assert.equal(second.item.state, "processing");
+});
+
+test("SQLite delivery state survives closing and reopening the database", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-delivery-reopen-"));
+  const dbPath = path.join(dir, "delivery.sqlite");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const firstStore = new TelegramDeliveryStore({ dbPath });
+  const claim = firstStore.claim("durable-event", 1000);
+  firstStore.markAnalyzed("durable-event", {
+    claimToken: claim.claimToken,
+    leadId: "durable-lead",
+    reply: "Hello",
+    autoReply: true
+  }, 1001);
+  firstStore.close();
+
+  const reopenedStore = new TelegramDeliveryStore({ dbPath });
+  t.after(() => reopenedStore.close());
+  const persisted = reopenedStore.get("durable-event");
+  assert.equal(persisted.state, "reply_sending");
+  assert.equal(persisted.delivery_state, "attempting");
+  assert.equal(persisted.lead_id, "durable-lead");
+});
