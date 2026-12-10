@@ -63,7 +63,9 @@ function parseVerdict(raw) {
     if (!["issues", "required_changes", "evidence_gaps"].every(key => Array.isArray(value[key]))) {
       throw new Error("invalid_critic_arrays");
     }
-    if (required.slice(0, 5).some(key => !Number.isFinite(Number(value[key])))) {
+    if (required.slice(0, 5).some(key =>
+      typeof value[key] !== "number" || !Number.isFinite(value[key]) || value[key] < 0 || value[key] > 1
+    )) {
       throw new Error("invalid_critic_scores");
     }
     const parsed = {
