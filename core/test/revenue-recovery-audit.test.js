@@ -15,6 +15,21 @@ const sample = {
   ]
 };
 
+test("accepts supported ISO currency codes and rejects unknown three-letter codes", () => {
+  const kzt = auditRevenueLeakage({
+    currency: "kzt",
+    leads: [{ id: "kzt-1", createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }]
+  });
+  assert.equal(kzt.currency, "KZT");
+  assert.throws(
+    () => auditRevenueLeakage({
+      currency: "ZZZ",
+      leads: [{ id: "bad-currency", createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }]
+    }),
+    error => error.code === "INVALID_CURRENCY"
+  );
+});
+
 test("calculates response gaps without calling them proven lost revenue", () => {
   const report = auditRevenueLeakage(sample);
   assert.equal(report.schemaVersion, "samurai.revenue-recovery.audit.v1");
