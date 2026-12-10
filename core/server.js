@@ -111,9 +111,23 @@ app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: s
 app.post("/api/revenue-recovery/audit", requireApiKey, leadRateLimit, (req, res) => {
   try {
     const body = req.body || {};
-    const payload = typeof body.csv === "string"
-      ? { ...body, leads: parseCsvLeads(body.csv) }
-      : body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      const error = new Error("JSON object is required");
+      error.code = "INVALID_METRIC";
+      throw error;
+    }
+    const hasCsv = typeof body.csv === "string";
+    if (hasCsv && Object.prototype.hasOwnProperty.call(body, "leads")) {
+      const error = new Error("Provide either csv or leads, not both");
+      error.code = "INVALID_METRIC";
+      throw error;
+    }
+    const payload = {
+      currency: body.currency,
+      ...(body.slaMinutes !== undefined ? { slaMinutes: body.slaMinutes } : {}),
+      ...(body.assumptions !== undefined ? { assumptions: body.assumptions } : {}),
+      leads: hasCsv ? parseCsvLeads(body.csv) : body.leads
+    };
     const report = auditRevenueLeakage(payload);
     return res.json({ ok: true, report, requestId: req.requestId });
   } catch (error) {
