@@ -210,4 +210,6 @@ function analyzeDocument(doc, options = {}) {
   };
 }
 
-module.exports = { analyzeElement, analyzeDocument, inferRole, isHidden };
+const { auditLeadInterface } = require("./lead-interface-audit");
+
+module.exports = { analyzeElement, analyzeDocument, inferRole, isHidden, auditLeadInterface };
