@@ -1,11 +1,6 @@
 name: GUI Intelligence browser integration
 
 on:
-  pull_request:
-    paths:
-      - "core/gui-intelligence/**"
-      - "core/test/browser/**"
-      - ".github/workflows/gui-intelligence-browser.yml"
   push:
     branches:
       - feat/samurai-accname-stack-sync-v1
@@ -19,7 +14,7 @@ permissions:
 
 jobs:
   browser-integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
