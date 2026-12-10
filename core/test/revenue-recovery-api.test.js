@@ -103,6 +103,37 @@ test("revenue recovery audit endpoint accepts CSV and returns report", async () 
   assert.ok(body.requestId);
 });
 
+test("revenue recovery audit endpoint rejects mixed CSV and JSON lead modes", async () => {
+  const response = await request("/api/revenue-recovery/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      currency: "USD",
+      csv: "lead_id,created_at,first_response_at,outcome\\nA,2026-10-01T09:00:00Z,,open",
+      leads: [{ id: "B", createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }]
+    })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, "INVALID_METRIC");
+});
+
+test("revenue recovery audit endpoint rejects unknown top-level fields", async () => {
+  const response = await request("/api/revenue-recovery/audit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      currency: "USD",
+      customerEmail: "person@example.com",
+      leads: [{ id: "A", createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }]
+    })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, "INVALID_METRIC");
+  assert.equal(JSON.stringify(body).includes("person@example.com"), false);
+});
+
 test("revenue recovery audit endpoint rejects invalid CSV safely", async () => {
   const response = await request("/api/revenue-recovery/audit", {
     method: "POST",
