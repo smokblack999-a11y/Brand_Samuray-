@@ -19,7 +19,7 @@ This is an offer hypothesis, not proof of market demand. The code can validate d
 
 ## API
 
-The endpoint requires the existing `CORE_API_KEY` in `X-API-Key`. Requests are authenticated before JSON body parsing and rate-limited using the Core lead limiter. Malformed JSON and oversized request bodies receive structured errors with a request ID.
+The endpoint requires the existing `CORE_API_KEY` in `X-API-Key`. Requests are authenticated before JSON body parsing and rate-limited using the Core lead limiter. The JSON audit contract rejects unknown fields rather than silently accepting additional customer data. Malformed JSON and oversized request bodies receive structured errors with a request ID.
 
 ### CSV request
 
@@ -36,8 +36,8 @@ L-003,2026-10-01T09:00:00Z,,lost
 - `created_at`: ISO-8601 timestamp with explicit timezone.
 - `first_response_at`: same format; blank means no response timestamp was recorded.
 - `outcome`: exactly `open`, `won`, or `lost`.
-- `currency`: an uppercase three-letter display code; this version validates its shape but does not verify membership in ISO 4217. Confirm the code with the client before presenting monetary figures.
-- Extra columns are rejected. Remove every unused column before transfer; do not send message text, phone numbers, emails or other direct identifiers.
+- `currency`: must be a currency returned by the Node.js ICU ISO 4217 currency registry (for example `KZT`, `USD`, or `EUR`). Confirm the business reporting currency with the client before presenting monetary figures.
+- Extra CSV columns and extra JSON properties are rejected. Lead IDs must be pseudonymous tokens containing only letters, numbers, `_` or `-`; do not send message text, phone numbers, emails or other direct identifiers.
 - Group win rate is calculated only over closed outcomes (`won` + `lost`); open leads are reported separately and excluded from the denominator.
 - SLA timing currently uses elapsed clock minutes, not business hours or a holiday calendar.
 
