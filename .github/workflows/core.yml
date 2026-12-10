@@ -72,7 +72,7 @@ jobs:
         run: npm test
 
   openai-smoke:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 5
