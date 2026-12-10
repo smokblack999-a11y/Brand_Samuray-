@@ -16,6 +16,7 @@ const { emitHamylionEvent } = require("./hamylion-adapter");
 const dualAI = require("./dual-ai/engine");
 const { checkDraft } = require("./kill-critic");
 const { normalizeSnapshot } = require("./gui-intelligence/snapshot");
+const { auditLeadInterface } = require("./gui-intelligence/lead-interface-audit");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -111,6 +112,18 @@ app.post("/api/gui/intelligence/snapshot", requireApiKey, guiSnapshotRateLimit, 
   try {
     const snapshot = normalizeSnapshot(req.body);
     return res.json({ ok: true, snapshot, requestId: req.requestId });
+  } catch (error) {
+    const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
+    const status = tooLarge ? 413 : 400;
+    return res.status(status).json(errorBody(error.code || "INVALID_GUI_SNAPSHOT", tooLarge ? "GUI snapshot exceeds limits" : "Invalid GUI snapshot", req.requestId));
+  }
+});
+
+// Deterministic, read-only lead-interface audit of a browser-produced semantic snapshot.
+app.post("/api/gui/intelligence/audit", requireApiKey, guiSnapshotRateLimit, (req, res) => {
+  try {
+    const audit = auditLeadInterface(req.body);
+    return res.json({ ok: true, audit, requestId: req.requestId });
   } catch (error) {
     const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
     const status = tooLarge ? 413 : 400;
