@@ -337,32 +337,52 @@ app.post("/api/telegram/send-photo", requireApiKey, async (req, res) => {
 });
 
 app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
-  res.sendStatus(200);
   try {
     const update = req.body || {};
     if (update.business_connection) {
       console.log(JSON.stringify({ event: "business_connection", id: update.business_connection.id, requestId: req.requestId }));
-      return;
+      return res.sendStatus(200);
     }
+
     const message = update.business_message;
-    if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) return;
-    const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
-    const claim = claimEvent(eventKey, { source: "telegram_business", businessConnectionId: message.business_connection_id, chatId: message.chat.id, messageId: message.message_id, customer: message.from?.id || null, message: message.text });
-    if (!claim.claimed) {
-      console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId }));
-      return;
+    if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) {
+      return res.sendStatus(200);
     }
+
+    const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
+    const claim = claimEvent(eventKey, {
+      source: "telegram_business",
+      businessConnectionId: message.business_connection_id,
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      customer: message.from?.id || null,
+      message: message.text
+    });
+
+    if (!claim.claimed) {
+      if (claim.item?.status === "completed") {
+        console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId }));
+        return res.sendStatus(200);
+      }
+      return res.status(503).json(errorBody("EVENT_IN_PROGRESS", "Event is already being processed; retry later", req.requestId));
+    }
+
     try {
       const result = await analyze(message.text, process.env.BUSINESS_NAME);
       const saved = updateLead(claim.item.id, { ...result.lead, reply: result.reply, status: "completed" });
       console.log(JSON.stringify({ event: "lead", id: saved.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
-      if (result.reply && String(process.env.AUTO_REPLY).toLowerCase() === "true") await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
+      if (result.reply && String(process.env.AUTO_REPLY).toLowerCase() === "true") {
+        await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
+      }
+      return res.sendStatus(200);
     } catch (error) {
       updateLead(claim.item.id, { status: "failed", error: error.message });
-      throw error;
+      console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, error: error.message }));
+      return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Business message processing failed; Telegram may retry", req.requestId));
     }
   } catch (error) {
-    console.error(JSON.stringify({ event: "business_webhook_error", requestId: req.requestId, error: error.message }));
+    console.error(JSON.stringify({ event: "business_webhook_persistence_failed", requestId: req.requestId, error: error.message }));
+    if (!res.headersSent) return res.status(503).json(errorBody("WEBHOOK_PERSISTENCE_FAILED", "Webhook event could not be persisted", req.requestId));
   }
 });
 
