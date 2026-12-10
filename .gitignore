@@ -17,6 +17,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Local Telegram Monitor data (encrypted records and key)
+/core/data/telegram-monitor/
+
 # SamuraiOS runtime logs
 *.log
 core/samuraios.log
