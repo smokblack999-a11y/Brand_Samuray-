@@ -39,6 +39,9 @@ jobs:
       - name: Install project dependencies
         run: npm ci
 
+      - name: Run GUI Intelligence unit tests
+        run: node --test gui-intelligence/*.test.js
+
       - name: Install isolated Playwright test runner
         run: npm install --no-save --package-lock=false @playwright/test@1.56.1
 
