@@ -8,7 +8,9 @@
 
 **CODE EXISTS**: append-only local JSONL incident journal, incident lifecycle reconstruction, duplicate-snapshot suppression, and protected incident-list endpoint.
 
-**NOT IMPLEMENTED**: scheduler, Telegram alerts, dashboard, production deployment, and live monitoring. No live end-to-end request has been run. GitHub Actions test jobs passed on commit `bd461064fd2bd18c9352514cd61ea4bf767cfa75` (Core CI and Core X22 CI); the Docker image build and Android Debug APK build/verification also passed. This does not verify a local Termux run, installation on a Samsung A54, or live provider/API behavior.
+**CODE EXISTS**: opt-in polling worker with immediate first check, bounded interval, overlap suppression, structured error reporting, and shutdown integration. It is disabled by default. Worker lifecycle and error behavior have unit tests; CI verification is pending for this branch.
+
+**NOT IMPLEMENTED**: Telegram alerts, dashboard, production deployment, and live monitoring validation. No live end-to-end request has been run. Earlier monitor CI and Android Debug APK build/verification passed on the parent feature branch; this does not verify a local Termux run, installation on a Samsung A54, or live provider/API behavior.
 
 ## Two independent sources
 
@@ -57,6 +59,22 @@ console.log(JSON.stringify(snapshot, null, 2));
 
 Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injectable for deterministic tests.
 
+
+## Opt-in polling worker
+
+The Core process can run a supervised in-process polling worker. It is disabled unless `GITHUB_RELIABILITY_POLLING_ENABLED=true` is set. When enabled, Core performs one check immediately after the HTTP server starts, then schedules checks at the configured interval. The default interval is five minutes; values are clamped to 30 seconds through one hour using `GITHUB_RELIABILITY_POLL_INTERVAL_MS`.
+
+The worker skips a timer tick while a previous check or journal write is still in flight, reports only a stable error code (not upstream error text), and stops its timer during SIGTERM/SIGINT shutdown. A check already in flight is not forcibly cancelled; the monitor's per-request timeout bounds upstream calls. The worker uses the existing JSONL journal and adds no package dependency. It remains single-process only; do not enable it on multiple Core replicas sharing the same journal.
+
+Example environment:
+
+```bash
+GITHUB_RELIABILITY_POLLING_ENABLED=true
+GITHUB_RELIABILITY_POLL_INTERVAL_MS=300000
+```
+
+Enabling polling causes outbound read-only requests to UptimeProject and GitHub Status API. Leave it disabled if outbound polling is not intended.
+
 ## Safety and limits
 
 - GET-only requests to fixed provider hosts.
@@ -75,5 +93,5 @@ Node.js 20+ is required for built-in Fetch and AbortController. Fetch is injecta
 
 1. Add HTTP integration tests for API-key rejection, rate limiting, response shape, and journal failure behavior.
 2. Run a local Core integration check with isolated `DATA_DIR` and test credentials; verify both protected routes and failure responses.
-3. Add a supervised scheduler with explicit shutdown and polling ownership; do not use an unmanaged background timer.
+3. Verify the opt-in polling worker under a controlled Core process, including graceful shutdown and the single-process deployment constraint.
 4. Add Telegram alerts with incident deduplication and recovery messages only after end-to-end delivery tests.
