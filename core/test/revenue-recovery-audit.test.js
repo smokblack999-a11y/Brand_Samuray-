@@ -53,6 +53,43 @@ test("uses exact SLA boundary as within SLA", () => {
   assert.equal(report.summary.responsesAfterSla, 0);
 });
 
+test("rejects unsupported currencies and non-ISO currency-shaped codes", () => {
+  assert.throws(
+    () => auditRevenueLeakage({ currency: "ZZZ", leads: [sample.leads[0]] }),
+    error => error.code === "INVALID_METRIC" && /ISO 4217/.test(error.message)
+  );
+  const report = auditRevenueLeakage({ currency: "KZT", leads: [sample.leads[0]] });
+  assert.equal(report.currency, "KZT");
+});
+
+test("rejects unapproved JSON fields and obvious direct identifiers", () => {
+  assert.throws(
+    () => auditRevenueLeakage({ ...sample, customerEmail: "person@example.com" }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("person@example.com")
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      currency: "USD",
+      leads: [{ ...sample.leads[0], phone: "+77001234567" }]
+    }),
+    error => error.code === "INVALID_METRIC" && /unsupported fields/.test(error.message)
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      currency: "USD",
+      leads: [{ ...sample.leads[0], id: "person@example.com" }]
+    }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("person@example.com")
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      ...sample,
+      assumptions: { grossProfitPerWin: 10, recoveryRatePct: 10, pilotFee: 1, operatingCost: 1, customerEmail: "person@example.com" }
+    }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("person@example.com")
+  );
+});
+
 test("rejects duplicate IDs, invalid outcomes, and response before creation", () => {
   assert.throws(() => auditRevenueLeakage({ ...sample, leads: [sample.leads[0], sample.leads[0]] }), e => e.code === "DUPLICATE_LEAD_ID");
   assert.throws(() => auditRevenueLeakage({ ...sample, leads: [{ ...sample.leads[0], outcome: "maybe" }] }), e => e.code === "INVALID_METRIC");
@@ -60,7 +97,7 @@ test("rejects duplicate IDs, invalid outcomes, and response before creation", ()
 });
 
 test("does not echo duplicate lead identifiers in validation errors", () => {
-  const sensitiveLookingId = "customer@example.com";
+  const sensitiveLookingId = "customer_example_com";
   assert.throws(
     () => auditRevenueLeakage({
       currency: "USD",
