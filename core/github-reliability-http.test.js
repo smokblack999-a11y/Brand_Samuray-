@@ -55,6 +55,7 @@ const { app } = require("./server");
 global.fetch = nativeFetch;
 
 const server = app.listen(0, "127.0.0.1");
+const listening = once(server, "listening");
 let baseUrl;
 
 async function request(pathname, apiKey) {
@@ -64,7 +65,7 @@ async function request(pathname, apiKey) {
 }
 
 test("GitHub infrastructure snapshot and incident HTTP routes enforce auth, persist evidence, fail closed and rate-limit", async () => {
-  await once(server, "listening");
+  await listening;
   baseUrl = "http://127.0.0.1:" + server.address().port;
   try {
     const unauthorized = await request("/api/infra/github/incidents", "wrong-key");
