@@ -13,6 +13,10 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { createGithubReliabilityMonitor } = require("./github-reliability");
+const githubReliabilityMonitor = createGithubReliabilityMonitor();
+const { createGithubReliabilityStore } = require("./github-reliability-store");
+const githubReliabilityStore = createGithubReliabilityStore();
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -74,9 +78,39 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const infraRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.INFRA_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.INFRA_RATE_LIMIT_MAX || 6)) });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
+app.get("/api/infra/github", requireApiKey, infraRateLimit, async (req, res) => {
+  try {
+    const reliability = await githubReliabilityMonitor.check();
+    let journal;
+    try {
+      const result = githubReliabilityStore.record(reliability);
+      journal = { state: "ok", recorded: result.recorded, duplicate: result.duplicate, activeIncident: result.active };
+    } catch (error) {
+      journal = { state: "error", code: error.code || "GITHUB_RELIABILITY_JOURNAL_FAILED" };
+    }
+    return res.status(journal.state === "ok" ? 200 : 503).json({
+      ok: journal.state === "ok", reliability, journal, requestId: req.requestId
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "github_reliability_check_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
+    return res.status(503).json(errorBody("GITHUB_RELIABILITY_CHECK_FAILED", "GitHub reliability data is unavailable", req.requestId));
+  }
+});
+
+app.get("/api/infra/github/incidents", requireApiKey, infraRateLimit, (req, res) => {
+  try {
+    const result = githubReliabilityStore.list(req.query.limit);
+    return res.json({ ok: true, ...result, requestId: req.requestId });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "github_reliability_journal_read_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
+    return res.status(503).json(errorBody(error.code || "GITHUB_RELIABILITY_JOURNAL_FAILED", "Incident history is unavailable", req.requestId));
+  }
+});
+
 app.get("/ready", (req, res) => {
   try {
     const current = stats();
@@ -368,16 +402,21 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
 
-const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
-server.requestTimeout = REQUEST_TIMEOUT_MS;
-server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
+function startServer() {
+  const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
-function shutdown(signal) {
-  console.log(JSON.stringify({ event: "shutdown", signal }));
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10000).unref();
+  function shutdown(signal) {
+    console.log(JSON.stringify({ event: "shutdown", signal }));
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+  return server;
 }
-process.once("SIGTERM", () => shutdown("SIGTERM"));
-process.once("SIGINT", () => shutdown("SIGINT"));
 
-module.exports = { app, server, analyze };
+const server = require.main === module ? startServer() : null;
+
+module.exports = { app, server, analyze, startServer };
