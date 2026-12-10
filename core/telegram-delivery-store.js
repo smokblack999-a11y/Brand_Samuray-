@@ -109,6 +109,8 @@ class TelegramDeliveryStore {
     return this.transaction(() => {
       const stamp = nowIso(now);
       const leaseUntil = now + this.leaseMs;
+      this.statements.expiredProcessing.run(stamp, now);
+      this.statements.expiredSending.run(stamp, now);
       const inserted = this.statements.insert.run(eventKey, leaseUntil, stamp, stamp);
       let item = this.statements.get.get(eventKey);
       if (Number(inserted.changes) === 1) return { claimed: true, item };
