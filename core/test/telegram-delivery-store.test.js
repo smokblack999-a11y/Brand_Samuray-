@@ -29,10 +29,12 @@ test("SQLite claim is unique and duplicate updates cannot claim twice", t => {
 test("analysis failure is retryable, but send ambiguity is quarantined", t => {
   const store = fixture(t);
   const eventKey = "telegram:bc:chat:2";
-  assert.equal(store.claim(eventKey, 1000).claimed, true);
-  store.markFailed(eventKey, "AI unavailable", 1001);
-  assert.equal(store.claim(eventKey, 1002).claimed, true);
-  store.markAnalyzed(eventKey, { leadId: "lead-2", reply: "Hello", autoReply: true }, 1003);
+  const first = store.claim(eventKey, 1000);
+  assert.equal(first.claimed, true);
+  store.markFailed(eventKey, "AI unavailable", first.claimToken, 1001);
+  const retry = store.claim(eventKey, 1002);
+  assert.equal(retry.claimed, true);
+  store.markAnalyzed(eventKey, { claimToken: retry.claimToken, leadId: "lead-2", reply: "Hello", autoReply: true }, 1003);
   store.markUnknown(eventKey, "request timed out", 1004);
   const duplicate = store.claim(eventKey, 1005);
   assert.equal(duplicate.claimed, false);
@@ -43,8 +45,8 @@ test("analysis failure is retryable, but send ambiguity is quarantined", t => {
 test("successful send transitions to sent and blocks duplicate delivery", t => {
   const store = fixture(t);
   const eventKey = "telegram:bc:chat:3";
-  store.claim(eventKey, 1000);
-  store.markAnalyzed(eventKey, { leadId: "lead-3", reply: "Hello", autoReply: true }, 1001);
+  const claim = store.claim(eventKey, 1000);
+  store.markAnalyzed(eventKey, { claimToken: claim.claimToken, leadId: "lead-3", reply: "Hello", autoReply: true }, 1001);
   store.markSent(eventKey, 1002);
   const duplicate = store.claim(eventKey, 1003);
   assert.equal(duplicate.claimed, false);
@@ -54,9 +56,9 @@ test("successful send transitions to sent and blocks duplicate delivery", t => {
 
 test("expired analysis lease is retryable; expired send lease becomes unknown", t => {
   const store = fixture(t, 1000);
-  store.claim("analysis-expired", 1000);
-  store.claim("send-expired", 1000);
-  store.markAnalyzed("send-expired", { leadId: "lead-4", reply: "Hello", autoReply: true }, 1000);
+  const analysisClaim = store.claim("analysis-expired", 1000);
+  const sendClaim = store.claim("send-expired", 1000);
+  store.markAnalyzed("send-expired", { claimToken: sendClaim.claimToken, leadId: "lead-4", reply: "Hello", autoReply: true }, 1000);
 
   const recovered = store.recoverExpired(2001);
   assert.equal(recovered.processingFailed, 1);
@@ -67,7 +69,21 @@ test("expired analysis lease is retryable; expired send lease becomes unknown", 
   assert.equal(store.claim("send-expired", 2002).claimed, false);
 });
 
-test("legacy reply_sending records import as unknown, never as retryable", t => {
+
+test("expired lease fences off a stale worker", t => {
+  const store = fixture(t, 1000);
+  const oldClaim = store.claim("fenced-event", 1000);
+  const newClaim = store.claim("fenced-event", 2001);
+  assert.equal(newClaim.claimed, true);
+  assert.notEqual(oldClaim.claimToken, newClaim.claimToken);
+  assert.throws(
+    () => store.markAnalyzed("fenced-event", { claimToken: oldClaim.claimToken, reply: "stale", autoReply: true }, 2002),
+    /lease was lost/
+  );
+  store.markAnalyzed("fenced-event", { claimToken: newClaim.claimToken, reply: null, autoReply: false }, 2003);
+  assert.equal(store.get("fenced-event").state, "completed");
+});
+\ntest("legacy reply_sending records import as unknown, never as retryable", t => {
   const store = fixture(t);
   const imported = store.importLegacy([
     { id: "old-1", eventKey: "legacy-sending", status: "reply_sending", reply: "Hello" },
