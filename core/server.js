@@ -419,9 +419,13 @@ function startServer() {
 
   function shutdown(signal) {
     console.log(JSON.stringify({ event: "shutdown", signal }));
-    githubReliabilityWorker.stop();
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(1), 10000).unref();
+    const forceExit = setTimeout(() => process.exit(1), 10000);
+    forceExit.unref();
+    const closeServer = () => server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+    void githubReliabilityWorker.stopAndWait().then(closeServer, closeServer);
   }
   process.once("SIGTERM", () => shutdown("SIGTERM"));
   process.once("SIGINT", () => shutdown("SIGINT"));
