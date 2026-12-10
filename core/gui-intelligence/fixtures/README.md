@@ -27,6 +27,7 @@ You can also open `name-description-browser-tests.html` directly in a browser, b
 - Chromium: 141.0.7390.37 — **23/23 assertions passed**
 - Firefox: 142.0.1 — **23/23 assertions passed**
 - CI result: **2 browser tests passed**
+- The workflow also runs the GUI Intelligence Node unit tests before installing browsers.
 
 This verifies only the 23 focused fixtures against the vendored WhatSock 2.64 prototype in the browser versions above. It is not a general conformance result.
 
