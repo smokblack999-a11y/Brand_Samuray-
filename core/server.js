@@ -122,7 +122,13 @@ app.post("/api/revenue-recovery/audit", requireApiKey, leadRateLimit, (req, res)
       error.code = "INVALID_METRIC";
       throw error;
     }
-    const hasCsv = typeof body.csv === "string";
+    const hasCsvField = Object.prototype.hasOwnProperty.call(body, "csv");
+    if (hasCsvField && typeof body.csv !== "string") {
+      const error = new Error("csv must be a string");
+      error.code = "INVALID_CSV";
+      throw error;
+    }
+    const hasCsv = hasCsvField;
     if (hasCsv && Object.prototype.hasOwnProperty.call(body, "leads")) {
       const error = new Error("Provide either csv or leads, not both");
       error.code = "INVALID_METRIC";
