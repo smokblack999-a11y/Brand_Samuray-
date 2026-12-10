@@ -36,4 +36,4 @@ jobs:
       - name: Run real-browser integration tests
         env:
           GUI_INTELLIGENCE_BUNDLE: test/browser/gui-intelligence.bundle.js
-        run: node test/browser/gui-intelligence.browser.test.js
+        run: node test/browser/gui-intelligence.browser-runner.cjs
