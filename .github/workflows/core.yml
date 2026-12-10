@@ -2,7 +2,7 @@ name: SamuraiOS Core CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "feat/revenue-recovery-commercial-hardening-v1" ]
     paths:
       - 'core/**'
       - 'docker-compose.yml'
@@ -65,6 +65,8 @@ jobs:
           node --check dual-ai/store.js
           node --check dual-ai/engine.js
           node --check agent-control.js
+          node --check revenue-recovery/currency-codes.js
+          node --check revenue-recovery/audit.js
 
       - name: Unit tests
         run: npm test
