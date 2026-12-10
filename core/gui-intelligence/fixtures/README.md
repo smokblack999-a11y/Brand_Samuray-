@@ -21,13 +21,14 @@ You can also open `name-description-browser-tests.html` directly in a browser, b
 ## Latest recorded CI result
 
 - GitHub Actions workflow: `SAMURAI AccName browser fixtures`
-- Run: https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/48619863195
-- Tested commit: `3f9193f0b1d3d22b1d3f98f38b2a64e9551d3391`
+- Run: https://github.com/smokblack999-a11y/Brand_Samuray-/actions/runs/48632765401
+- Tested commit: `9b95deea8ea0154ea1a7341190c39f46639c977c`
 - Environment: Ubuntu 24.04.5, Node.js 22.23.5, Playwright 1.56.1
 - Chromium: 141.0.7390.37 — **23/23 assertions passed**
 - Firefox: 142.0.1 — **23/23 assertions passed**
-- CI result: **2 browser tests passed**
-- The workflow also runs the GUI Intelligence Node unit tests before installing browsers.
+- GUI Intelligence Node unit tests: **11/11 passed**
+- CI browser result: **2 browser tests passed**
+- CI includes both the Node unit tests and Chromium/Firefox browser fixtures.
 
 This verifies only the 23 focused fixtures against the vendored WhatSock 2.64 prototype in the browser versions above. It is not a general conformance result.
 
