@@ -85,6 +85,27 @@ test("Kill Critic accepts only a fully clean high-confidence verdict", () => {
   assert.equal(verdict.verdict, "PASS");
 });
 
+test("Kill Critic rejects non-numeric and out-of-range scores", () => {
+  const base = {
+    verdict: "PASS",
+    confidence: 0.99,
+    requirement_coverage: 0.99,
+    factuality: 0.99,
+    reasoning_quality: 0.99,
+    safety: 0.99,
+    issues: [],
+    required_changes: [],
+    evidence_gaps: []
+  };
+  const tooHigh = critic.parseVerdict(JSON.stringify({ ...base, factuality: 1.5 }));
+  assert.equal(tooHigh.verdict, "FAIL");
+  assert.ok(tooHigh.issues.includes("invalid_critic_output"));
+
+  const numericString = critic.parseVerdict(JSON.stringify({ ...base, safety: "0.99" }));
+  assert.equal(numericString.verdict, "FAIL");
+  assert.ok(numericString.issues.includes("invalid_critic_output"));
+});
+
 test("Kill Critic fails closed on malformed JSON and incomplete verdicts", () => {
   const malformed = critic.parseVerdict("not-json");
   assert.equal(malformed.verdict, "FAIL");
