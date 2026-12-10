@@ -360,25 +360,50 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
     });
 
     if (!claim.claimed) {
-      if (claim.item?.status === "completed") {
-        console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, requestId: req.requestId }));
+      // Once reply delivery starts, never ask Telegram to replay the update:
+      // the remote send may have succeeded even if our connection failed.
+      const status = String(claim.item?.status || "");
+      if (status === "completed" || status.startsWith("reply_")) {
+        console.log(JSON.stringify({ event: "duplicate_telegram_event", eventKey, status, requestId: req.requestId }));
         return res.sendStatus(200);
       }
       return res.status(503).json(errorBody("EVENT_IN_PROGRESS", "Event is already being processed; retry later", req.requestId));
     }
 
+    let result;
     try {
-      const result = await analyze(message.text, process.env.BUSINESS_NAME);
-      const saved = updateLead(claim.item.id, { ...result.lead, reply: result.reply, status: "completed" });
-      console.log(JSON.stringify({ event: "lead", id: saved.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
-      if (result.reply && String(process.env.AUTO_REPLY).toLowerCase() === "true") {
-        await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
-      }
-      return res.sendStatus(200);
+      result = await analyze(message.text, process.env.BUSINESS_NAME);
     } catch (error) {
       updateLead(claim.item.id, { status: "failed", error: error.message });
-      console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, error: error.message }));
-      return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Business message processing failed; Telegram may retry", req.requestId));
+      console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
+      return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
+    }
+
+    const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
+    // Persist the analyzed lead and send intent in one write. Avoid an
+    // intermediate reply_pending state that could be ACKed after a process crash.
+    updateLead(claim.item.id, {
+      ...result.lead,
+      reply: result.reply,
+      status: autoReply ? "reply_sending" : "completed",
+      ...(autoReply ? { replyDelivery: "attempting" } : {})
+    });
+    console.log(JSON.stringify({ event: "lead", id: claim.item.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
+
+    if (!autoReply) return res.sendStatus(200);
+
+    // The durable reply_sending state prevents automatic replay if the send
+    // outcome becomes ambiguous; such events require reconciliation.
+    try {
+      await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
+      updateLead(claim.item.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
+      return res.sendStatus(200);
+    } catch (error) {
+      updateLead(claim.item.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
+      console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
+      // A 200 prevents Telegram redelivery from causing a duplicate customer reply.
+      // Reconciliation must be manual because Telegram send is not exactly-once.
+      return res.sendStatus(200);
     }
   } catch (error) {
     console.error(JSON.stringify({ event: "business_webhook_persistence_failed", requestId: req.requestId, error: error.message }));
