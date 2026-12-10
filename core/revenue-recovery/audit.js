@@ -5,7 +5,7 @@ const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const OUTCOMES = new Set(["open", "won", "lost"]);
 const REQUIRED_CSV_COLUMNS = ["lead_id", "created_at", "first_response_at", "outcome"];
 const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
-const ALLOWED_INPUT_KEYS = new Set(["currency", "slaMinutes", "assumptions", "leads"]);
+const ALLOWED_INPUT_KEYS = new Set(["currency", "slaMinutes", "assumptions", "leads", "csv"]);
 const ALLOWED_LEAD_KEYS = new Set(["id", "createdAt", "firstResponseAt", "outcome", "sourceRow"]);
 const ALLOWED_ASSUMPTION_KEYS = new Set(["grossProfitPerWin", "recoveryRatePct", "pilotFee", "operatingCost", "measurementDays"]);
 
