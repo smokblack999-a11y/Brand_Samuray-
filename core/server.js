@@ -116,6 +116,12 @@ app.post("/api/revenue-recovery/audit", requireApiKey, leadRateLimit, (req, res)
       error.code = "INVALID_METRIC";
       throw error;
     }
+    const allowedFields = ["currency", "slaMinutes", "assumptions", "csv", "leads"];
+    if (Object.keys(body).some((key) => !allowedFields.includes(key))) {
+      const error = new Error("request contains unsupported fields");
+      error.code = "INVALID_METRIC";
+      throw error;
+    }
     const hasCsv = typeof body.csv === "string";
     if (hasCsv && Object.prototype.hasOwnProperty.call(body, "leads")) {
       const error = new Error("Provide either csv or leads, not both");
