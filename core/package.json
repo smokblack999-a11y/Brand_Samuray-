@@ -6,9 +6,10 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "test": "node --test && node --test quality-gain/*.test.js",
     "verify-config": "node scripts/verify-config.js",
-    "set-webhook": "node scripts/set-webhook.js"
+    "set-webhook": "node scripts/set-webhook.js",
+    "quality-gate": "node quality-gain/cli.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
