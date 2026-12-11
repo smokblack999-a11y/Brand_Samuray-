@@ -69,3 +69,11 @@ The Core server must not fetch arbitrary customer URLs. The browser runtime owns
 - VERIFIED: 23/23 focused browser fixtures passed in Chromium and Firefox in run 48654421656. A fresh browser run for the final false-positive refinement is still in progress (run 48654897736).
 - BLOCKED for production deployment pending dependency remediation: read-only npm audit reported 2 high-severity findings, `ethers` (direct) and transitive `ws`; the audit metadata indicates a major-version change for the suggested ethers fix. No forced downgrade or dependency mutation was applied.
 - NOT IMPLEMENTED: browser collector/extension, customer report UI, authorized live-site pilot, payment, recurring monitoring.
+
+## Android capture integration status
+
+- CODE EXISTS in the separate Android bridge PR #250: on-demand, read-only Chrome/Samsung Internet accessibility-tree capture, in-memory only, with editable/password redaction and bounded traversal.
+- CODE EXISTS on branch `feat/samurai-android-audit-adapter-v1-20261211`: strict adapter from `android-accessibility-1.0` to the Core semantic snapshot contract, plus a protected Android audit endpoint.
+- NOT IMPLEMENTED: Android app button/transport that explicitly submits the captured snapshot to the new endpoint. The bridge currently displays and retains the snapshot locally only.
+- NOT VERIFIED: physical Samsung Galaxy A54 capture quality, role mapping coverage, and end-to-end audit submission.
+- Important limitation: Android accessibility nodes are not a browser DOM. Unknown roles are excluded rather than guessed; the resulting audit can miss links and browser-specific controls.
