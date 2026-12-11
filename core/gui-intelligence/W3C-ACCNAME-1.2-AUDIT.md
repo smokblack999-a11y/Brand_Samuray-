@@ -5,14 +5,14 @@ Status: Working Draft, not a Recommendation. This repository does not claim full
 
 | Draft requirement / area | Current implementation | Status |
 |---|---|---|
-| Name from author / content / prohibited roles | Delegated to WhatSock prototype 2.64; no complete role-table conformance proof | PARTIAL |
-| aria-labelledby ordered IDREF recursion | Prototype contains recursive reference handling; focused local tests cover basic IDREF precedence, not full recursive cases | PARTIAL |
-| Cycles / repeated-node protection | Prototype contains traversal protection; dedicated W3C-derived cycle fixtures still required | CODE EXISTS; NOT FULLY VERIFIED |
-| Hidden referenced subtree exceptions | Prototype includes hidden/labelled-by handling; all 1.2 edge cases are not verified | PARTIAL |
-| aria-describedby description recursion | Prototype computes descriptions; fallback resolves IDREFs in order; complete precedence and recursion still need conformance tests | PARTIAL |
+| Name from author / content / prohibited roles | Delegated to WhatSock prototype 2.64; presentation-role prohibition has Chromium/Firefox fixture; complete role-table proof absent | PARTIAL; ONE ROLE BROWSER-TESTED |
+| aria-labelledby ordered IDREF recursion | Prototype contains recursive reference handling; ordered IDREF and cycle fixtures pass in Chromium/Firefox | PARTIAL; SELECTED CASES BROWSER-TESTED |
+| Cycles / repeated-node protection | Two-node cyclic IDREF fixture terminates and preserves reachable label text in Chromium/Firefox | CODE EXISTS; SELECTED CYCLE CASE BROWSER-TESTED |
+| Hidden referenced subtree exceptions | Directly referenced hidden label fixture passes in Chromium/Firefox; nested hidden-subtree exceptions remain unverified | PARTIAL; BASIC CASE BROWSER-TESTED |
+| aria-describedby description recursion | ShadowRoot-scoped description lookup is browser-tested; recursive description and full precedence matrix remain unverified | PARTIAL |
 | aria-description | Prototype and fallback include aria-description; fallback precedence tests exist | CODE EXISTS; PARTIAL |
 | Host-language labels / alt / title | Prototype implements host-language text alternatives; full host-language matrix not verified | PARTIAL |
-| CSS ::before / ::after / ::marker | Prototype has pseudo-element text hooks; behavior depends on browser style APIs | PARTIAL; BROWSER TESTS REQUIRED |
+| Embedded controls | Embedded textbox value in a referenced label fixture passes in Chromium/Firefox; combobox/listbox/range cases remain unverified | PARTIAL; ONE CONTROL TYPE BROWSER-TESTED |
 | Open ShadowRoot inventory | Composed-tree layer traverses open Shadow Roots | CODE EXISTS; UNIT TESTED |
 | Assigned slot inventory | Composed-tree layer traverses assigned slot elements | CODE EXISTS; UNIT TESTED |
 | ShadowRoot-scoped IDREF lookup | Adapter supplies a tree-scope context; fallback name/description IDREF lookup also uses that context | CODE EXISTS; UNIT TESTED |
