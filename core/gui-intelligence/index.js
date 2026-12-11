@@ -211,5 +211,6 @@ function analyzeDocument(doc, options = {}) {
 }
 
 const { auditLeadInterface } = require("./lead-interface-audit");
+const { normalizeAndroidAccessibilitySnapshot } = require("./android-accessibility-adapter");
 
-module.exports = { analyzeElement, analyzeDocument, inferRole, isHidden, auditLeadInterface };
+module.exports = { analyzeElement, analyzeDocument, inferRole, isHidden, auditLeadInterface, normalizeAndroidAccessibilitySnapshot };
