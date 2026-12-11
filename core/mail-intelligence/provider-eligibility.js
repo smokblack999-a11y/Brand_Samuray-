@@ -59,7 +59,7 @@ function getProtocolReadiness(protocols = {}) {
   const usable = entry => Boolean(entry && entry.server && entry.status &&
     !String(entry.status).includes("not_documented"));
   if (usable(imap) && usable(smtp)) return "IMAP_AND_SMTP_SETTINGS_DOCUMENTED";
-  if ((imap && !imap.server) || (smtp && !smtp.server)) return "PROTOCOL_HOST_UNRESOLVED";
+  if ([imap, smtp].some(entry => entry && String(entry.status || "").includes("host_unresolved"))) return "PROTOCOL_HOST_UNRESOLVED";
   if (usable(imap) || usable(smtp)) return "PARTIAL_PROTOCOL_SETTINGS";
   return "PROTOCOL_SETTINGS_NOT_DOCUMENTED";
 }
@@ -81,6 +81,7 @@ function evaluateProvider(provider, options = {}) {
     sourceStatus: Array.isArray(provider.sourceUrls) && provider.sourceUrls.length
       ? "SOURCE_URLS_RECORDED"
       : "NO_SOURCE_URLS",
+    sourceAuthority: "NOT_NORMALIZED_PER_URL",
     sourceCount: Array.isArray(provider.sourceUrls) ? provider.sourceUrls.length : 0,
     sources: Array.isArray(provider.sourceUrls) ? provider.sourceUrls : [],
     evidenceDetail: provider.newMailbox.detail || null,
