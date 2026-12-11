@@ -46,3 +46,6 @@ Thumbs.db
 
 # Generated reports
 **/build/reports/
+
+# SAMURAI Mail Intelligence runtime database
+core/mail-intelligence/data/

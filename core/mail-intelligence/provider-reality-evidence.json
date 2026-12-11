@@ -1,0 +1,537 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-09",
+  "method": "Manual review of provider help pages, account-creation guidance and published mail-client settings. No account creation, login, SMTP/IMAP connection, mailbox probing or domain-ownership claim was performed.",
+  "sourceListProvenance": "unknown",
+  "interpretation": {
+    "newMailboxStatus": {
+      "closed_to_new_users": "Provider says new mailbox creation is no longer offered to new users.",
+      "existing_account_required": "Only people who already have a provider email account can create additional addresses.",
+      "provider_customer_required": "A qualifying provider subscription or customer account is required.",
+      "legacy_existing_only": "Existing addresses continue to be supported, but new addresses on this legacy suffix are not documented as available.",
+      "discontinued": "Provider has ended the email service for this suffix/service.",
+      "migration_deadline_passed": "A time-limited migration/reactivation path for existing accounts has passed; individual mailbox state is not determined.",
+      "open_signup_documented": "Provider publicly documents a current new-account registration path.",
+      "paid_signup_other_suffix": "New paid signups are documented, but the requested suffix is not confirmed as a primary registration suffix.",
+      "unknown": "Available public evidence does not establish whether new addresses can be created."
+    },
+    "protocolStatus": "Published client settings prove only that the provider documents a protocol configuration; they do not prove live server reachability or mailbox credentials.",
+    "dnsStatus": "All 18 entries had MX, SPF TXT and DMARC TXT records in the earlier read-only DNS snapshot. That does not prove new-account registration or mailbox existence."
+  },
+  "providers": [
+    {
+      "domain": "comcast.net",
+      "provider": "Comcast / Xfinity",
+      "country": "US",
+      "newMailbox": {
+        "status": "closed_to_new_users",
+        "detail": "Xfinity states that new comcast.net email accounts cannot be created since June 2024. Existing users may continue using existing mailboxes."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.comcast.net",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.comcast.net",
+          "port": 587,
+          "security": "TLS/STARTTLS"
+        },
+        "pop": {
+          "status": "officially_documented",
+          "server": "pop3.comcast.net",
+          "port": 995,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.xfinity.com/support/articles/account-email-information",
+        "https://www.xfinity.com/support/articles/email-client-programs-with-xfinity-email"
+      ]
+    },
+    {
+      "domain": "btinternet.com",
+      "provider": "BT Email",
+      "country": "GB",
+      "newMailbox": {
+        "status": "existing_account_required",
+        "detail": "BT withdrew creation of a first BT Email address in October 2022. Existing BT Email holders on eligible Standard/Premium products may create additional addresses."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "mail.btinternet.com",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "mail.btinternet.com",
+          "port": 465,
+          "security": "SSL/TLS"
+        },
+        "pop": {
+          "status": "officially_documented",
+          "server": "mail.btinternet.com",
+          "port": 995,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.bt.com/help/email/manage-email-account/account-set-up/how-do-i-create-and-activate-a-new-bt-email-address-",
+        "https://www.bt.com/help/email/manage-email-account/manual-settings/what-are-the-settings-for-outgoing-and-incoming-bt-email-servers"
+      ]
+    },
+    {
+      "domain": "earthlink.net",
+      "provider": "EarthLink",
+      "country": "US",
+      "newMailbox": {
+        "status": "unknown",
+        "detail": "Current official support documents client settings, but the reviewed sources do not establish whether a new earthlink.net mailbox can currently be purchased or opened."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.earthlink.net",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtpauth.earthlink.net",
+          "port": 587,
+          "security": "STARTTLS"
+        }
+      },
+      "sourceUrls": [
+        "https://help.earthlink.net/portal/en/kb/articles/email-server-settings",
+        "https://help.earthlink.net/portal/en/kb/articles/earthlink-email-faq-update"
+      ]
+    },
+    {
+      "domain": "sfr.fr",
+      "provider": "SFR",
+      "country": "FR",
+      "newMailbox": {
+        "status": "provider_customer_required",
+        "detail": "SFR's instructions allow SFR Mobile and SFR Box customers to create mailboxes through their customer account. Mobile customers are limited to one @sfr.fr address plus up to four aliases."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.sfr.fr",
+          "port": 993,
+          "security": "TLS 1.2/1.3 or SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.sfr.fr",
+          "port": 465,
+          "security": "SSL/TLS",
+          "alternativePort": 587,
+          "alternativeSecurity": "STARTTLS"
+        }
+      },
+      "sourceUrls": [
+        "https://assistance.sfr.fr/sfrmail-appli/sfrmail/creer-supprimer-adresse-email-sfr.html",
+        "https://assistance.sfr.fr/sfrmail-appli/sfrmail/configurer-messagerie-recevoir-email-sfr.html"
+      ]
+    },
+    {
+      "domain": "roadrunner.com",
+      "provider": "Roadrunner / Spectrum legacy email",
+      "country": "US",
+      "newMailbox": {
+        "status": "legacy_existing_only",
+        "detail": "Spectrum says its email service is unavailable to new customers. Its current help pages still document existing legacy roadrunner.com mailboxes and account management; they do not establish that a new @roadrunner.com address can be allocated."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented_host_unresolved",
+          "server": null,
+          "port": 993,
+          "security": "SSL/TLS",
+          "note": "Spectrum publishes IMAP port/security and says hostnames vary by legacy domain, but its public text does not unambiguously map roadrunner.com to a specific host."
+        },
+        "smtp": {
+          "status": "officially_documented_host_unresolved",
+          "server": null,
+          "port": 587,
+          "security": "SSL/TLS",
+          "note": "Spectrum publishes SMTP port/security and says hostnames vary by legacy domain, but its public text does not unambiguously map roadrunner.com to a specific host."
+        }
+      },
+      "sourceUrls": [
+        "https://www.spectrum.net/support/internet/create-spectrum-email-account",
+        "https://www.spectrum.net/support/internet/email-settings/"
+      ]
+    },
+    {
+      "domain": "telia.com",
+      "provider": "Telia",
+      "country": "SE",
+      "newMailbox": {
+        "status": "closed_to_new_users",
+        "detail": "Telia's current support says new Webmail accounts cannot be created since 1 October 2025. Existing service requires a qualifying Telia basic service and is charged at SEK 9/month."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "mailin.telia.com",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "mailout.telia.com",
+          "port": 465,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.telia.se/support/appar-och-tjanster/guider/fragor-och-svar-om-telia-webmail"
+      ]
+    },
+    {
+      "domain": "sympatico.ca",
+      "provider": "Bell / Sympatico legacy email",
+      "country": "CA",
+      "newMailbox": {
+        "status": "closed_to_new_users",
+        "detail": "Bell support-community guidance says Bell stopped offering new email addresses in 2023. Existing Bell email users must maintain an eligible active Bell service; the current official settings page still documents existing Sympatico accounts."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.bell.net",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtphm.sympatico.ca",
+          "port": 587,
+          "security": "TLS/SSL"
+        }
+      },
+      "sourceUrls": [
+        "https://forum.bell.ca/t5/internet/how-can-i-create-my-bell-email-address/m-p/15313",
+        "https://support.bell.ca/internet/email/how-to-use-bell-mail"
+      ]
+    },
+    {
+      "domain": "orange.fr",
+      "provider": "Orange",
+      "country": "FR",
+      "newMailbox": {
+        "status": "provider_customer_required",
+        "detail": "Orange says additional addresses are available to holders of an Internet or Open contract; its support states up to nine additional mailboxes may be created."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.orange.fr",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.orange.fr",
+          "port": 465,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://assistance.orange.fr/article/creer-un-compte-utilisateur-ou-une-boite-mail-secondaire_72751",
+        "https://assistance.orange.fr/oid/964290"
+      ]
+    },
+    {
+      "domain": "free.fr",
+      "provider": "Free",
+      "country": "FR",
+      "newMailbox": {
+        "status": "provider_customer_required",
+        "detail": "Free states that Freebox subscribers can create multiple free @free.fr addresses from their subscriber area."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.free.fr",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.free.fr",
+          "port": 587,
+          "security": "STARTTLS",
+          "alternativePort": 465,
+          "alternativeSecurity": "SSL/TLS"
+        },
+        "pop": {
+          "status": "officially_documented",
+          "server": "pop.free.fr",
+          "port": 995,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://assistance.free.fr/articles/604",
+        "https://assistance.free.fr/articles/609"
+      ]
+    },
+    {
+      "domain": "skynet.be",
+      "provider": "Proximus / Skynet legacy email",
+      "country": "BE",
+      "newMailbox": {
+        "status": "legacy_existing_only",
+        "detail": "Proximus confirms existing @skynet.be addresses still work. Its documented new free-address creation path creates @proximus.be addresses, not new @skynet.be addresses."
+      },
+      "protocols": {
+        "imap": {
+          "status": "documented_in_provider_community",
+          "server": "imap.proximus.be",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "documented_in_provider_community",
+          "server": "relay.proximus.be",
+          "port": 587,
+          "security": "STARTTLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.proximus.be/support/en/personal/zwpr_support/scatr_internet/scatr_mail_web/scatr_mailbox_trouble/sfaqr_mail_global.html",
+        "https://nl.forum.proximus.be/internet-10/uitgaande-mails-met-thunderbird-59774"
+      ]
+    },
+    {
+      "domain": "ziggo.nl",
+      "provider": "Ziggo",
+      "country": "NL",
+      "newMailbox": {
+        "status": "provider_customer_required",
+        "detail": "Ziggo says customers with Internet can create up to six email addresses in Mijn Ziggo; telephone-only customers can create up to one."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.ziggo.nl",
+          "port": 993,
+          "security": "TLS/SSL"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.ziggo.nl",
+          "port": 587,
+          "security": "STARTTLS"
+        },
+        "pop": {
+          "status": "officially_documented",
+          "server": "pop.ziggo.nl",
+          "port": 995,
+          "security": "TLS/SSL"
+        }
+      },
+      "sourceUrls": [
+        "https://www.ziggo.nl/klantenservice/e-mail/e-mailadres-aanmaken",
+        "https://www.ziggo.nl/klantenservice/e-mail/serverinstellingen"
+      ]
+    },
+    {
+      "domain": "tele2.nl",
+      "provider": "Tele2 legacy email",
+      "country": "NL",
+      "newMailbox": {
+        "status": "discontinued",
+        "detail": "Tele2 announced that its Tele2/Versatel/Zonnet email service would end. The provider's forum information says stopped mailboxes can no longer send or receive; no current registration path exists."
+      },
+      "protocols": {},
+      "sourceUrls": [
+        "https://forum.tele2.nl/e-mail-350/tele2-e-mail-stopt-85398",
+        "https://www.odido.nl/emailstop"
+      ]
+    },
+    {
+      "domain": "videotron.ca",
+      "provider": "Videotron",
+      "country": "CA",
+      "newMailbox": {
+        "status": "unknown",
+        "detail": "Official support documents active Videotron mailboxes and client configuration, but the reviewed sources do not establish whether a new @videotron.ca mailbox is currently offered to new subscribers."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.videotron.ca",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.videotron.ca",
+          "port": 465,
+          "security": "SSL/TLS"
+        },
+        "pop": {
+          "status": "officially_documented",
+          "server": "pop.videotron.ca",
+          "port": 995,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.videotron.com/en/support/internet/email/configure-email",
+        "https://www.videotron.com/en/support/internet/email/pop-imap"
+      ]
+    },
+    {
+      "domain": "iprimus.com.au",
+      "provider": "iPrimus / Vocus legacy email",
+      "country": "AU",
+      "newMailbox": {
+        "status": "migration_deadline_passed",
+        "detail": "Existing eligible addresses were offered transfer to The Messaging Company. The stated signup deadline was 8 May 2026; reactivation was extended only to 14 August 2026, with unreactivated suspended accounts scheduled for deletion 90 days later. No new iPrimus mailbox signup is documented."
+      },
+      "protocols": {},
+      "sourceUrls": [
+        "https://themessaging.co/vocus/"
+      ]
+    },
+    {
+      "domain": "juno.com",
+      "provider": "Juno",
+      "country": "US",
+      "newMailbox": {
+        "status": "open_signup_documented",
+        "detail": "Juno continues to publish a free-email signup path requiring a new Juno Member ID. Its current signup page requests mobile-number verification."
+      },
+      "protocols": {
+        "pop": {
+          "status": "officially_documented",
+          "server": "pop.juno.com",
+          "security": "SSL recommended; published setup guide lists POP3"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.juno.com",
+          "security": "SSL recommended; published setup guide lists SMTP"
+        },
+        "imap": {
+          "status": "not_documented_in_official_setup_guide"
+        }
+      },
+      "sourceUrls": [
+        "https://www.juno.com/freeemail",
+        "https://help.juno.com/support/guide/email.html",
+        "https://help.juno.com/support/email/email-setup.html"
+      ]
+    },
+    {
+      "domain": "neuf.fr",
+      "provider": "Neuf / SFR legacy email",
+      "country": "FR",
+      "newMailbox": {
+        "status": "legacy_existing_only",
+        "detail": "SFR's official mail-client instructions explicitly continue to support existing @neuf.fr mailboxes via SFR servers. New account creation guidance describes @sfr.fr accounts, not new @neuf.fr registrations."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imap.sfr.fr",
+          "port": 993,
+          "security": "TLS 1.2/1.3 or SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtp.sfr.fr",
+          "port": 465,
+          "security": "SSL/TLS",
+          "alternativePort": 587,
+          "alternativeSecurity": "STARTTLS"
+        }
+      },
+      "sourceUrls": [
+        "https://assistance.sfr.fr/sfrmail-appli/sfrmail/configurer-messagerie-recevoir-email-sfr.html",
+        "https://assistance.sfr.fr/sfrmail-appli/sfrmail/creer-supprimer-adresse-email-sfr.html"
+      ]
+    },
+    {
+      "domain": "bluewin.ch",
+      "provider": "Bluewin / Swisscom",
+      "country": "CH",
+      "newMailbox": {
+        "status": "open_signup_documented",
+        "detail": "Swisscom documents free Bluewin E-Mail light registration for people without a Swisscom Login. One address and 1 GB are included in the light tier."
+      },
+      "protocols": {
+        "imap": {
+          "status": "officially_documented",
+          "server": "imaps.bluewin.ch",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "officially_documented",
+          "server": "smtpauths.bluewin.ch",
+          "port": 465,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://www.swisscom.ch/en/residential/internet-subscription/bluewin-email.html",
+        "https://www.swisscom.ch/en/residential/help/e-mail/subscription-account.html",
+        "https://www.swisscom.ch/en/residential/help/e-mail/setup.html"
+      ]
+    },
+    {
+      "domain": "posteo.de",
+      "provider": "Posteo",
+      "country": "DE",
+      "newMailbox": {
+        "status": "paid_signup_other_suffix",
+        "detail": "Posteo is not free; current signup guidance reports EUR 1/month and lists posteo.com, posteo.us and posteo.net as primary signup suffixes. The reviewed evidence does not confirm @posteo.de as a selectable primary suffix for a new account; treat this exact domain as a legacy/alias-domain candidate until confirmed by Posteo."
+      },
+      "protocols": {
+        "imap": {
+          "status": "documented_by_independent_guides",
+          "server": "posteo.de",
+          "port": 993,
+          "security": "SSL/TLS"
+        },
+        "smtp": {
+          "status": "documented_by_independent_guides",
+          "server": "posteo.de",
+          "port": 465,
+          "security": "SSL/TLS"
+        }
+      },
+      "sourceUrls": [
+        "https://emails.help/posteo/sign-up",
+        "https://emails.help/posteo",
+        "https://posteo.de"
+      ]
+    }
+  ],
+  "unresolvedNames": [
+    {
+      "name": "KPN",
+      "reason": "Provider name supplied without an email domain; no domain was inferred."
+    },
+    {
+      "name": "Virgin Media",
+      "reason": "Provider name supplied without an email domain; no domain was inferred."
+    },
+    {
+      "name": "Arcor",
+      "reason": "Provider name supplied without an email domain; no domain was inferred."
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+name: SAMURAI Mail Intelligence V1
+
+on:
+  push:
+    branches: [feat/samurai-mail-intelligence-v1]
+    paths:
+      - "core/mail-intelligence/**"
+      - ".github/workflows/mail-intelligence.yml"
+      - "core/server.js"
+      - ".gitignore"
+  pull_request:
+    paths:
+      - "core/mail-intelligence/**"
+      - ".github/workflows/mail-intelligence.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mail-intelligence-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install existing Core dependencies
+        working-directory: core
+        run: npm ci
+      - name: Run existing Core regression suite
+        working-directory: core
+        run: npm test
+      - name: Run Mail Intelligence tests
+        run: node --test core/mail-intelligence/test/*.test.js
