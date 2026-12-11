@@ -84,14 +84,19 @@ class SamuraiAccessibilityService : AccessibilityService() {
             val editable = node.isEditable
             val password = node.isPassword || className.contains("Password", ignoreCase = true)
             val sensitive = editable || password
+            val rawText = safe(node.text?.toString(), 300)
+            val rawDescription = safe(node.contentDescription?.toString(), 300)
+            // Never transmit editable/password values. Keep a distinct contentDescription
+            // because Android/browser adapters may expose the control's actual label there.
+            val safeDescription = if (sensitive && rawDescription == rawText) "" else rawDescription
 
             nodes.put(JSONObject()
                 .put("className", className)
                 .put("role", inferRole(className, node))
                 .put("packageName", safe(node.packageName?.toString(), 120))
                 .put("viewId", safe(node.viewIdResourceName, 180))
-                .put("text", if (sensitive) "" else safe(node.text?.toString(), 300))
-                .put("contentDescription", if (sensitive) "" else safe(node.contentDescription?.toString(), 300))
+                .put("text", if (sensitive) "" else rawText)
+                .put("contentDescription", safeDescription)
                 .put("textRedacted", sensitive)
                 .put("password", password)
                 .put("editable", editable)
