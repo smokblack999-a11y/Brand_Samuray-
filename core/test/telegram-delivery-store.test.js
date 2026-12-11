@@ -9,7 +9,9 @@ const { TelegramDeliveryStore } = require("../telegram-delivery-store");
 
 function fixture(t, leaseMs = 1_000) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-delivery-"));
-  const store = new TelegramDeliveryStore({ dbPath: path.join(dir, "delivery.sqlite"), leaseMs });
+  const dbPath = path.join(dir, "delivery.sqlite");
+  const store = new TelegramDeliveryStore({ dbPath, leaseMs });
+  store.dbPath = dbPath;
   t.after(() => {
     store.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -140,14 +142,14 @@ test("SQLite delivery state survives closing and reopening the database", t => {
 
 test("lease heartbeat keeps a 65-second analysis owned by one worker", t => {
   const store = fixture(t, 30_000);
-  const other = new TelegramDeliveryStore({ dbPath: store.dbPath || path.join(os.tmpdir(), "unused.sqlite"), leaseMs: 30_000 });
-  // The same durable database is opened independently to model another Core worker.
-  other.close();
+  const other = new TelegramDeliveryStore({ dbPath: store.dbPath, leaseMs: 30_000 });
+  t.after(() => other.close());
+  // A second Core instance must not reclaim the event while the first lease is renewed.
   const eventKey = "long-analysis";
   const claim = store.claim(eventKey, 1000);
   assert.equal(store.renewLease(eventKey, claim.claimToken, 25_000), true);
   assert.equal(store.renewLease(eventKey, claim.claimToken, 49_000), true);
-  assert.equal(store.claim(eventKey, 66_000).claimed, false);
+  assert.equal(other.claim(eventKey, 66_000).claimed, false);
   store.markAnalyzed(eventKey, { claimToken: claim.claimToken, reply: null, autoReply: false }, 66_001);
   assert.equal(store.get(eventKey).state, "completed");
 });
