@@ -4,6 +4,7 @@ const { auditRevenueLeakage } = require("../revenue-recovery/audit");
 
 const SOURCES = new Set(["whatsapp", "telegram", "instagram", "phone", "website", "walk_in", "other"]);
 const SERVICE_TYPES = new Set(["detailing", "diagnostics", "maintenance", "repair", "tires", "bodywork", "wash", "other"]);
+const ALLOWED_AUTO_LEAD_KEYS = new Set(["id", "createdAt", "firstResponseAt", "outcome", "source", "serviceType", "sourceRow"]);
 
 function fail(message) {
   const error = new Error(message);
@@ -19,6 +20,11 @@ function normalizeCategory(value, allowed, field) {
   return normalized;
 }
 
+function coreLead(lead) {
+  const { source, serviceType, ...base } = lead;
+  return base;
+}
+
 function summarizeSegments(leads, field, allowed, currency, slaMinutes) {
   const groups = new Map();
   for (const lead of leads) {
@@ -29,7 +35,7 @@ function summarizeSegments(leads, field, allowed, currency, slaMinutes) {
 
   const result = {};
   for (const [key, items] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const report = auditRevenueLeakage({ currency, slaMinutes, leads: items });
+    const report = auditRevenueLeakage({ currency, slaMinutes, leads: items.map(coreLead) });
     result[key] = {
       totalLeads: report.summary.totalLeads,
       recordedFirstResponses: report.summary.recordedFirstResponses,
@@ -59,6 +65,9 @@ function auditAutoService(input) {
     if (!lead || typeof lead !== "object" || Array.isArray(lead)) {
       fail("leads[" + index + "] must be an object");
     }
+    if (Object.keys(lead).some((key) => !ALLOWED_AUTO_LEAD_KEYS.has(key))) {
+      fail("leads[" + index + "] contains unsupported fields; use only approved pseudonymous audit fields");
+    }
     return {
       ...lead,
       source: normalizeCategory(lead.source, SOURCES, "source"),
@@ -66,7 +75,7 @@ function auditAutoService(input) {
     };
   });
 
-  const overall = auditRevenueLeakage({ ...input, leads });
+  const overall = auditRevenueLeakage({ ...input, leads: leads.map(coreLead) });
   return {
     schemaVersion: "samurai.auto-service.revenue-audit.v1",
     vertical: "auto_service",

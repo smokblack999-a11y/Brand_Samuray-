@@ -23,7 +23,7 @@ L-002,2026-12-01T09:10:00Z,,lost,instagram,diagnostics
 - `service_type`: `detailing`, `diagnostics`, `maintenance`, `repair`, `tires`, `bodywork`, `wash`, or `other`.
 - Do not include names, phone numbers, emails, license plates, VINs, message text, or other direct identifiers.
 
-Extra CSV columns are ignored. Missing optional source/category fields default to `other`.
+Only the four required columns plus the optional `source` and `service_type` columns are accepted. Any other column is rejected before analysis; do not include personal data. Missing optional dimensions default to `other`. Lead IDs must contain only letters, numbers, `_` or `-`.
 
 ## Output
 

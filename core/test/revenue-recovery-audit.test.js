@@ -60,17 +60,51 @@ test("rejects duplicate IDs, invalid outcomes, and response before creation", ()
   assert.throws(() => auditRevenueLeakage({ ...sample, leads: [{ ...sample.leads[0], firstResponseAt: "2026-10-01T08:59:00Z" }] }), e => e.code === "INVALID_METRIC");
 });
 
-test("does not echo duplicate lead identifiers in validation errors", () => {
+test("rejects direct identifiers in lead IDs without echoing their values", () => {
   const sensitiveLookingId = "customer@example.com";
   assert.throws(
     () => auditRevenueLeakage({
       currency: "USD",
       leads: [
-        { id: sensitiveLookingId, createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" },
         { id: sensitiveLookingId, createdAt: "2026-10-01T09:00:00Z", firstResponseAt: null, outcome: "open" }
       ]
     }),
-    error => error.code === "DUPLICATE_LEAD_ID" && !error.message.includes(sensitiveLookingId)
+    error => error.code === "INVALID_METRIC" && !error.message.includes(sensitiveLookingId)
+  );
+});
+
+test("rejects unknown JSON fields and invalid currency-shaped codes", () => {
+  assert.throws(
+    () => auditRevenueLeakage({ ...sample, customerEmail: "private@example.com" }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("private@example.com")
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      currency: "USD",
+      leads: [{ ...sample.leads[0], phone: "+77001234567" }]
+    }),
+    error => error.code === "INVALID_METRIC" && /unsupported fields/.test(error.message)
+  );
+  assert.throws(
+    () => auditRevenueLeakage({
+      currency: "ZZZ",
+      leads: [sample.leads[0]]
+    }),
+    error => error.code === "INVALID_METRIC" && /ISO 4217/.test(error.message)
+  );
+  assert.equal(auditRevenueLeakage({ currency: "KZT", leads: [sample.leads[0]] }).currency, "KZT");
+});
+
+test("rejects unapproved assumption fields", () => {
+  assert.throws(
+    () => auditRevenueLeakage({
+      ...sample,
+      assumptions: {
+        grossProfitPerWin: 10, recoveryRatePct: 10, pilotFee: 1,
+        operatingCost: 1, customerEmail: "private@example.com"
+      }
+    }),
+    error => error.code === "INVALID_METRIC" && !error.message.includes("private@example.com")
   );
 });
 

@@ -106,7 +106,7 @@ app.post("/api/auto-service/revenue-audit", requireApiKey, leadRateLimit, (req, 
   try {
     const body = req.body || {};
     const payload = typeof body.csv === "string"
-      ? { ...body, leads: parseCsvLeads(body.csv) }
+      ? { ...body, leads: parseCsvLeads(body.csv, { includeSegments: true }) }
       : body;
     const report = auditAutoService(payload);
     return res.json({ ok: true, report, requestId: req.requestId });
