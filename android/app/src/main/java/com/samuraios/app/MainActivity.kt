@@ -260,10 +260,45 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("ПЕРЕДАТЬ И АУДИРОВАТЬ") { _, _ ->
                 outputText.text = "Отправка подтверждённого snapshot на Core..."
                 apiPost("/api/gui/intelligence/audit/android", raw) { result ->
-                    mainHandler.post { outputText.text = result }
+                    mainHandler.post { outputText.text = renderAccessibilityAuditResult(result) }
                 }
             }
             .show()
+    }
+
+    private fun renderAccessibilityAuditResult(raw: String): String {
+        if (raw.startsWith("ERROR:")) return raw
+        return try {
+            val root = JSONObject(raw)
+            if (!root.optBoolean("ok", false)) return "AUDIT FAILED\n$raw"
+            val audit = root.optJSONObject("audit") ?: return "AUDIT RESPONSE INVALID\n$raw"
+            val counts = audit.optJSONObject("severityCounts") ?: JSONObject()
+            val issues = audit.optJSONArray("issues")
+            val totalIssues = audit.optInt("issueCount", 0)
+            val builder = StringBuilder()
+            builder.append("SAMURAI LEAD INTERFACE AUDIT\n")
+            builder.append("Browser: ").append(root.optJSONObject("source")?.optString("packageName", "unknown")).append("\n")
+            builder.append("Controls checked: ").append(audit.optInt("auditedControls", 0)).append("\n")
+            builder.append("Heuristic score: ").append(audit.optInt("semanticHealthScore", 0)).append("/100\n")
+            builder.append("Issues: ").append(totalIssues)
+                .append(" · HIGH ").append(counts.optInt("high", 0))
+                .append(" · MEDIUM ").append(counts.optInt("medium", 0)).append("\n\n")
+            val shown = minOf(issues?.length() ?: 0, 30)
+            for (index in 0 until shown) {
+                val issue = issues?.optJSONObject(index) ?: continue
+                builder.append(index + 1).append(". [")
+                    .append(issue.optString("severity", "unknown").uppercase(Locale.ROOT))
+                    .append("] ").append(issue.optString("code", "issue")).append("\n")
+                builder.append("   Role: ").append(issue.optString("role", "unknown"))
+                    .append(" · ID: ").append(issue.optString("id", "—")).append("\n")
+                builder.append("   ").append(issue.optString("recommendation", "")).append("\n\n")
+            }
+            if (totalIssues > shown) builder.append("Показаны первые ").append(shown).append(" из ").append(totalIssues).append(" проблем.\n")
+            builder.append("\nОценка эвристическая: не прогнозирует конверсию и не подтверждает полное соответствие WCAG/W3C.")
+            builder.toString()
+        } catch (_: Exception) {
+            "AUDIT RESPONSE PARSE ERROR\n$raw"
+        }
     }
 
     private fun startCamera() {
