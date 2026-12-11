@@ -38,7 +38,7 @@ function main(argv) {
     const input = {
       currency,
       slaMinutes: slaRaw === null ? 5 : Number(slaRaw),
-      leads: parseCsvLeads(csv)
+      leads: parseCsvLeads(csv, { includeSegments: true })
     };
     if (assumptionsPath) input.assumptions = JSON.parse(fs.readFileSync(path.resolve(assumptionsPath), "utf8"));
     process.stdout.write(JSON.stringify(auditAutoService(input), null, 2) + "\n");
