@@ -60,7 +60,12 @@ function getProtocolReadiness(protocols = {}) {
   const usable = entry => Boolean(entry && entry.server && entry.status &&
     !String(entry.status).includes("not_documented"));
   if (usable(imap) && usable(smtp)) return "IMAP_AND_SMTP_SETTINGS_DOCUMENTED";
-  if ([imap, smtp].some(entry => entry && String(entry.status || "").includes("host_unresolved"))) return "PROTOCOL_HOST_UNRESOLVED";
+  const documented = entry => Boolean(entry && entry.status &&
+    !String(entry.status).includes("not_documented"));
+  if ([imap, smtp].some(entry => entry &&
+      (String(entry.status || "").includes("host_unresolved") || (documented(entry) && !entry.server)))) {
+    return "PROTOCOL_HOST_UNRESOLVED";
+  }
   if (usable(imap) || usable(smtp)) return "PARTIAL_PROTOCOL_SETTINGS";
   return "PROTOCOL_SETTINGS_NOT_DOCUMENTED";
 }
