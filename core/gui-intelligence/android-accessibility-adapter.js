@@ -81,8 +81,10 @@ function normalizeAndroidAccessibilitySnapshot(input) {
     const contentDescription = boundedString(node.contentDescription, 300, "contentDescription");
     const text = boundedString(node.text, 300, "text");
     const sensitive = textRedacted || password || editable;
-    const name = sensitive ? "" : (contentDescription || text);
-    const nameAttribute = sensitive ? "redacted" : contentDescription ? "contentDescription" : text ? "text" : "none";
+    // Editable/password values are never used as names. A distinct contentDescription
+    // may still be the control's accessible label and is shown to the user before upload.
+    const name = contentDescription || (sensitive ? "" : text);
+    const nameAttribute = contentDescription ? "contentDescription" : sensitive ? "redacted" : text ? "text" : "none";
     const className = boundedString(node.className, 120, "className");
     const classLeaf = className.split(/[.$]/).filter(Boolean).pop() || "android-node";
 
