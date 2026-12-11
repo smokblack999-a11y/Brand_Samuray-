@@ -12,6 +12,7 @@ Status: Working Draft, not a Recommendation. This repository does not claim full
 | aria-describedby description recursion | ShadowRoot-scoped description lookup is browser-tested; recursive description and full precedence matrix remain unverified | PARTIAL |
 | aria-description | Prototype and fallback include aria-description; fallback precedence tests exist | CODE EXISTS; PARTIAL |
 | Host-language labels / alt / title | Prototype implements host-language text alternatives; full host-language matrix not verified | PARTIAL |
+| CSS ::before / ::after / ::marker | Prototype has pseudo-element text hooks; behavior depends on browser style APIs | PARTIAL; BROWSER TESTS REQUIRED |
 | Embedded controls | Embedded textbox value in a referenced label fixture passes in Chromium/Firefox; combobox/listbox/range cases remain unverified | PARTIAL; ONE CONTROL TYPE BROWSER-TESTED |
 | Open ShadowRoot inventory | Composed-tree layer traverses open Shadow Roots | CODE EXISTS; UNIT TESTED |
 | Assigned slot inventory | Composed-tree layer traverses assigned slot elements | CODE EXISTS; UNIT TESTED |
