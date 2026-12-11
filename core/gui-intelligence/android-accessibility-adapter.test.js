@@ -95,7 +95,7 @@ test("rejects unsupported packages, malformed contracts, and inconsistent counts
   assert.throws(() => normalizeAndroidAccessibilitySnapshot(androidSnapshot([node({ enabled: "yes" })])), { code: "INVALID_ANDROID_ACCESSIBILITY_SNAPSHOT" });
 });
 
-test("rejects snapshots exceeding the 500-node bound", () => {
+test("rejects snapshots exceeding the 150-node transport bound", () => {
   const nodes = Array.from({ length: 151 }, () => node());
   assert.throws(() => normalizeAndroidAccessibilitySnapshot(androidSnapshot(nodes)), { code: "GUI_SNAPSHOT_TOO_LARGE" });
 });
