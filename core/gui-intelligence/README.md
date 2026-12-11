@@ -57,3 +57,9 @@ See `docs/SAMURAI_ACCNAME_1_2_COVERAGE.md` for the explicit coverage ledger.
 Core exposes the read-only endpoint `POST /api/gui/intelligence/audit`, protected by `X-API-Key` and the GUI snapshot rate limit. It accepts a browser-produced semantic snapshot; Core does not fetch customer URLs or interact with pages.
 
 See `docs/SAMURAI_LEAD_INTERFACE_AUDIT_PRODUCT_BRIEF.md` for the narrow commercial hypothesis and validation gates.
+
+## Android Accessibility Bridge adapter
+
+`normalizeAndroidAccessibilitySnapshot(input)` adapts the opt-in Android Accessibility Bridge V1 contract (`android-accessibility-1.0`) into the bounded Core GUI snapshot format. It accepts only Chrome and Samsung Internet snapshots, requires the bridge's read-only/untrusted markers, enforces the 500-node bound, and never uses text from editable or password nodes. Only recognized interactive roles are audited; unknown platform nodes are intentionally excluded to limit false positives.
+
+The protected endpoint `POST /api/gui/intelligence/audit/android` requires `X-API-Key` and the existing GUI rate limit. It processes a snapshot explicitly submitted by the client. It does not initiate Android capture, persist the snapshot, fetch a website, or perform UI actions. Android platform accessibility data is not equivalent to browser DOM or complete W3C AccName computation.
