@@ -74,6 +74,6 @@ The Core server must not fetch arbitrary customer URLs. The browser runtime owns
 
 - CODE EXISTS in the separate Android bridge PR #250: on-demand, read-only Chrome/Samsung Internet accessibility-tree capture, in-memory only, with editable/password redaction and bounded traversal.
 - CODE EXISTS on branch `feat/samurai-android-audit-adapter-v1-20261211`: strict adapter from `android-accessibility-1.0` to the Core semantic snapshot contract, plus a protected Android audit endpoint.
-- NOT IMPLEMENTED: Android app button/transport that explicitly submits the captured snapshot to the new endpoint. The bridge currently displays and retains the snapshot locally only.
-- NOT VERIFIED: physical Samsung Galaxy A54 capture quality, role mapping coverage, and end-to-end audit submission.
+- CODE EXISTS: Android app now exposes explicit snapshot load, local clear, and a confirmation dialog before POST to `/api/gui/intelligence/audit/android`; it warns that visible UI labels may contain personal data. No background upload or automatic capture is used.
+- NOT VERIFIED: Android APK build on this integration commit, physical Samsung Galaxy A54 capture quality, role mapping coverage, and live end-to-end submission against a deployed Core.
 - Important limitation: Android accessibility nodes are not a browser DOM. Unknown roles are excluded rather than guessed; the resulting audit can miss links and browser-specific controls.
