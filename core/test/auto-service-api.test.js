@@ -100,3 +100,43 @@ test("auto-service audit endpoint rejects unsupported categories", async () => {
   const body = await response.json();
   assert.equal(body.error.code, "INVALID_METRIC");
 });
+
+
+test("auto-service API rejects unapproved CSV columns before analysis", async () => {
+  const csv = [
+    "lead_id,created_at,first_response_at,outcome,source,service_type,customer_email",
+    "A,2026-12-01T09:00:00Z,,open,whatsapp,detailing,private@example.com"
+  ].join("\n");
+  const response = await fetch(baseUrl + "/api/auto-service/revenue-audit", {
+    method: "POST",
+    headers: { "X-API-Key": API_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ currency: "KZT", csv })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, "INVALID_CSV");
+  assert.ok(!JSON.stringify(body).includes("private@example.com"));
+});
+
+test("auto-service API rejects direct identifiers in JSON records", async () => {
+  const response = await fetch(baseUrl + "/api/auto-service/revenue-audit", {
+    method: "POST",
+    headers: { "X-API-Key": API_KEY, "content-type": "application/json" },
+    body: JSON.stringify({
+      currency: "KZT",
+      leads: [{
+        id: "A",
+        createdAt: "2026-12-01T09:00:00Z",
+        firstResponseAt: null,
+        outcome: "open",
+        source: "whatsapp",
+        serviceType: "detailing",
+        customerEmail: "private@example.com"
+      }]
+    })
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, "INVALID_METRIC");
+  assert.ok(!JSON.stringify(body).includes("private@example.com"));
+});
