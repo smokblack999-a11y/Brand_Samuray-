@@ -50,13 +50,18 @@ test("rejects unknown source and service categories", () => {
   }), error => error.code === "INVALID_METRIC");
 });
 
-test("CSV adapter retains only approved segmentation columns", () => {
+test("CSV adapter accepts approved segmentation and rejects direct-identifier columns", () => {
   const csv = [
-    "lead_id,created_at,first_response_at,outcome,source,service_type,customer_email",
-    "A,2026-12-01T09:00:00Z,2026-12-01T09:02:00Z,won,whatsapp,detailing,private@example.com"
+    "lead_id,created_at,first_response_at,outcome,source,service_type",
+    "A,2026-12-01T09:00:00Z,2026-12-01T09:02:00Z,won,whatsapp,detailing"
   ].join("\n");
   const leads = parseCsvLeads(csv);
   assert.equal(leads[0].source, "whatsapp");
   assert.equal(leads[0].serviceType, "detailing");
-  assert.equal("customer_email" in leads[0], false);
+
+  const unsafe = [
+    "lead_id,created_at,first_response_at,outcome,source,service_type,customer_email",
+    "A,2026-12-01T09:00:00Z,2026-12-01T09:02:00Z,won,whatsapp,detailing,private@example.com"
+  ].join("\n");
+  assert.throws(() => parseCsvLeads(unsafe), error => error.code === "INVALID_CSV");
 });
