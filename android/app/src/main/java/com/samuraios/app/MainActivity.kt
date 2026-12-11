@@ -239,6 +239,11 @@ class MainActivity : ComponentActivity() {
             outputText.text = "BLOCKED: укажи HTTPS Core URL и API key, затем нажми «СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ»."
             return
         }
+        val payloadBytes = raw.toByteArray(Charsets.UTF_8).size
+        if (payloadBytes > 240 * 1024) {
+            outputText.text = "BLOCKED: snapshot слишком большой для безопасной передачи (лимит клиента 240 KiB). Открой более короткую страницу и сделай новый снимок."
+            return
+        }
         val snapshot = try { JSONObject(raw) } catch (_: Exception) {
             outputText.text = "BLOCKED: локальный snapshot повреждён."
             return
