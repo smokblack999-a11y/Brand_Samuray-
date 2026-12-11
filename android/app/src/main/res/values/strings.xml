@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">SamuraiOS</string>
+    <string name="accessibility_service_description">On-demand read-only browser accessibility snapshot. Limited to Chrome and Samsung Internet. No clicks, gestures, background collection, storage, or network transmission.</string>
 </resources>
