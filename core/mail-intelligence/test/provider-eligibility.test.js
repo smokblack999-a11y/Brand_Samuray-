@@ -57,6 +57,9 @@ test("protocol readiness distinguishes documented settings from unresolved hosts
   }), "PROTOCOL_HOST_UNRESOLVED");
   assert.equal(getProtocolReadiness({ imap: { status: "officially_documented", server: "imap.example.com" } }), "PARTIAL_PROTOCOL_SETTINGS");
   assert.equal(getProtocolReadiness({}), "PROTOCOL_SETTINGS_NOT_DOCUMENTED");
+  assert.equal(getProtocolReadiness({
+    imap: { status: "not_documented_in_official_setup_guide" }
+  }), "PROTOCOL_SETTINGS_NOT_DOCUMENTED");
 });
 
 test("single-provider lookup normalizes domains and returns null for unknown domains", () => {
