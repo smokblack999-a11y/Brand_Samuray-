@@ -55,6 +55,10 @@ test("protocol readiness distinguishes documented settings from unresolved hosts
     imap: { status: "officially_documented", server: null },
     smtp: { status: "officially_documented", server: null }
   }), "PROTOCOL_HOST_UNRESOLVED");
+  assert.equal(getProtocolReadiness({
+    imap: { status: "officially_documented_host_unresolved", server: null },
+    smtp: { status: "officially_documented_host_unresolved", server: null }
+  }), "PROTOCOL_HOST_UNRESOLVED");
   assert.equal(getProtocolReadiness({ imap: { status: "officially_documented", server: "imap.example.com" } }), "PARTIAL_PROTOCOL_SETTINGS");
   assert.equal(getProtocolReadiness({}), "PROTOCOL_SETTINGS_NOT_DOCUMENTED");
   assert.equal(getProtocolReadiness({
