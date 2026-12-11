@@ -4,6 +4,11 @@ const MAX_LEADS = 10000;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const OUTCOMES = new Set(["open", "won", "lost"]);
 const REQUIRED_CSV_COLUMNS = ["lead_id", "created_at", "first_response_at", "outcome"];
+const ALLOWED_CSV_COLUMNS = new Set([...REQUIRED_CSV_COLUMNS, "source", "service_type"]);
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
+const ALLOWED_INPUT_KEYS = new Set(["currency", "slaMinutes", "assumptions", "leads", "csv"]);
+const ALLOWED_LEAD_KEYS = new Set(["id", "createdAt", "firstResponseAt", "outcome", "source", "serviceType", "sourceRow"]);
+const ALLOWED_ASSUMPTION_KEYS = new Set(["grossProfitPerWin", "recoveryRatePct", "pilotFee", "operatingCost", "measurementDays"]);
 
 function fail(code, message, statusCode = 400) {
   const error = new Error(message);
@@ -120,6 +125,9 @@ function parseCsvLeads(csv) {
   if (new Set(headers).size !== headers.length) fail("INVALID_CSV", "CSV contains duplicate column names");
   const missing = REQUIRED_CSV_COLUMNS.filter((column) => !headers.includes(column));
   if (missing.length) fail("INVALID_CSV", "CSV is missing required columns: " + missing.join(", "));
+  if (headers.some((column) => !ALLOWED_CSV_COLUMNS.has(column))) {
+    fail("INVALID_CSV", "CSV contains unsupported columns; remove personal or unused fields");
+  }
 
   const index = Object.fromEntries(headers.map((header, i) => [header, i]));
   return rows.slice(1).map((values, i) => {
@@ -142,6 +150,9 @@ function normalizeAssumptions(value) {
   if (value === undefined || value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     fail("INVALID_METRIC", "assumptions must be an object");
+  }
+  if (Object.keys(value).some((key) => !ALLOWED_ASSUMPTION_KEYS.has(key))) {
+    fail("INVALID_METRIC", "assumptions contains unsupported fields");
   }
   return {
     grossProfitPerWin: finiteNumber(value.grossProfitPerWin, "assumptions.grossProfitPerWin", { min: 0, max: 1_000_000_000 }),
@@ -184,12 +195,15 @@ function auditRevenueLeakage(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     fail("INVALID_METRIC", "JSON object is required");
   }
+  if (Object.keys(input).some((key) => !ALLOWED_INPUT_KEYS.has(key))) {
+    fail("INVALID_METRIC", "Input contains unsupported fields; remove unused or personal-data fields");
+  }
   if (!Array.isArray(input.leads)) fail("INVALID_METRIC", "leads must be an array");
   if (input.leads.length < 1) fail("INVALID_METRIC", "at least one lead is required");
   if (input.leads.length > MAX_LEADS) fail("TOO_MANY_LEADS", "At most " + MAX_LEADS + " leads can be audited", 413);
 
   const currency = String(input.currency || "").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) fail("INVALID_METRIC", "currency must be a 3-letter code, e.g. USD");
+  if (!CURRENCY_CODES.has(currency)) fail("INVALID_METRIC", "currency must be a supported ISO 4217 currency code, e.g. KZT or USD");
   const slaMinutes = finiteNumber(input.slaMinutes === undefined ? 5 : input.slaMinutes, "slaMinutes", { min: 1, max: 1440 });
   const assumptions = normalizeAssumptions(input.assumptions);
   const ids = new Set();
@@ -197,8 +211,13 @@ function auditRevenueLeakage(input) {
     if (!lead || typeof lead !== "object" || Array.isArray(lead)) {
       fail("INVALID_METRIC", "leads[" + index + "] must be an object");
     }
+    if (Object.keys(lead).some((key) => !ALLOWED_LEAD_KEYS.has(key))) {
+      fail("INVALID_METRIC", "leads[" + index + "] contains unsupported fields; use only pseudonymous audit fields");
+    }
     const id = String(lead.id || "").trim();
-    if (!id || id.length > 128) fail("INVALID_METRIC", "leads[" + index + "].id is required and must be at most 128 characters");
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      fail("INVALID_METRIC", "leads[" + index + "].id must be a pseudonymous identifier using letters, numbers, _ or -");
+    }
     if (ids.has(id)) fail("DUPLICATE_LEAD_ID", "Duplicate lead id; use unique pseudonymous identifiers");
     ids.add(id);
 
