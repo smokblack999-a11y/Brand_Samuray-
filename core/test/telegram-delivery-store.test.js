@@ -35,7 +35,7 @@ test("analysis failure is retryable, but send ambiguity is quarantined", t => {
   const retry = store.claim(eventKey, 1002);
   assert.equal(retry.claimed, true);
   store.markAnalyzed(eventKey, { claimToken: retry.claimToken, leadId: "lead-2", reply: "Hello", autoReply: true }, 1003);
-  store.markUnknown(eventKey, "request timed out", 1004);
+  store.markUnknown(eventKey, "request timed out", retry.claimToken, 1004);
   const duplicate = store.claim(eventKey, 1005);
   assert.equal(duplicate.claimed, false);
   assert.equal(duplicate.item.state, "reply_unknown");
@@ -47,7 +47,7 @@ test("successful send transitions to sent and blocks duplicate delivery", t => {
   const eventKey = "telegram:bc:chat:3";
   const claim = store.claim(eventKey, 1000);
   store.markAnalyzed(eventKey, { claimToken: claim.claimToken, leadId: "lead-3", reply: "Hello", autoReply: true }, 1001);
-  store.markSent(eventKey, 1002);
+  store.markSent(eventKey, claim.claimToken, 1002);
   const duplicate = store.claim(eventKey, 1003);
   assert.equal(duplicate.claimed, false);
   assert.equal(duplicate.item.state, "completed");
@@ -135,4 +135,38 @@ test("SQLite delivery state survives closing and reopening the database", t => {
   assert.equal(persisted.state, "reply_sending");
   assert.equal(persisted.delivery_state, "attempting");
   assert.equal(persisted.lead_id, "durable-lead");
+});
+
+
+test("lease heartbeat keeps a 65-second analysis owned by one worker", t => {
+  const store = fixture(t, 30_000);
+  const other = new TelegramDeliveryStore({ dbPath: store.dbPath || path.join(os.tmpdir(), "unused.sqlite"), leaseMs: 30_000 });
+  // The same durable database is opened independently to model another Core worker.
+  other.close();
+  const eventKey = "long-analysis";
+  const claim = store.claim(eventKey, 1000);
+  assert.equal(store.renewLease(eventKey, claim.claimToken, 25_000), true);
+  assert.equal(store.renewLease(eventKey, claim.claimToken, 49_000), true);
+  assert.equal(store.claim(eventKey, 66_000).claimed, false);
+  store.markAnalyzed(eventKey, { claimToken: claim.claimToken, reply: null, autoReply: false }, 66_001);
+  assert.equal(store.get(eventKey).state, "completed");
+});
+
+test("expired or replaced claims cannot complete a Telegram send", t => {
+  const store = fixture(t, 1000);
+  const eventKey = "stale-send-worker";
+  const oldClaim = store.claim(eventKey, 1000);
+  store.markAnalyzed(eventKey, { claimToken: oldClaim.claimToken, leadId: "lead", reply: "Hi", autoReply: true }, 1001);
+  assert.throws(() => store.markSent(eventKey, oldClaim.claimToken, 2002), /not awaiting send confirmation/);
+  assert.throws(() => store.markUnknown(eventKey, "late error", oldClaim.claimToken, 2002), /not awaiting send confirmation/);
+  assert.equal(store.recoverExpired(2002).sendsQuarantined, 1);
+  assert.equal(store.get(eventKey).state, "reply_unknown");
+});
+
+test("renewal requires the current, unexpired claim token", t => {
+  const store = fixture(t, 1000);
+  const claim = store.claim("renew-fence", 1000);
+  assert.equal(store.renewLease("renew-fence", "wrong-token", 1100), false);
+  assert.equal(store.renewLease("renew-fence", claim.claimToken, 1500), true);
+  assert.equal(store.renewLease("renew-fence", claim.claimToken, 2600), false);
 });
