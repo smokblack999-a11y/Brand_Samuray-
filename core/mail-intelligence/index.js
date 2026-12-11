@@ -8,6 +8,10 @@ const { getMailCompatibility } = require("./compatibility");
 const { createMailRouter } = require("./api");
 const { seedKnownDomains, KNOWN_DOMAIN_SEEDS, UNRESOLVED_PROVIDER_NAMES } = require("./provider-registry");
 const { listProviderReality, getProviderReality } = require("./provider-reality");
+const {
+  listProviderEligibility,
+  getProviderEligibility
+} = require("./provider-eligibility");
 
 function createMailIntelligence(options = {}) {
   const filePath = options.filePath || process.env.MAIL_INTELLIGENCE_DB ||
@@ -33,5 +37,7 @@ module.exports = {
   KNOWN_DOMAIN_SEEDS,
   UNRESOLVED_PROVIDER_NAMES,
   listProviderReality,
-  getProviderReality
+  getProviderReality,
+  listProviderEligibility,
+  getProviderEligibility
 };
