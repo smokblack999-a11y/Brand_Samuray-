@@ -73,6 +73,7 @@ function evaluateProvider(provider, options = {}) {
   const checkedAt = options.checkedAt || evidence.checkedAt;
   const freshness = getFreshness(checkedAt, options.now || new Date(), maxAgeDays);
   const rawStatus = provider.newMailbox.status || "unknown";
+  const recognizedStatus = Object.prototype.hasOwnProperty.call(DECISIONS, rawStatus);
 
   return {
     domain: provider.domain,
@@ -88,7 +89,7 @@ function evaluateProvider(provider, options = {}) {
     evidenceDetail: provider.newMailbox.detail || null,
     snapshotCheckedAt: checkedAt || null,
     freshness,
-    reviewRequired: freshness.reviewRequired || rawStatus === "unknown" ||
+    reviewRequired: freshness.reviewRequired || !recognizedStatus ||
       !Array.isArray(provider.sourceUrls) || provider.sourceUrls.length === 0,
     protocolReadiness: getProtocolReadiness(provider.protocols),
     protocols: provider.protocols || {},
