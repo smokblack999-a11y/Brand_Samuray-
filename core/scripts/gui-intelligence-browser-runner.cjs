@@ -54,7 +54,58 @@ async function runFor(browserType) {
     });
 
     assert.equal(slotResult.elements.some(item => item.name === "Slotted action"), true, browserType.name() + ": assigned slot control must be inventoried");
-    process.stdout.write(browserType.name() + ": ShadowRoot IDREF + slot tests PASS\n");
+    const accnameCases = await page.evaluate(() => {
+      const hiddenLabel = document.createElement("span");
+      hiddenLabel.id = "hidden-label";
+      hiddenLabel.hidden = true;
+      hiddenLabel.textContent = "Hidden referenced label";
+      document.body.append(hiddenLabel);
+      const hiddenTarget = document.createElement("button");
+      hiddenTarget.setAttribute("aria-labelledby", "hidden-label");
+      document.body.append(hiddenTarget);
+
+      const cycleA = document.createElement("button");
+      cycleA.id = "cycle-a";
+      cycleA.setAttribute("aria-labelledby", "cycle-b");
+      cycleA.textContent = "Button fallback";
+      const cycleB = document.createElement("span");
+      cycleB.id = "cycle-b";
+      cycleB.setAttribute("aria-labelledby", "cycle-a");
+      cycleB.textContent = "Cycle label";
+      document.body.append(cycleA, cycleB);
+
+      const prohibited = document.createElement("div");
+      prohibited.setAttribute("role", "presentation");
+      prohibited.setAttribute("aria-label", "Must not become a name");
+      document.body.append(prohibited);
+
+      const embeddedLabel = document.createElement("div");
+      embeddedLabel.id = "embedded-label";
+      embeddedLabel.append(document.createTextNode("Quantity "));
+      const textbox = document.createElement("input");
+      textbox.type = "text";
+      textbox.value = "seven";
+      embeddedLabel.append(textbox);
+      document.body.append(embeddedLabel);
+      const embeddedTarget = document.createElement("button");
+      embeddedTarget.setAttribute("aria-labelledby", "embedded-label");
+      document.body.append(embeddedTarget);
+
+      const compute = node => window.SamuraiGUI.analyzeElement(node);
+      return {
+        hidden: compute(hiddenTarget),
+        cycle: compute(cycleA),
+        prohibited: compute(prohibited),
+        embedded: compute(embeddedTarget)
+      };
+    });
+
+    assert.equal(accnameCases.hidden.name, "Hidden referenced label", browserType.name() + ": directly referenced hidden label text must contribute");
+    assert.equal(accnameCases.cycle.name, "Cycle label", browserType.name() + ": cyclic IDREF traversal must terminate and preserve reachable text");
+    assert.equal(accnameCases.prohibited.name, "", browserType.name() + ": presentation role must prohibit an accessible name");
+    assert.equal(accnameCases.embedded.name, "Quantity seven", browserType.name() + ": embedded textbox value must contribute to referenced label contents");
+    process.stdout.write(browserType.name() + ": hidden reference + cycle + prohibited role + embedded control tests PASS\\n");
+    process.stdout.write(browserType.name() + ": ShadowRoot IDREF + slot tests PASS\\n");
   } finally {
     await browser.close();
   }
