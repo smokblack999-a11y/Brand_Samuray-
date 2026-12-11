@@ -17,6 +17,7 @@ const dualAI = require("./dual-ai/engine");
 const { checkDraft } = require("./kill-critic");
 const { normalizeSnapshot } = require("./gui-intelligence/snapshot");
 const { auditLeadInterface } = require("./gui-intelligence/lead-interface-audit");
+const { normalizeAndroidAccessibilitySnapshot } = require("./gui-intelligence/android-accessibility-adapter");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -128,6 +129,35 @@ app.post("/api/gui/intelligence/audit", requireApiKey, guiSnapshotRateLimit, (re
     const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
     const status = tooLarge ? 413 : 400;
     return res.status(status).json(errorBody(error.code || "INVALID_GUI_SNAPSHOT", tooLarge ? "GUI snapshot exceeds limits" : "Invalid GUI snapshot", req.requestId));
+  }
+});
+
+// Accepts an explicitly submitted Android Accessibility Bridge snapshot.
+ // This endpoint does not initiate device capture, fetch URLs, or trigger UI actions.
+app.post("/api/gui/intelligence/audit/android", requireApiKey, guiSnapshotRateLimit, (req, res) => {
+  try {
+    const snapshot = normalizeAndroidAccessibilitySnapshot(req.body);
+    const audit = auditLeadInterface(snapshot);
+    return res.json({
+      ok: true,
+      source: {
+        type: "android-accessibility",
+        packageName: snapshot.sourcePackage,
+        capturedAt: snapshot.capturedAt,
+        nodeCount: snapshot.sourceNodeCount,
+        truncated: snapshot.sourceTruncated
+      },
+      audit,
+      requestId: req.requestId
+    });
+  } catch (error) {
+    const tooLarge = error.code === "GUI_SNAPSHOT_TOO_LARGE";
+    const status = tooLarge ? 413 : 400;
+    return res.status(status).json(errorBody(
+      error.code || "INVALID_ANDROID_ACCESSIBILITY_SNAPSHOT",
+      tooLarge ? "Android accessibility snapshot exceeds limits" : "Invalid Android accessibility snapshot",
+      req.requestId
+    ));
   }
 });
 
