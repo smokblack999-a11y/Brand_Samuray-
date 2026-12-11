@@ -65,12 +65,12 @@ test("converts the Android bridge contract into a bounded Core snapshot", () => 
 test("prefers contentDescription and never uses redacted editable or password text", () => {
   const result = normalizeAndroidAccessibilitySnapshot(androidSnapshot([
     node({ text: "Ignored visible text", contentDescription: "Schedule a service" }),
-    node({ role: "textbox", text: "customer@example.com", editable: true }),
+    node({ role: "textbox", text: "customer@example.com", contentDescription: "Email address", editable: true }),
     node({ role: "textbox", text: "secret", password: true }),
     node({ role: "textbox", text: "must not leak", textRedacted: true })
   ]));
   assert.equal(result.elements[0].name, "Schedule a service");
-  assert.equal(result.elements[1].name, "");
+  assert.equal(result.elements[1].name, "Email address");
   assert.equal(result.elements[2].name, "");
   assert.equal(result.elements[3].name, "");
   assert.equal(result.elements[3].evidence[0].attribute, "redacted");
