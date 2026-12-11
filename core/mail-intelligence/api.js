@@ -6,6 +6,7 @@ const { inspectDomain } = require("./dns-engine");
 const { assessSecurity } = require("./security-audit");
 const { getMailCompatibility } = require("./compatibility");
 const { listProviderReality, getProviderReality } = require("./provider-reality");
+const { listProviderEligibility, getProviderEligibility } = require("./provider-eligibility");
 
 function createMailRouter(options = {}) {
   if (!options.store) throw new Error("store is required");
@@ -33,6 +34,25 @@ function createMailRouter(options = {}) {
       return res.json({ ok: true, checkedAt: listProviderReality().checkedAt, provider });
     } catch (error) {
       return res.status(400).json({ ok: false, error: { code: error.code || "INVALID_DOMAIN", message: error.message } });
+    }
+  });
+
+  router.get("/providers/eligibility", (req, res) => {
+    try {
+      const result = listProviderEligibility({ maxAgeDays: req.query.maxAgeDays });
+      return res.json({ ok: true, ...result });
+    } catch (error) {
+      return res.status(400).json({ ok: false, error: { code: error.code || "INVALID_ELIGIBILITY_QUERY", message: error.message } });
+    }
+  });
+
+  router.get("/providers/eligibility/:domain", (req, res) => {
+    try {
+      const result = getProviderEligibility(req.params.domain, { maxAgeDays: req.query.maxAgeDays });
+      if (!result) return res.status(404).json({ ok: false, error: { code: "PROVIDER_NOT_FOUND" } });
+      return res.json({ ok: true, snapshotCheckedAt: listProviderEligibility().snapshotCheckedAt, provider: result });
+    } catch (error) {
+      return res.status(400).json({ ok: false, error: { code: error.code || "INVALID_ELIGIBILITY_QUERY", message: error.message } });
     }
   });
 
