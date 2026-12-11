@@ -7,7 +7,7 @@ const REQUIRED_CSV_COLUMNS = ["lead_id", "created_at", "first_response_at", "out
 const ALLOWED_CSV_COLUMNS = new Set([...REQUIRED_CSV_COLUMNS, "source", "service_type"]);
 const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
 const ALLOWED_INPUT_KEYS = new Set(["currency", "slaMinutes", "assumptions", "leads", "csv"]);
-const ALLOWED_LEAD_KEYS = new Set(["id", "createdAt", "firstResponseAt", "outcome", "source", "serviceType", "sourceRow"]);
+const ALLOWED_LEAD_KEYS = new Set(["id", "createdAt", "firstResponseAt", "outcome", "sourceRow"]);
 const ALLOWED_ASSUMPTION_KEYS = new Set(["grossProfitPerWin", "recoveryRatePct", "pilotFee", "operatingCost", "measurementDays"]);
 
 function fail(code, message, statusCode = 400) {
@@ -118,7 +118,13 @@ function parseCsvRecords(csv) {
   return rows;
 }
 
-function parseCsvLeads(csv) {
+function parseCsvLeads(csv, options = {}) {
+  if (!options || typeof options !== "object" || Array.isArray(options)
+      || Object.keys(options).some((key) => key !== "includeSegments")
+      || (options.includeSegments !== undefined && typeof options.includeSegments !== "boolean")) {
+    fail("INVALID_CSV", "Invalid CSV parser options");
+  }
+  const includeSegments = options.includeSegments === true;
   const rows = parseCsvRecords(csv);
   if (rows.length < 2) fail("INVALID_CSV", "CSV must contain a header and at least one data row");
   const headers = rows[0].map((header) => header.trim().toLowerCase());
@@ -134,15 +140,18 @@ function parseCsvLeads(csv) {
     if (values.length !== headers.length) {
       fail("INVALID_CSV", "CSV row " + (i + 2) + " has " + values.length + " fields; expected " + headers.length);
     }
-    return {
+    const lead = {
       id: values[index.lead_id] || "",
       createdAt: values[index.created_at] || "",
       firstResponseAt: values[index.first_response_at] || null,
       outcome: values[index.outcome] || "",
-      source: index.source === undefined ? "other" : (values[index.source] || "other"),
-      serviceType: index.service_type === undefined ? "other" : (values[index.service_type] || "other"),
       sourceRow: i + 2
     };
+    if (includeSegments) {
+      lead.source = index.source === undefined ? "other" : (values[index.source] || "other");
+      lead.serviceType = index.service_type === undefined ? "other" : (values[index.service_type] || "other");
+    }
+    return lead;
   });
 }
 
