@@ -30,7 +30,7 @@ function parseMaxAgeDays(value = DEFAULT_MAX_AGE_DAYS) {
 
 function getFreshness(checkedAt, now, maxAgeDays) {
   const checked = new Date(String(checkedAt || "") + "T00:00:00.000Z");
-  if (!checkedAt || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(checkedAt)) ||
+  if (!checkedAt || !/^\d{4}-\d{2}-\d{2}$/.test(String(checkedAt)) ||
       Number.isNaN(checked.getTime()) || checked.toISOString().slice(0, 10) !== String(checkedAt)) {
     return { status: "UNKNOWN_DATE", ageDays: null, reviewRequired: true, recheckAfter: null };
   }
