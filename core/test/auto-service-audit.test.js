@@ -65,3 +65,19 @@ test("CSV adapter accepts approved segmentation and rejects direct-identifier co
   ].join("\n");
   assert.throws(() => parseCsvLeads(unsafe), error => error.code === "INVALID_CSV");
 });
+
+
+test("rejects direct-identifier properties in JSON lead records", () => {
+  assert.throws(() => auditAutoService({
+    currency: "KZT",
+    leads: [{
+      id: "A",
+      createdAt: "2026-12-01T09:00:00Z",
+      firstResponseAt: null,
+      outcome: "open",
+      source: "whatsapp",
+      serviceType: "detailing",
+      customerEmail: "private@example.com"
+    }]
+  }), error => error.code === "INVALID_METRIC" && !error.message.includes("private@example.com"));
+});
