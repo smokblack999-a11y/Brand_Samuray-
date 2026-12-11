@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - test/samurai-accname-name-description-v1-20261210
+      - feat/samurai-android-audit-adapter-v1-20261211
     paths:
       - "core/gui-intelligence/**"
       - "core/test/gui-intelligence-api.test.js"
+      - "core/test/gui-intelligence-android-api.test.js"
       - "core/server.js"
       - "core/gui-intelligence/vendor/accname-prototype.js"
       - ".github/workflows/accname-browser.yml"
@@ -49,8 +51,8 @@ jobs:
       - name: Run GUI Intelligence unit tests
         run: node --test gui-intelligence/*.test.js
 
-      - name: Run protected GUI audit API integration test
-        run: node --test test/gui-intelligence-api.test.js
+      - name: Run protected GUI audit API integration tests
+        run: node --test test/gui-intelligence-api.test.js test/gui-intelligence-android-api.test.js
 
       - name: Install isolated Playwright test runner
         run: npm install --no-save --package-lock=false @playwright/test@1.56.1
