@@ -1,6 +1,6 @@
 "use strict";
 
-const MAX_NODES = 500;
+const MAX_NODES = 150;
 const ALLOWED_PACKAGES = new Set([
   "com.android.chrome",
   "com.sec.android.app.sbrowser"
