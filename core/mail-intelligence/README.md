@@ -91,3 +91,17 @@ Important findings from the reviewed sources:
 Unresolved provider-only labels from the original list (KPN, Virgin Media, Arcor) remain unresolved because no exact domain was supplied. No domain has been guessed for them.
 
 The evidence is a dated manual snapshot, not a continuously maintained feed. Re-check provider pages before operational, legal, or commercial decisions.
+
+## Provider Eligibility Engine V1
+
+The deterministic eligibility evaluator is exposed alongside the raw evidence snapshot:
+
+- `GET /providers/eligibility?maxAgeDays=30` — evaluate all 18 provider records.
+- `GET /providers/eligibility/:domain?maxAgeDays=30` — evaluate one exact domain.
+- `maxAgeDays` accepts an integer from 1 to 365; default is 30.
+- The evaluator maps the evidence status into a conservative decision, reports snapshot freshness, source URL count, protocol-settings completeness, and normalized cost availability.
+- A signup decision of `SIGNUP_PATH_DOCUMENTED_NOT_GUARANTEED` means only that a public signup path is documented; it does not guarantee local-part availability or eligibility from a user's country.
+- The current evidence snapshot has a single top-level review date (`2026-12-09`). Per-source publication dates and normalized price records are not captured, so the engine marks costs as `NOT_STRUCTURED_IN_EVIDENCE` and does not pretend that each source was freshly checked independently.
+- Stale, future-dated, unknown-date, unknown-status, or source-less records require review. This V1 calculates freshness on request; it does not schedule background web checks or contact providers.
+
+This engine is a rule-based evidence interpreter, not a mailbox checker, registration bot, protocol tester, or legal eligibility determination.
