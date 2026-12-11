@@ -35,6 +35,29 @@ const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS 
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 
+function startDeliveryLeaseHeartbeat(eventKey, claimToken, requestId) {
+  const intervalMs = Math.max(250, Math.floor(deliveryStore.leaseMs / 3));
+  let leaseLost = false;
+  const timer = setInterval(() => {
+    try {
+      if (!deliveryStore.renewLease(eventKey, claimToken)) {
+        leaseLost = true;
+        clearInterval(timer);
+        console.error(JSON.stringify({ event: "telegram_delivery_lease_lost", eventKey, requestId }));
+      }
+    } catch (error) {
+      leaseLost = true;
+      clearInterval(timer);
+      console.error(JSON.stringify({ event: "telegram_delivery_lease_renewal_failed", eventKey, requestId, error: error.message }));
+    }
+  }, intervalMs);
+  timer.unref?.();
+  return {
+    stop: () => clearInterval(timer),
+    isLost: () => leaseLost
+  };
+}
+
 if (process.env.NODE_ENV === "production") {
   const missing = [];
   if (!API_KEY) missing.push("CORE_API_KEY");
@@ -382,50 +405,54 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       return res.status(503).json(errorBody("EVENT_IN_PROGRESS", "Event is already being processed; retry later", req.requestId));
     }
 
-    const leadItem = saveLead({
-      eventKey,
-      source: "telegram_business",
-      businessConnectionId: message.business_connection_id,
-      chatId: message.chat.id,
-      messageId: message.message_id,
-      customer: message.from?.id || null,
-      message: message.text,
-      status: "processing"
-    });
-    updateLead(leadItem.id, { status: "processing", error: null });
-
-    let result;
+    const heartbeat = startDeliveryLeaseHeartbeat(eventKey, deliveryClaim.claimToken, req.requestId);
     try {
-      result = await analyze(message.text, process.env.BUSINESS_NAME);
-    } catch (error) {
-      updateLead(leadItem.id, { status: "failed", error: error.message });
-      deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
-      console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
-      return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
-    }
+      const leadItem = saveLead({
+        eventKey,
+        source: "telegram_business",
+        businessConnectionId: message.business_connection_id,
+        chatId: message.chat.id,
+        messageId: message.message_id,
+        customer: message.from?.id || null,
+        message: message.text,
+        status: "processing"
+      });
 
-    const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
-    updateLead(leadItem.id, {
-      ...result.lead,
-      reply: result.reply,
-      status: autoReply ? "reply_sending" : "completed",
-      ...(autoReply ? { replyDelivery: "attempting" } : {})
-    });
-    deliveryStore.markAnalyzed(eventKey, { claimToken: deliveryClaim.claimToken, leadId: leadItem.id, reply: result.reply, autoReply });
+      let result;
+      try {
+        result = await analyze(message.text, process.env.BUSINESS_NAME);
+      } catch (error) {
+        deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
+        console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
+        return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
+      }
 
-    console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
-    if (!autoReply) return res.sendStatus(200);
+      const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
+      // Commit the fenced SQLite transition before projecting the result into JSON CRM.
+      deliveryStore.markAnalyzed(eventKey, { claimToken: deliveryClaim.claimToken, leadId: leadItem.id, reply: result.reply, autoReply });
+      updateLead(leadItem.id, {
+        ...result.lead,
+        reply: result.reply,
+        status: autoReply ? "reply_sending" : "completed",
+        ...(autoReply ? { replyDelivery: "attempting" } : {})
+      });
 
-    try {
-      await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
-      deliveryStore.markSent(eventKey);
-      updateLead(leadItem.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
-      return res.sendStatus(200);
-    } catch (error) {
-      deliveryStore.markUnknown(eventKey, error.message);
-      updateLead(leadItem.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
-      console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
-      return res.sendStatus(200);
+      console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
+      if (!autoReply) return res.sendStatus(200);
+
+      try {
+        await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
+        deliveryStore.markSent(eventKey, deliveryClaim.claimToken);
+        updateLead(leadItem.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
+        return res.sendStatus(200);
+      } catch (error) {
+        deliveryStore.markUnknown(eventKey, error.message, deliveryClaim.claimToken);
+        updateLead(leadItem.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
+        console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
+        return res.sendStatus(200);
+      }
+    } finally {
+      heartbeat.stop();
     }
   } catch (error) {
     console.error(JSON.stringify({ event: "business_webhook_persistence_failed", requestId: req.requestId, error: error.message }));
