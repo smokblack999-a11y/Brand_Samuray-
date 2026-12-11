@@ -15,7 +15,7 @@ import org.json.JSONObject
  */
 class SamuraiAccessibilityService : AccessibilityService() {
     companion object {
-        private const val MAX_NODES = 500
+        private const val MAX_NODES = 150
         private const val MAX_DEPTH = 24
         private val allowedPackages = setOf("com.android.chrome", "com.sec.android.app.sbrowser")
         @Volatile private var latestSnapshot: JSONObject? = null
