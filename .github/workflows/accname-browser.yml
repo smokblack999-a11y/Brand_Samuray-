@@ -1,0 +1,62 @@
+name: SAMURAI AccName browser fixtures
+
+on:
+  push:
+    branches:
+      - test/samurai-accname-name-description-v1-20261210
+    paths:
+      - "core/gui-intelligence/**"
+      - "core/test/gui-intelligence-api.test.js"
+      - "core/server.js"
+      - "core/gui-intelligence/vendor/accname-prototype.js"
+      - ".github/workflows/accname-browser.yml"
+  pull_request:
+    paths:
+      - "core/gui-intelligence/fixtures/**"
+      - "core/gui-intelligence/vendor/accname-prototype.js"
+      - ".github/workflows/accname-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: core/package-lock.json
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Report dependency audit (read-only)
+        run: |
+          npm audit --json > /tmp/samurai-npm-audit.json || true
+          node -e 'const a=require("/tmp/samurai-npm-audit.json"); const out={metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,via:(v.via||[]).map(x=>typeof x==="string"?x:{name:x.name,title:x.title,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}))}; console.log(JSON.stringify(out,null,2));'
+
+      - name: Run GUI Intelligence unit tests
+        run: node --test gui-intelligence/*.test.js
+
+      - name: Run protected GUI audit API integration test
+        run: node --test test/gui-intelligence-api.test.js
+
+      - name: Install isolated Playwright test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+
+      - name: Install Chromium and Firefox
+        run: npx playwright install --with-deps chromium firefox
+
+      - name: Run AccName browser fixtures
+        run: npx playwright test --config=gui-intelligence/fixtures/playwright.config.cjs
