@@ -1,0 +1,40 @@
+name: GUI Intelligence browser integration
+
+on:
+  push:
+    branches:
+      - feat/samurai-accname-stack-sync-v1
+    paths:
+      - "core/gui-intelligence/**"
+      - "core/test/browser/**"
+      - "core/scripts/gui-intelligence-browser-runner.cjs"
+      - ".github/workflows/gui-intelligence-browser.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browser-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: core/package-lock.json
+      - run: npm ci
+      - name: Install pinned browser test tools
+        run: npm install --no-save --package-lock=false esbuild@0.25.11 playwright@1.56.1
+      - name: Install Chromium and Firefox
+        run: npx playwright install --with-deps chromium firefox
+      - name: Bundle GUI Intelligence for browser runtime
+        run: npx esbuild gui-intelligence/index.js --bundle --platform=browser --format=iife --global-name=SamuraiGUI --outfile=test/browser/gui-intelligence.bundle.js
+      - name: Run real-browser integration tests
+        env:
+          GUI_INTELLIGENCE_BUNDLE: test/browser/gui-intelligence.bundle.js
+        run: node scripts/gui-intelligence-browser-runner.cjs
