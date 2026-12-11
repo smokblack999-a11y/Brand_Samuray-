@@ -49,25 +49,33 @@ class TelegramDeliveryStore {
         SET state='processing', claim_token=?, lease_until=?, error=NULL, updated_at=?
         WHERE event_key=? AND state='failed' AND delivery_state='not_started'
       `),
+      renew: this.db.prepare(`
+        UPDATE telegram_delivery_events
+        SET lease_until=?, updated_at=?
+        WHERE event_key=? AND state IN ('processing','reply_sending')
+          AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
+      `),
       analyzed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET lead_id=?, state=?, delivery_state=?, payload_json=?, lease_until=?, error=NULL, updated_at=?
-        WHERE event_key=? AND state='processing' AND claim_token=?
+        WHERE event_key=? AND state='processing' AND claim_token=? AND lease_until > ?
       `),
       sent: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='completed', delivery_state='sent', lease_until=NULL, error=NULL, updated_at=?
         WHERE event_key=? AND state='reply_sending' AND delivery_state='attempting'
+          AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
       `),
       unknown: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='reply_unknown', delivery_state='unknown', lease_until=NULL, error=?, updated_at=?
         WHERE event_key=? AND state='reply_sending' AND delivery_state='attempting'
+          AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
       `),
       failed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='failed', lease_until=NULL, error=?, updated_at=?
-        WHERE event_key=? AND state='processing' AND claim_token=?
+        WHERE event_key=? AND state='processing' AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
       `),
       expiredProcessing: this.db.prepare(`
         UPDATE telegram_delivery_events
@@ -126,6 +134,12 @@ class TelegramDeliveryStore {
     });
   }
 
+  renewLease(eventKey, claimToken, now = Date.now()) {
+    if (!claimToken) throw new Error("claimToken is required");
+    const result = this.statements.renew.run(now + this.leaseMs, nowIso(now), eventKey, claimToken, now);
+    return Number(result.changes) === 1;
+  }
+
   markAnalyzed(eventKey, { claimToken, leadId = null, reply = null, autoReply = false } = {}, now = Date.now()) {
     if (!claimToken) throw new Error("claimToken is required");
     const stamp = nowIso(now);
@@ -137,27 +151,30 @@ class TelegramDeliveryStore {
       autoReply ? now + this.leaseMs : null,
       stamp,
       eventKey,
-      claimToken
+      claimToken,
+      now
     );
     if (Number(result.changes) !== 1) throw new Error("delivery event lease was lost or is not in processing state");
     return this.statements.get.get(eventKey);
   }
 
-  markSent(eventKey, now = Date.now()) {
-    const result = this.statements.sent.run(nowIso(now), eventKey);
+  markSent(eventKey, claimToken, now = Date.now()) {
+    if (!claimToken) throw new Error("claimToken is required");
+    const result = this.statements.sent.run(nowIso(now), eventKey, claimToken, now);
     if (Number(result.changes) !== 1) throw new Error("delivery event is not awaiting send confirmation");
     return this.statements.get.get(eventKey);
   }
 
-  markUnknown(eventKey, error, now = Date.now()) {
-    const result = this.statements.unknown.run(String(error || "unknown send outcome").slice(0, 1000), nowIso(now), eventKey);
+  markUnknown(eventKey, error, claimToken, now = Date.now()) {
+    if (!claimToken) throw new Error("claimToken is required");
+    const result = this.statements.unknown.run(String(error || "unknown send outcome").slice(0, 1000), nowIso(now), eventKey, claimToken, now);
     if (Number(result.changes) !== 1) throw new Error("delivery event is not awaiting send confirmation");
     return this.statements.get.get(eventKey);
   }
 
   markFailed(eventKey, error, claimToken, now = Date.now()) {
     if (!claimToken) throw new Error("claimToken is required");
-    const result = this.statements.failed.run(String(error || "processing failed").slice(0, 1000), nowIso(now), eventKey, claimToken);
+    const result = this.statements.failed.run(String(error || "processing failed").slice(0, 1000), nowIso(now), eventKey, claimToken, now);
     if (Number(result.changes) !== 1) throw new Error("delivery event lease was lost or is not in processing state");
     return this.statements.get.get(eventKey);
   }
