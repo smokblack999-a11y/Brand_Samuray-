@@ -55,7 +55,7 @@ test("CSV adapter accepts approved segmentation and rejects direct-identifier co
     "lead_id,created_at,first_response_at,outcome,source,service_type",
     "A,2026-12-01T09:00:00Z,2026-12-01T09:02:00Z,won,whatsapp,detailing"
   ].join("\n");
-  const leads = parseCsvLeads(csv);
+  const leads = parseCsvLeads(csv, { includeSegments: true });
   assert.equal(leads[0].source, "whatsapp");
   assert.equal(leads[0].serviceType, "detailing");
 
