@@ -13,6 +13,8 @@ import android.location.Location
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.content.Intent
+import android.provider.Settings
 import android.system.Os
 import android.text.InputType
 import android.util.Base64
@@ -26,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -62,6 +65,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusText: TextView
     private lateinit var outputText: TextView
+    private lateinit var accessibilityStatusText: TextView
+    private var lastAccessibilitySnapshot: String? = null
     private lateinit var chatIdInput: EditText
     private lateinit var messageInput: EditText
     private lateinit var galleryContainer: LinearLayout
@@ -82,6 +87,11 @@ class MainActivity : ComponentActivity() {
         if (hasPermissions()) startCamera() else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), permissionRequest)
         refreshGallery()
         checkCoreStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAccessibilityStatus()
     }
 
     override fun onDestroy() { cameraExecutor?.shutdown(); super.onDestroy() }
@@ -133,6 +143,38 @@ class MainActivity : ComponentActivity() {
             text = "СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ"
             setOnClickListener { saveCoreUrl() }
         })
+        root.addView(TextView(this).apply {
+            text = "SAMURAI GUI AUDIT · ручной снимок Chrome / Samsung Internet. Служба читает окно только после системного нажатия. Пароли и содержимое редактируемых полей не передаются."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 14, 0, 4)
+        })
+        accessibilityStatusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(230, 190, 110))
+            setPadding(0, 4, 0, 8)
+        }
+        root.addView(accessibilityStatusText)
+        root.addView(Button(this).apply {
+            text = "НАСТРОЙКИ ACCESSIBILITY"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        })
+        root.addView(Button(this).apply {
+            text = "ЗАГРУЗИТЬ ПОСЛЕДНИЙ UI SNAPSHOT"
+            setOnClickListener { loadLastAccessibilitySnapshot() }
+        })
+        root.addView(Button(this).apply {
+            text = "ОТПРАВИТЬ СНИМОК НА АУДИТ"
+            setOnClickListener { confirmAndSendAccessibilityAudit() }
+        })
+        root.addView(Button(this).apply {
+            text = "ОЧИСТИТЬ UI SNAPSHOT"
+            setOnClickListener {
+                lastAccessibilitySnapshot = null
+                SamuraiAccessibilityService.clearSnapshot()
+                outputText.text = "Локальный UI snapshot очищен из памяти."
+            }
+        })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         val cameraFrame = FrameLayout(this)
         cameraFrame.addView(previewView, FrameLayout.LayoutParams(-1, -1))
@@ -162,6 +204,61 @@ class MainActivity : ComponentActivity() {
         outputText = TextView(this).apply { text = "Выберите фото в галерее, затем отправьте его в Telegram."; textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 18, 0, 18) }
         root.addView(outputText)
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun refreshAccessibilityStatus() {
+        if (!::accessibilityStatusText.isInitialized) return
+        accessibilityStatusText.text = if (SamuraiAccessibilityService.isShortcutAvailable()) {
+            "ACCESSIBILITY BUTTON: AVAILABLE · открой браузер и вызови системную кнопку."
+        } else {
+            "ACCESSIBILITY BUTTON: UNAVAILABLE · включи службу SamuraiOS в настройках специальных возможностей и назначь системную кнопку."
+        }
+    }
+
+    private fun loadLastAccessibilitySnapshot() {
+        val snapshot = SamuraiAccessibilityService.captureSnapshot()
+        if (!snapshot.optBoolean("ok", false)) {
+            val error = snapshot.optString("error", "ACCESSIBILITY_CAPTURE_FAILED")
+            outputText.text = when (error) {
+                "NO_BROWSER_SNAPSHOT" -> "BLOCKED: снимка пока нет. Открой Chrome или Samsung Internet и нажми системную кнопку специальных возможностей."
+                "UNSUPPORTED_ACTIVE_PACKAGE" -> "BLOCKED: снимок разрешён только из Chrome или Samsung Internet."
+                else -> "BLOCKED: $error"
+            }
+            return
+        }
+        lastAccessibilitySnapshot = snapshot.toString()
+        outputText.text = "READ-ONLY SNAPSHOT READY\nПакет: ${snapshot.optString("packageName")}\nУзлов: ${snapshot.optInt("nodeCount")}\nОграничен: ${snapshot.optBoolean("truncated")}\n\nСнимок пока только в памяти телефона. Серверу не передавался."
+    }
+
+    private fun confirmAndSendAccessibilityAudit() {
+        val raw = lastAccessibilitySnapshot ?: run {
+            showToast("Сначала загрузи последний UI snapshot")
+            return
+        }
+        if (coreUrl.isBlank() || coreApiKey.isBlank()) {
+            outputText.text = "BLOCKED: укажи HTTPS Core URL и API key, затем нажми «СОХРАНИТЬ АДРЕС И ПРОВЕРИТЬ»."
+            return
+        }
+        val snapshot = try { JSONObject(raw) } catch (_: Exception) {
+            outputText.text = "BLOCKED: локальный snapshot повреждён."
+            return
+        }
+        val packageName = snapshot.optString("packageName", "unknown")
+        val nodeCount = snapshot.optInt("nodeCount", 0)
+        val truncated = snapshot.optBoolean("truncated", false)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Передать UI snapshot на аудит?")
+            .setMessage(
+                "Сервер: $coreUrl\nБраузер: $packageName\nУзлов: $nodeCount\nОграничен: $truncated\n\nБудут переданы доступные подписи и структура интерфейса. Пароли и содержимое редактируемых полей удалены. Текст интерфейса может содержать персональные данные. Передача произойдёт только после нажатия «ПЕРЕДАТЬ»."
+            )
+            .setNegativeButton("ОТМЕНА", null)
+            .setPositiveButton("ПЕРЕДАТЬ И АУДИРОВАТЬ") { _, _ ->
+                outputText.text = "Отправка подтверждённого snapshot на Core..."
+                apiPost("/api/gui/intelligence/audit/android", raw) { result ->
+                    mainHandler.post { outputText.text = result }
+                }
+            }
+            .show()
     }
 
     private fun startCamera() {
