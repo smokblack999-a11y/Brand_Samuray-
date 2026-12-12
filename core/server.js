@@ -8,8 +8,9 @@ const { scoreLead } = require("./lead-engine");
 const { generateReply, checkOpenAI } = require("./openai");
 const { sendBusinessMessage } = require("./business-bot");
 const telegramCamera = require("./telegram-camera");
-const { saveLead, updateLead, listLeads, listAllLeads, stats } = require("./store");
+const { saveLead, updateLead, listLeads, listAllLeads, stats, reconcileDeliveryEvents } = require("./store");
 const { TelegramDeliveryStore } = require("./telegram-delivery-store");
+const { startDeliveryLeaseHeartbeat } = require("./telegram-delivery-heartbeat");
 const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
@@ -23,8 +24,29 @@ const deliveryStore = new TelegramDeliveryStore({
 });
 const legacyImported = deliveryStore.importLegacy(listAllLeads());
 const recoveredDelivery = deliveryStore.recoverExpired();
-if (legacyImported || recoveredDelivery.processingFailed || recoveredDelivery.sendsQuarantined) {
-  console.log(JSON.stringify({ event: "telegram_delivery_store_initialized", legacyImported, ...recoveredDelivery }));
+const projectionRecovery = reconcileDeliveryEvents(deliveryStore.listAll());
+
+const projectionReconcileTimer = setInterval(() => {
+  try {
+    const result = reconcileDeliveryEvents(deliveryStore.listAll());
+    if (result.changed > 0) {
+      console.log(JSON.stringify({ event: "telegram_delivery_projection_reconciled", ...result }));
+    }
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "telegram_delivery_projection_reconcile_failed",
+      error: error.message
+    }));
+  }
+}, 15_000);
+projectionReconcileTimer.unref?.();
+if (legacyImported || recoveredDelivery.processingFailed || recoveredDelivery.sendsQuarantined || projectionRecovery.changed) {
+  console.log(JSON.stringify({
+    event: "telegram_delivery_store_initialized",
+    legacyImported,
+    ...recoveredDelivery,
+    projectionRecovery
+  }));
 }
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
@@ -35,34 +57,12 @@ const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS 
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 
-function startDeliveryLeaseHeartbeat(eventKey, claimToken, requestId) {
-  const intervalMs = Math.max(250, Math.floor(deliveryStore.leaseMs / 3));
-  let leaseLost = false;
-  const timer = setInterval(() => {
-    try {
-      if (!deliveryStore.renewLease(eventKey, claimToken)) {
-        leaseLost = true;
-        clearInterval(timer);
-        console.error(JSON.stringify({ event: "telegram_delivery_lease_lost", eventKey, requestId }));
-      }
-    } catch (error) {
-      leaseLost = true;
-      clearInterval(timer);
-      console.error(JSON.stringify({ event: "telegram_delivery_lease_renewal_failed", eventKey, requestId, error: error.message }));
-    }
-  }, intervalMs);
-  timer.unref?.();
-  return {
-    stop: () => clearInterval(timer),
-    isLost: () => leaseLost
-  };
-}
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
   if (!API_KEY) missing.push("CORE_API_KEY");
   if (!WEBHOOK_SECRET) missing.push("TELEGRAM_WEBHOOK_SECRET");
-  if (missing.length) throw new Error(`Production startup blocked: missing ${missing.join(", ")}`);
+  if (missing.length) throw new Error("Production startup blocked: missing " + missing.join(", "));
 }
 
 app.disable("x-powered-by");
@@ -134,11 +134,9 @@ app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: l
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
-
 app.get("/api/agent-control/jobs", requireApiKey, (req, res) => {
   return res.json({ ok: true, jobs: agentControl.listJobs(req.query.limit), requestId: req.requestId });
 });
-
 app.get("/api/agent-control/jobs/:id", requireApiKey, (req, res) => {
   const job = agentControl.getJob(req.params.id);
   if (!job) return res.status(404).json(errorBody("AGENT_JOB_NOT_FOUND", "Agent-control job not found", req.requestId));
@@ -168,19 +166,9 @@ function agentJobAction(action, req, res) {
     return res.status(status).json(errorBody(error.code || "AGENT_JOB_ACTION_FAILED", error.message, req.requestId));
   }
 }
-
-app.post("/api/agent-control/jobs/:id/propose", requireApiKey, (req, res) =>
-  agentJobAction(agentControl.proposeRepair, req, res)
-);
-
-app.post("/api/agent-control/jobs/:id/sandbox", requireApiKey, (req, res) =>
-  agentJobAction(agentControl.recordSandbox, req, res)
-);
-
-app.post("/api/agent-control/jobs/:id/ci", requireApiKey, (req, res) =>
-  agentJobAction(agentControl.recordCI, req, res)
-);
-
+app.post("/api/agent-control/jobs/:id/propose", requireApiKey, (req, res) => agentJobAction(agentControl.proposeRepair, req, res));
+app.post("/api/agent-control/jobs/:id/sandbox", requireApiKey, (req, res) => agentJobAction(agentControl.recordSandbox, req, res));
+app.post("/api/agent-control/jobs/:id/ci", requireApiKey, (req, res) => agentJobAction(agentControl.recordCI, req, res));
 app.post("/api/agent-control/jobs/:id/proof", requireApiKey, (req, res) => {
   try {
     const job = agentControl.getJob(req.params.id);
@@ -192,7 +180,6 @@ app.post("/api/agent-control/jobs/:id/proof", requireApiKey, (req, res) => {
     return res.status(status).json(errorBody(error.code || "AGENT_PROOF_FAILED", error.message, req.requestId));
   }
 });
-
 app.post("/api/agent-control/jobs/:id/diagnose", requireApiKey, (req, res) => {
   try {
     const job = agentControl.diagnose(agentControl.getJob(req.params.id), req.body || {});
@@ -210,10 +197,8 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
   if (!agentControl.verifyGithubSignature(req.rawBody || Buffer.from(""), signature, secret)) {
     return res.status(401).json(errorBody("INVALID_GITHUB_SIGNATURE", "Invalid GitHub webhook signature", req.requestId));
   }
-
   const event = req.get("X-GitHub-Event");
   if (event !== "workflow_run") return res.status(202).json({ ok: true, ignored: true, event, requestId: req.requestId });
-
   try {
     const result = agentControl.ingestWorkflowRun(req.body || {}, req.get("X-GitHub-Delivery"));
     return res.status(result.duplicate ? 200 : 202).json({ ok: true, ...result, requestId: req.requestId });
@@ -223,15 +208,12 @@ app.post("/api/agent-control/github/webhook", (req, res) => {
 });
 
 app.get("/api/dual-ai/config", requireApiKey, (req, res) => res.json({ ok: true, config: dualAI.config(), requestId: req.requestId }));
-
 app.get("/api/dual-ai/sessions", requireApiKey, (req, res) => res.json({ ok: true, sessions: dualAI.list(), requestId: req.requestId }));
-
 app.get("/api/dual-ai/session/:id", requireApiKey, (req, res) => {
   const session = dualAI.get(req.params.id);
   if (!session) return res.status(404).json(errorBody("SESSION_NOT_FOUND", "Session not found", req.requestId));
   return res.json({ ok: true, session, requestId: req.requestId });
 });
-
 app.post("/api/dual-ai/session", requireApiKey, dualRateLimit, (req, res) => {
   try {
     const session = dualAI.create(req.body || {});
@@ -241,7 +223,6 @@ app.post("/api/dual-ai/session", requireApiKey, dualRateLimit, (req, res) => {
     return res.status(status).json(errorBody(error.code || "DUAL_AI_CREATE_FAILED", status === 500 ? "Internal server error" : error.message, req.requestId));
   }
 });
-
 app.post("/api/dual-ai/turn", requireApiKey, dualRateLimit, async (req, res) => {
   try {
     const session = await dualAI.next(String(req.body?.id || ""));
@@ -252,30 +233,28 @@ app.post("/api/dual-ai/turn", requireApiKey, dualRateLimit, async (req, res) => 
     return res.status(status).json(errorBody(error.code || "DUAL_AI_TURN_FAILED", status === 500 ? "Dual AI turn failed" : error.message, req.requestId));
   }
 });
-
 app.post("/api/dual-ai/stop", requireApiKey, (req, res) => {
   try {
     const session = dualAI.stop(String(req.body?.id || ""));
     return res.json({ ok: true, session, requestId: req.requestId });
   } catch (error) {
     const status = error.code === "SESSION_NOT_FOUND" ? 404 : error.code === "SESSION_NOT_RUNNING" ? 409 : 500;
+    console.error(JSON.stringify({ event: "dual_ai_stop_failed", requestId: req.requestId, code: error.code || "INTERNAL_ERROR" }));
     return res.status(status).json(errorBody(error.code || "DUAL_AI_STOP_FAILED", status === 500 ? "Dual AI stop failed" : error.message, req.requestId));
   }
 });
-
 app.get("/api/dual-ai/export/:id", requireApiKey, (req, res) => {
   try {
     const json = dualAI.exportData(req.params.id);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="dual-ai-${req.params.id}.json"`);
+    res.setHeader("Content-Disposition", "attachment; filename=" + JSON.stringify("dual-ai-" + req.params.id + ".json"));
     return res.send(json);
   } catch (error) {
     return res.status(404).json(errorBody("SESSION_NOT_FOUND", "Session not found", req.requestId));
   }
 });
 
-
-async function analyze(message, business) {
+async function analyze(message, business, { signal } = {}) {
   const text = String(message || "").trim();
   if (!text) {
     const error = new Error("message обязателен");
@@ -283,12 +262,14 @@ async function analyze(message, business) {
     throw error;
   }
   if (text.length > MAX_MESSAGE_CHARS) {
-    const error = new Error(`message слишком длинный (максимум ${MAX_MESSAGE_CHARS} символов)`);
+    const error = new Error("message слишком длинный (максимум " + MAX_MESSAGE_CHARS + " символов)");
     error.code = "MESSAGE_TOO_LONG";
     throw error;
   }
   const lead = scoreLead(text);
-  const reply = process.env.OPENAI_API_KEY ? await generateReply({ business: business || process.env.BUSINESS_NAME, customerMessage: text, lead }) : null;
+  const reply = process.env.OPENAI_API_KEY
+    ? await generateReply({ business: business || process.env.BUSINESS_NAME, customerMessage: text, lead, signal })
+    : null;
   return { lead, reply };
 }
 
@@ -318,7 +299,6 @@ app.get("/api/telegram/delivery/unknown", requireApiKey, (req, res) => {
   }));
   return res.json({ ok: true, events, count: events.length, requestId: req.requestId });
 });
-
 app.get("/api/telegram/me", requireApiKey, async (req, res) => {
   try {
     const result = await telegramCamera.getMe();
@@ -327,7 +307,6 @@ app.get("/api/telegram/me", requireApiKey, async (req, res) => {
     return res.status(503).json(errorBody(error.code || "TELEGRAM_UNAVAILABLE", "Telegram unavailable", req.requestId));
   }
 });
-
 app.get("/api/telegram/dialogs", requireApiKey, async (req, res) => {
   try {
     const result = await telegramUser().getDialogs(req.query.limit);
@@ -336,7 +315,6 @@ app.get("/api/telegram/dialogs", requireApiKey, async (req, res) => {
     return res.status(503).json(errorBody(error.code || "TELEGRAM_USER_UNAVAILABLE", "Telegram user session unavailable", req.requestId));
   }
 });
-
 app.get("/api/telegram/messages", requireApiKey, async (req, res) => {
   try {
     const chatId = String(req.query.chatId || "").trim();
@@ -347,7 +325,6 @@ app.get("/api/telegram/messages", requireApiKey, async (req, res) => {
     return res.status(503).json(errorBody(error.code || "TELEGRAM_USER_UNAVAILABLE", "Telegram user session unavailable", req.requestId));
   }
 });
-
 app.post("/api/telegram/send", requireApiKey, async (req, res) => {
   try {
     const chatId = String(req.body?.chatId || "").trim();
@@ -359,7 +336,6 @@ app.post("/api/telegram/send", requireApiKey, async (req, res) => {
     return res.status(502).json(errorBody(error.code || "TELEGRAM_SEND_FAILED", "Telegram send failed", req.requestId));
   }
 });
-
 app.post("/api/telegram/send-photo", requireApiKey, async (req, res) => {
   try {
     const { chatId, fileName, caption, base64, latitude, longitude } = req.body || {};
@@ -367,12 +343,7 @@ app.post("/api/telegram/send-photo", requireApiKey, async (req, res) => {
       return res.status(400).json(errorBody("INVALID_TELEGRAM_PHOTO", "chatId and base64 photo are required", req.requestId));
     }
     const result = await telegramCamera.sendPhoto({
-      chatId: String(chatId).trim(),
-      fileName,
-      caption,
-      base64: String(base64),
-      latitude,
-      longitude,
+      chatId: String(chatId).trim(), fileName, caption, base64: String(base64), latitude, longitude
     });
     return res.json({ ok: true, result, locationSent: latitude != null && longitude != null, requestId: req.requestId });
   } catch (error) {
@@ -388,14 +359,23 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       console.log(JSON.stringify({ event: "business_connection", id: update.business_connection.id, requestId: req.requestId }));
       return res.sendStatus(200);
     }
-
     const message = update.business_message;
     if (!message?.text || !message.business_connection_id || !message.chat?.id || !Number.isInteger(message.message_id)) {
       return res.sendStatus(200);
     }
 
-    const eventKey = `telegram:${message.business_connection_id}:${message.chat.id}:${message.message_id}`;
-    const deliveryClaim = deliveryStore.claim(eventKey);
+    const eventKey = "telegram:" + message.business_connection_id + ":" + message.chat.id + ":" + message.message_id;
+    const leadSeed = {
+      id: crypto.randomUUID(),
+      source: "telegram_business",
+      businessConnectionId: message.business_connection_id,
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      customer: message.from?.id || null,
+      message: message.text,
+      status: "processing"
+    };
+    const deliveryClaim = deliveryStore.claim(eventKey, Date.now(), leadSeed);
     if (!deliveryClaim.claimed) {
       const state = String(deliveryClaim.item?.state || "");
       if (state === "completed" || state.startsWith("reply_")) {
@@ -405,69 +385,83 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       return res.status(503).json(errorBody("EVENT_IN_PROGRESS", "Event is already being processed; retry later", req.requestId));
     }
 
-    const heartbeat = startDeliveryLeaseHeartbeat(eventKey, deliveryClaim.claimToken, req.requestId);
+    const heartbeat = startDeliveryLeaseHeartbeat({ deliveryStore, eventKey, claimToken: deliveryClaim.claimToken, requestId: req.requestId });
     try {
-      const leadItem = saveLead({
-        eventKey,
-        source: "telegram_business",
-        businessConnectionId: message.business_connection_id,
-        chatId: message.chat.id,
-        messageId: message.message_id,
-        customer: message.from?.id || null,
-        message: message.text,
-        status: "processing"
-      });
-
+      const leadItem = saveLead({ ...leadSeed, eventKey });
       let result;
       try {
-        result = await analyze(message.text, process.env.BUSINESS_NAME);
+        result = await analyze(message.text, process.env.BUSINESS_NAME, { signal: heartbeat.signal });
       } catch (error) {
+        heartbeat.assertOwned();
         deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
+        reconcileDeliveryEvents(deliveryStore.listAll());
         console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
         return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
       }
 
+      heartbeat.assertOwned();
       const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
-      // Commit the fenced SQLite transition before projecting the result into JSON CRM.
-      deliveryStore.markAnalyzed(eventKey, { claimToken: deliveryClaim.claimToken, leadId: leadItem.id, reply: result.reply, autoReply });
-      updateLead(leadItem.id, {
-        ...result.lead,
+      deliveryStore.markAnalyzed(eventKey, {
+        claimToken: deliveryClaim.claimToken,
+        leadId: leadItem.id,
+        lead: result.lead,
         reply: result.reply,
-        status: autoReply ? "reply_sending" : "completed",
-        ...(autoReply ? { replyDelivery: "attempting" } : {})
+        autoReply
       });
+      reconcileDeliveryEvents(deliveryStore.listAll());
 
       console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
       if (!autoReply) return res.sendStatus(200);
 
+      heartbeat.assertOwned();
       try {
-        await sendBusinessMessage({ businessConnectionId: message.business_connection_id, chatId: message.chat.id, text: result.reply });
-        deliveryStore.markSent(eventKey, deliveryClaim.claimToken);
-        updateLead(leadItem.id, { status: "completed", replyDelivery: "sent", replySentAt: new Date().toISOString() });
-        return res.sendStatus(200);
+        await sendBusinessMessage({
+          businessConnectionId: message.business_connection_id,
+          chatId: message.chat.id,
+          text: result.reply,
+          signal: heartbeat.signal
+        });
       } catch (error) {
+        heartbeat.assertOwned();
         deliveryStore.markUnknown(eventKey, error.message, deliveryClaim.claimToken);
-        updateLead(leadItem.id, { status: "reply_unknown", replyDelivery: "unknown", replyError: error.message });
+        reconcileDeliveryEvents(deliveryStore.listAll());
         console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
         return res.sendStatus(200);
       }
+
+      try {
+        heartbeat.assertOwned();
+        deliveryStore.markSent(eventKey, deliveryClaim.claimToken);
+      } catch (error) {
+        if (heartbeat.isLost()) throw error;
+        try {
+          deliveryStore.markUnknown(eventKey, "Telegram send returned but sent-state commit failed", deliveryClaim.claimToken);
+          reconcileDeliveryEvents(deliveryStore.listAll());
+        } catch (quarantineError) {
+          console.error(JSON.stringify({ event: "business_reply_state_uncommitted", requestId: req.requestId, eventKey, error: quarantineError.message }));
+        }
+        return res.sendStatus(200);
+      }
+
+      reconcileDeliveryEvents(deliveryStore.listAll());
+      return res.sendStatus(200);
     } finally {
       heartbeat.stop();
     }
   } catch (error) {
-    console.error(JSON.stringify({ event: "business_webhook_persistence_failed", requestId: req.requestId, error: error.message }));
+    console.error(JSON.stringify({ event: "business_webhook_persistence_failed", requestId: req.requestId, error: error.message, code: error.code || "INTERNAL_ERROR" }));
     if (!res.headersSent) return res.status(503).json(errorBody("WEBHOOK_PERSISTENCE_FAILED", "Webhook event could not be persisted", req.requestId));
   }
 });
 
 app.use((req, res) => res.status(404).json(errorBody("NOT_FOUND", "Endpoint not found", req.requestId)));
-
-const server = app.listen(PORT, "0.0.0.0", () => console.log(`SamuraiOS Core 2.7.0 listening on :${PORT}`));
+const server = app.listen(PORT, "0.0.0.0", () => console.log("SamuraiOS Core 2.7.0 listening on :" + PORT));
 server.requestTimeout = REQUEST_TIMEOUT_MS;
 server.headersTimeout = REQUEST_TIMEOUT_MS + 5000;
 
 function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
+  clearInterval(projectionReconcileTimer);
   server.close(() => {
     deliveryStore.close();
     process.exit(0);
