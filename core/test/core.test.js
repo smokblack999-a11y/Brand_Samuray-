@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -175,6 +176,42 @@ test('Telegram webhook requires secret and deduplicates business messages', asyn
   assert.equal(stats.stats.processing, 0);
   assert.equal(stats.stats.failed, 0);
   assert.equal(stats.stats.hot + stats.stats.warm + stats.stats.cold, 2);
+});
+
+test('Telegram webhook delivery ledger commits even when CRM projection is unreadable', async () => {
+  const leadsPath = path.join(dataDir, 'leads.json');
+  const original = fs.readFileSync(leadsPath, 'utf8');
+  fs.writeFileSync(leadsPath, '{invalid-json');
+
+  try {
+    const update = {
+      business_message: {
+        business_connection_id: 'bc-test',
+        message_id: 78,
+        chat: { id: 123 },
+        from: { id: 456 },
+        text: 'Проверка восстановления CRM'
+      }
+    };
+    const response = await fetch(`http://127.0.0.1:${port}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET },
+      body: JSON.stringify(update)
+    });
+    assert.equal(response.status, 200);
+
+    const db = new DatabaseSync(path.join(dataDir, 'telegram-delivery.sqlite'));
+    try {
+      const row = db.prepare('SELECT state, lead_seed_json FROM telegram_delivery_events WHERE event_key = ?')
+        .get('telegram:bc-test:123:78');
+      assert.equal(row.state, 'completed');
+      assert.ok(JSON.parse(row.lead_seed_json).id);
+    } finally {
+      db.close();
+    }
+  } finally {
+    fs.writeFileSync(leadsPath, original);
+  }
 });
 
 test('unknown route returns JSON 404', async () => {
