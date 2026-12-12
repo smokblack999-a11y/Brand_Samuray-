@@ -28,9 +28,10 @@ const projectionRecovery = reconcileDeliveryEvents(deliveryStore.listAll());
 
 const projectionReconcileTimer = setInterval(() => {
   try {
+    const recovered = deliveryStore.recoverExpired();
     const result = reconcileDeliveryEvents(deliveryStore.listAll());
-    if (result.changed > 0) {
-      console.log(JSON.stringify({ event: "telegram_delivery_projection_reconciled", ...result }));
+    if (result.changed > 0 || recovered.processingFailed > 0 || recovered.sendsQuarantined > 0) {
+      console.log(JSON.stringify({ event: "telegram_delivery_projection_reconciled", ...recovered, ...result }));
     }
   } catch (error) {
     console.error(JSON.stringify({
@@ -48,6 +49,20 @@ if (legacyImported || recoveredDelivery.processingFailed || recoveredDelivery.se
     projectionRecovery
   }));
 }
+function tryReconcileDeliveryProjection({ eventKey, phase } = {}) {
+  try {
+    return reconcileDeliveryEvents(deliveryStore.listAll());
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "telegram_delivery_projection_write_failed",
+      eventKey,
+      phase,
+      error: error.message
+    }));
+    return null;
+  }
+}
+
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
 const WEBHOOK_SECRET = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
@@ -387,14 +402,13 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
 
     const heartbeat = startDeliveryLeaseHeartbeat({ deliveryStore, eventKey, claimToken: deliveryClaim.claimToken, requestId: req.requestId });
     try {
-      const leadItem = saveLead({ ...leadSeed, eventKey });
       let result;
       try {
         result = await analyze(message.text, process.env.BUSINESS_NAME, { signal: heartbeat.signal });
       } catch (error) {
         heartbeat.assertOwned();
         deliveryStore.markFailed(eventKey, error.message, deliveryClaim.claimToken);
-        reconcileDeliveryEvents(deliveryStore.listAll());
+        tryReconcileDeliveryProjection({ eventKey, phase: "analysis_failed" });
         console.error(JSON.stringify({ event: "business_webhook_processing_failed", requestId: req.requestId, eventKey, phase: "analysis", error: error.message }));
         return res.status(503).json(errorBody("BUSINESS_MESSAGE_PROCESSING_FAILED", "Lead analysis failed; Telegram may retry", req.requestId));
       }
@@ -403,14 +417,14 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       const autoReply = String(process.env.AUTO_REPLY).toLowerCase() === "true" && Boolean(result.reply);
       deliveryStore.markAnalyzed(eventKey, {
         claimToken: deliveryClaim.claimToken,
-        leadId: leadItem.id,
+        leadId: leadSeed.id,
         lead: result.lead,
         reply: result.reply,
         autoReply
       });
-      reconcileDeliveryEvents(deliveryStore.listAll());
+      tryReconcileDeliveryProjection({ eventKey, phase: "analyzed" });
 
-      console.log(JSON.stringify({ event: "lead", id: leadItem.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
+      console.log(JSON.stringify({ event: "lead", id: leadSeed.id, chatId: message.chat.id, score: result.lead.score, intent: result.lead.intent, requestId: req.requestId }));
       if (!autoReply) return res.sendStatus(200);
 
       heartbeat.assertOwned();
@@ -424,7 +438,7 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
       } catch (error) {
         heartbeat.assertOwned();
         deliveryStore.markUnknown(eventKey, error.message, deliveryClaim.claimToken);
-        reconcileDeliveryEvents(deliveryStore.listAll());
+        tryReconcileDeliveryProjection({ eventKey, phase: "send_unknown" });
         console.error(JSON.stringify({ event: "business_reply_delivery_unknown", requestId: req.requestId, eventKey, error: error.message }));
         return res.sendStatus(200);
       }
@@ -436,14 +450,14 @@ app.post("/api/telegram/webhook", requireWebhookSecret, async (req, res) => {
         if (heartbeat.isLost()) throw error;
         try {
           deliveryStore.markUnknown(eventKey, "Telegram send returned but sent-state commit failed", deliveryClaim.claimToken);
-          reconcileDeliveryEvents(deliveryStore.listAll());
+          tryReconcileDeliveryProjection({ eventKey, phase: "send_state_uncommitted" });
         } catch (quarantineError) {
           console.error(JSON.stringify({ event: "business_reply_state_uncommitted", requestId: req.requestId, eventKey, error: quarantineError.message }));
         }
         return res.sendStatus(200);
       }
 
-      reconcileDeliveryEvents(deliveryStore.listAll());
+      tryReconcileDeliveryProjection({ eventKey, phase: "sent" });
       return res.sendStatus(200);
     } finally {
       heartbeat.stop();
