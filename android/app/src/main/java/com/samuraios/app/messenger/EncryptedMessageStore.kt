@@ -8,6 +8,9 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -100,11 +103,15 @@ class EncryptedMessageStore(
                 output.write(ciphertext)
                 output.fd.sync()
             }
-            if (file.exists() && !file.delete()) {
-                throw IllegalStateException("Unable to replace encrypted store.")
-            }
-            if (!temp.renameTo(file)) {
-                throw IllegalStateException("Unable to commit encrypted store.")
+            try {
+                Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
         } finally {
             if (temp.exists()) temp.delete()
