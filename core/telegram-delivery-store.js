@@ -21,7 +21,7 @@ class TelegramDeliveryStore {
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec("PRAGMA synchronous = FULL");
     this.db.exec("PRAGMA busy_timeout = 5000");
-    this.db.exec(\`
+    this.db.exec(`
       CREATE TABLE IF NOT EXISTS telegram_delivery_events (
         event_key TEXT PRIMARY KEY,
         claim_token TEXT,
@@ -37,7 +37,7 @@ class TelegramDeliveryStore {
       );
       CREATE INDEX IF NOT EXISTS telegram_delivery_state_idx
         ON telegram_delivery_events(state, lease_until);
-    \`);
+    `);
     const columns = new Set(this.db.prepare("PRAGMA table_info(telegram_delivery_events)").all().map(row => row.name));
     if (!columns.has("lead_seed_json")) {
       this.db.exec("ALTER TABLE telegram_delivery_events ADD COLUMN lead_seed_json TEXT");
@@ -46,68 +46,68 @@ class TelegramDeliveryStore {
     this.statements = {
       get: this.db.prepare("SELECT * FROM telegram_delivery_events WHERE event_key = ?"),
       listAll: this.db.prepare("SELECT * FROM telegram_delivery_events ORDER BY created_at, event_key"),
-      insert: this.db.prepare(\`
+      insert: this.db.prepare(`
         INSERT INTO telegram_delivery_events
           (event_key, claim_token, lead_id, lead_seed_json, state, delivery_state, payload_json, lease_until, created_at, updated_at)
         VALUES (?, ?, NULL, ?, 'processing', 'not_started', NULL, ?, ?, ?)
         ON CONFLICT(event_key) DO NOTHING
-      \`),
-      retryFailed: this.db.prepare(\`
+      `),
+      retryFailed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='processing', claim_token=?, lead_seed_json=COALESCE(?, lead_seed_json),
             lease_until=?, error=NULL, updated_at=?
         WHERE event_key=? AND state='failed' AND delivery_state='not_started'
-      \`),
-      renew: this.db.prepare(\`
+      `),
+      renew: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET lease_until=?, updated_at=?
         WHERE event_key=? AND state IN ('processing','reply_sending')
           AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
-      \`),
-      analyzed: this.db.prepare(\`
+      `),
+      analyzed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET lead_id=?, state=?, delivery_state=?, payload_json=?, lease_until=?, error=NULL, updated_at=?
         WHERE event_key=? AND state='processing' AND claim_token=? AND lease_until > ?
-      \`),
-      sent: this.db.prepare(\`
+      `),
+      sent: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='completed', delivery_state='sent', lease_until=NULL, error=NULL, updated_at=?
         WHERE event_key=? AND state='reply_sending' AND delivery_state='attempting'
           AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
-      \`),
-      unknown: this.db.prepare(\`
+      `),
+      unknown: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='reply_unknown', delivery_state='unknown', lease_until=NULL, error=?, updated_at=?
         WHERE event_key=? AND state='reply_sending' AND delivery_state='attempting'
           AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
-      \`),
-      failed: this.db.prepare(\`
+      `),
+      failed: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='failed', lease_until=NULL, error=?, updated_at=?
         WHERE event_key=? AND state='processing' AND claim_token=? AND lease_until IS NOT NULL AND lease_until > ?
-      \`),
-      expiredProcessing: this.db.prepare(\`
+      `),
+      expiredProcessing: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='failed', lease_until=NULL, error='processing lease expired', updated_at=?
         WHERE state='processing' AND lease_until IS NOT NULL AND lease_until <= ?
-      \`),
-      expiredSending: this.db.prepare(\`
+      `),
+      expiredSending: this.db.prepare(`
         UPDATE telegram_delivery_events
         SET state='reply_unknown', delivery_state='unknown', lease_until=NULL,
             error='send outcome unknown after lease expiry', updated_at=?
         WHERE state='reply_sending' AND lease_until IS NOT NULL AND lease_until <= ?
-      \`),
-      unknowns: this.db.prepare(\`
+      `),
+      unknowns: this.db.prepare(`
         SELECT * FROM telegram_delivery_events
         WHERE state='reply_unknown'
         ORDER BY updated_at DESC LIMIT ?
-      \`),
-      legacyInsert: this.db.prepare(\`
+      `),
+      legacyInsert: this.db.prepare(`
         INSERT INTO telegram_delivery_events
           (event_key, claim_token, lead_id, lead_seed_json, state, delivery_state, payload_json, lease_until, error, created_at, updated_at)
         VALUES (?, NULL, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)
         ON CONFLICT(event_key) DO NOTHING
-      \`)
+      `)
     };
   }
 
