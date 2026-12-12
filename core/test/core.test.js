@@ -214,6 +214,72 @@ test('Telegram webhook delivery ledger commits even when CRM projection is unrea
   }
 });
 
+test('Core starts and records webhook when legacy CRM JSON is corrupt', async () => {
+  const recoveryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'samurai-core-corrupt-crm-'));
+  const recoveryPort = port + 1200;
+  fs.writeFileSync(path.join(recoveryDir, 'leads.json'), '{invalid-json');
+
+  const recoveryChild = spawn(process.execPath, ['server.js'], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(recoveryPort),
+      DATA_DIR: recoveryDir,
+      AUTO_REPLY: 'false',
+      OPENAI_API_KEY: '',
+      CORE_API_KEY: API_KEY,
+      TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET
+    },
+    stdio: 'ignore'
+  });
+
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (recoveryChild.exitCode !== null) break;
+      try {
+        const health = await fetch(`http://127.0.0.1:${recoveryPort}/health`);
+        if (health.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(ready, true, 'Core did not start with a corrupt CRM projection');
+
+    const update = {
+      business_message: {
+        business_connection_id: 'bc-recovery',
+        message_id: 1,
+        chat: { id: 999 },
+        from: { id: 888 },
+        text: 'Recovery test'
+      }
+    };
+    const response = await fetch(`http://127.0.0.1:${recoveryPort}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET },
+      body: JSON.stringify(update)
+    });
+    assert.equal(response.status, 200);
+
+    const db = new DatabaseSync(path.join(recoveryDir, 'telegram-delivery.sqlite'));
+    try {
+      const row = db.prepare('SELECT state FROM telegram_delivery_events WHERE event_key = ?')
+        .get('telegram:bc-recovery:999:1');
+      assert.equal(row.state, 'completed');
+    } finally {
+      db.close();
+    }
+  } finally {
+    recoveryChild.kill('SIGTERM');
+    await new Promise(resolve => {
+      if (recoveryChild.exitCode !== null) return resolve();
+      recoveryChild.once('exit', resolve);
+      setTimeout(resolve, 3000);
+    });
+    fs.rmSync(recoveryDir, { recursive: true, force: true });
+  }
+});
+
 test('unknown route returns JSON 404', async () => {
   const r = await fetch(`http://127.0.0.1:${port}/does-not-exist`);
   assert.equal(r.status, 404);
