@@ -34,7 +34,7 @@ async function checkOpenAI() {
   }
 }
 
-async function generateReply({ business, customerMessage, lead }) {
+async function generateReply({ business, customerMessage, lead, signal }) {
   const client = getClient();
   try {
     const response = await client.responses.create({
@@ -45,12 +45,11 @@ async function generateReply({ business, customerMessage, lead }) {
         "Не выдумывай цены, наличие, сроки, скидки или условия.",
         "Если данных недостаточно, задай один конкретный уточняющий вопрос.",
         "Не утверждай, что действие выполнено, если оно не было выполнено системой.",
-        `Бизнес: ${business || "не указан"}`,
-        `Lead score: ${lead?.score ?? 0}`
+        "Бизнес: " + (business || "не указан"),
+        "Lead score: " + (lead?.score ?? 0)
       ].join("\n"),
       input: customerMessage
-    });
-
+    }, signal ? { signal } : {});
     const text = String(response.output_text || "").trim();
     if (!text) throw new Error("OpenAI returned an empty reply");
     return text.slice(0, 4096);
