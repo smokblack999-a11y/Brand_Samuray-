@@ -34,16 +34,37 @@ test.before(async () => {
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
+  let startupOutput = '';
+  child.stdout.on('data', chunk => {
+    startupOutput = (startupOutput + chunk.toString()).slice(-8000);
+  });
+  child.stderr.on('data', chunk => {
+    startupOutput = (startupOutput + chunk.toString()).slice(-8000);
+  });
+
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('server startup timeout')), 10000);
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      error ? reject(error) : resolve();
+    };
+    const timer = setTimeout(() => {
+      finish(new Error('server startup timeout; stdout/stderr tail:\\n' + startupOutput));
+    }, 10000);
+    child.once('error', error => finish(error));
+    child.once('exit', (code, signal) => {
+      finish(new Error('Core exited before readiness (code=' + code + ', signal=' + signal + '); stdout/stderr tail:\\n' + startupOutput));
+    });
     const check = async () => {
+      if (settled) return;
       try {
         const r = await fetch(`http://127.0.0.1:${port}/health`);
-        if (r.ok) { clearTimeout(timer); resolve(); return; }
+        if (r.ok) { finish(); return; }
       } catch {}
-      setTimeout(check, 100);
+      if (!settled) setTimeout(check, 100);
     };
-    child.once('error', reject);
     check();
   });
 });
