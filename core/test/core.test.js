@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -34,16 +35,37 @@ test.before(async () => {
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
+  let startupOutput = '';
+  child.stdout.on('data', chunk => {
+    startupOutput = (startupOutput + chunk.toString()).slice(-8000);
+  });
+  child.stderr.on('data', chunk => {
+    startupOutput = (startupOutput + chunk.toString()).slice(-8000);
+  });
+
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('server startup timeout')), 10000);
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      error ? reject(error) : resolve();
+    };
+    const timer = setTimeout(() => {
+      finish(new Error('server startup timeout; stdout/stderr tail:\\n' + startupOutput));
+    }, 10000);
+    child.once('error', error => finish(error));
+    child.once('exit', (code, signal) => {
+      finish(new Error('Core exited before readiness (code=' + code + ', signal=' + signal + '); stdout/stderr tail:\\n' + startupOutput));
+    });
     const check = async () => {
+      if (settled) return;
       try {
         const r = await fetch(`http://127.0.0.1:${port}/health`);
-        if (r.ok) { clearTimeout(timer); resolve(); return; }
+        if (r.ok) { finish(); return; }
       } catch {}
-      setTimeout(check, 100);
+      if (!settled) setTimeout(check, 100);
     };
-    child.once('error', reject);
     check();
   });
 });
@@ -154,6 +176,108 @@ test('Telegram webhook requires secret and deduplicates business messages', asyn
   assert.equal(stats.stats.processing, 0);
   assert.equal(stats.stats.failed, 0);
   assert.equal(stats.stats.hot + stats.stats.warm + stats.stats.cold, 2);
+});
+
+test('Telegram webhook delivery ledger commits even when CRM projection is unreadable', async () => {
+  const leadsPath = path.join(dataDir, 'leads.json');
+  const original = fs.readFileSync(leadsPath, 'utf8');
+  fs.writeFileSync(leadsPath, '{invalid-json');
+
+  try {
+    const update = {
+      business_message: {
+        business_connection_id: 'bc-test',
+        message_id: 78,
+        chat: { id: 123 },
+        from: { id: 456 },
+        text: 'Проверка восстановления CRM'
+      }
+    };
+    const response = await fetch(`http://127.0.0.1:${port}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET },
+      body: JSON.stringify(update)
+    });
+    assert.equal(response.status, 200);
+
+    const db = new DatabaseSync(path.join(dataDir, 'telegram-delivery.sqlite'));
+    try {
+      const row = db.prepare('SELECT state, lead_seed_json FROM telegram_delivery_events WHERE event_key = ?')
+        .get('telegram:bc-test:123:78');
+      assert.equal(row.state, 'completed');
+      assert.ok(JSON.parse(row.lead_seed_json).id);
+    } finally {
+      db.close();
+    }
+  } finally {
+    fs.writeFileSync(leadsPath, original);
+  }
+});
+
+test('Core starts and records webhook when legacy CRM JSON is corrupt', async () => {
+  const recoveryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'samurai-core-corrupt-crm-'));
+  const recoveryPort = port + 1200;
+  fs.writeFileSync(path.join(recoveryDir, 'leads.json'), '{invalid-json');
+
+  const recoveryChild = spawn(process.execPath, ['server.js'], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(recoveryPort),
+      DATA_DIR: recoveryDir,
+      AUTO_REPLY: 'false',
+      OPENAI_API_KEY: '',
+      CORE_API_KEY: API_KEY,
+      TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET
+    },
+    stdio: 'ignore'
+  });
+
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (recoveryChild.exitCode !== null) break;
+      try {
+        const health = await fetch(`http://127.0.0.1:${recoveryPort}/health`);
+        if (health.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(ready, true, 'Core did not start with a corrupt CRM projection');
+
+    const update = {
+      business_message: {
+        business_connection_id: 'bc-recovery',
+        message_id: 1,
+        chat: { id: 999 },
+        from: { id: 888 },
+        text: 'Recovery test'
+      }
+    };
+    const response = await fetch(`http://127.0.0.1:${recoveryPort}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET },
+      body: JSON.stringify(update)
+    });
+    assert.equal(response.status, 200);
+
+    const db = new DatabaseSync(path.join(recoveryDir, 'telegram-delivery.sqlite'));
+    try {
+      const row = db.prepare('SELECT state FROM telegram_delivery_events WHERE event_key = ?')
+        .get('telegram:bc-recovery:999:1');
+      assert.equal(row.state, 'completed');
+    } finally {
+      db.close();
+    }
+  } finally {
+    recoveryChild.kill('SIGTERM');
+    await new Promise(resolve => {
+      if (recoveryChild.exitCode !== null) return resolve();
+      recoveryChild.once('exit', resolve);
+      setTimeout(resolve, 3000);
+    });
+    fs.rmSync(recoveryDir, { recursive: true, force: true });
+  }
 });
 
 test('unknown route returns JSON 404', async () => {

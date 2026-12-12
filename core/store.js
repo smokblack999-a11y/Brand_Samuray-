@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { reconcileLeadRows } = require("./telegram-delivery-projection");
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const FILE = path.join(DATA_DIR, "leads.json");
@@ -12,12 +13,14 @@ function ensure() {
 }
 function read() {
   ensure();
-  return JSON.parse(fs.readFileSync(FILE, "utf8"));
+  const rows = JSON.parse(fs.readFileSync(FILE, "utf8"));
+  if (!Array.isArray(rows)) throw new Error("CRM projection must be a JSON array");
+  return rows;
 }
 function write(rows) {
   ensure();
-  const tmp = `${FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(rows, null, 2) + "\n");
+  const tmp = FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(rows, null, 2) + "\n", { mode: 0o600 });
   fs.renameSync(tmp, FILE);
 }
 function hasEvent(eventKey) {
@@ -31,7 +34,7 @@ function saveLead(lead) {
     if (existing) return existing;
   }
   const item = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8),
     createdAt: new Date().toISOString(),
     status: lead?.status || "completed",
     ...lead
@@ -52,7 +55,7 @@ function claimEvent(eventKey, lead = {}) {
     return { claimed: true, item: existing };
   }
   const item = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: String(Date.now()) + "-" + Math.random().toString(36).slice(2, 8),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     status: "processing",
@@ -70,6 +73,16 @@ function updateLead(id, patch) {
   rows[index] = { ...rows[index], ...patch, updatedAt: new Date().toISOString() };
   write(rows);
   return rows[index];
+}
+function reconcileDeliveryEvents(events = []) {
+  const result = reconcileLeadRows(read(), events);
+  if (result.changed > 0) write(result.rows);
+  return {
+    reconciled: result.reconciled,
+    created: result.created,
+    changed: result.changed,
+    missing: result.missing
+  };
 }
 function listLeads(limit = 100) {
   return read().slice(-Math.max(1, Math.min(Number(limit) || 100, 1000))).reverse();
@@ -92,4 +105,4 @@ function stats() {
       : 0
   };
 }
-module.exports = { saveLead, claimEvent, updateLead, listLeads, listAllLeads, stats, hasEvent };
+module.exports = { saveLead, claimEvent, updateLead, listLeads, listAllLeads, stats, hasEvent, reconcileDeliveryEvents };
