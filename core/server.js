@@ -22,9 +22,25 @@ const deliveryStore = new TelegramDeliveryStore({
   dbPath: path.join(DATA_DIR, "telegram-delivery.sqlite"),
   leaseMs: Math.max(5_000, Number(process.env.TELEGRAM_DELIVERY_LEASE_MS || 30_000))
 });
-const legacyImported = deliveryStore.importLegacy(listAllLeads());
+let legacyImported = 0;
+try {
+  legacyImported = deliveryStore.importLegacy(listAllLeads());
+} catch (error) {
+  console.error(JSON.stringify({
+    event: "telegram_delivery_legacy_import_failed",
+    error: error.message
+  }));
+}
 const recoveredDelivery = deliveryStore.recoverExpired();
-const projectionRecovery = reconcileDeliveryEvents(deliveryStore.listAll());
+let projectionRecovery = { reconciled: 0, created: 0, changed: 0, missing: 0 };
+try {
+  projectionRecovery = reconcileDeliveryEvents(deliveryStore.listAll());
+} catch (error) {
+  console.error(JSON.stringify({
+    event: "telegram_delivery_projection_startup_failed",
+    error: error.message
+  }));
+}
 
 const projectionReconcileTimer = setInterval(() => {
   try {
