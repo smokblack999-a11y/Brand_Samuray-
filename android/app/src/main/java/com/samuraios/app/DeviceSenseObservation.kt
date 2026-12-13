@@ -76,6 +76,7 @@ data class DeviceSenseObservation(
         if (!UUID_PATTERN.matches(sessionId)) errors += "session_id_invalid"
         if (!RFC3339_PATTERN.matches(observedAt)) errors += "observed_at_invalid"
         if (appId.isBlank()) errors += "app_id_missing"
+        if (foregroundPackage.isNullOrBlank()) errors += "foreground_package_missing"
         if (screenWidthPx <= 0 || screenHeightPx <= 0) errors += "screen_dimensions_invalid"
         if (rotationDegrees !in setOf(0, 90, 180, 270)) errors += "screen_rotation_invalid"
         if (screenFingerprint != null && !SHA256_PATTERN.matches(screenFingerprint)) errors += "screen_fingerprint_invalid"
