@@ -73,7 +73,7 @@ object DeviceSenseObservationFactory {
         val confidence = objects.map { it.confidence }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         return base(
             sessionId, DeviceObservationSource.CAMERA_OBJECT_DETECTION, appId, foregroundPackage,
-            screenWidthPx, screenHeightPx, rotationDegrees, null
+            screenWidthPx, screenHeightPx, rotationDegrees, null, CoordinateSpace.PREVIEW_PIXELS
         ).copy(objects = objects, sourceConfidence = confidence)
     }
 
@@ -104,7 +104,8 @@ object DeviceSenseObservationFactory {
         width: Int,
         height: Int,
         rotation: Int,
-        fingerprint: String?
+        fingerprint: String?,
+        coordinateSpace: CoordinateSpace = CoordinateSpace.SCREEN_PIXELS
     ) = DeviceSenseObservation(
         observationId = UUID.randomUUID().toString(),
         sessionId = sessionId,
@@ -115,7 +116,8 @@ object DeviceSenseObservationFactory {
         screenWidthPx = width,
         screenHeightPx = height,
         rotationDegrees = rotation,
-        screenFingerprint = fingerprint
+        screenFingerprint = fingerprint,
+        screenCoordinateSpace = coordinateSpace
     )
 
     private fun RectF.toIntBounds(): List<Int>? {
