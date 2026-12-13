@@ -80,9 +80,10 @@ data class DeviceSenseObservation(
         if (screenFingerprint != null && !SHA256_PATTERN.matches(screenFingerprint)) errors += "screen_fingerprint_invalid"
         if (sourceConfidence != null && !sourceConfidence.isFinite()) errors += "source_confidence_invalid"
         if (controls.any { it.id.isBlank() || it.role.isBlank() || !validBounds(it.boundsPx) }) errors += "control_invalid"
-        if (textBlocks.any { it.confidence != null && !it.confidence.isFinite() }) errors += "text_block_confidence_invalid"
+        if (textBlocks.any { (it.confidence != null && !it.confidence.isFinite()) || (it.bounds != null && !validBounds(it.bounds)) }) errors += "text_block_invalid"
         if (objects.any { !it.confidence.isFinite() || !validBounds(it.bounds) }) errors += "object_invalid"
         if (speech != null && speech.recognitionMode !in setOf("on_device", "network")) errors += "speech_mode_invalid"
+        if (speech?.confidence != null && !speech.confidence.isFinite()) errors += "speech_confidence_invalid"
         return errors
     }
 
@@ -136,7 +137,7 @@ data class DeviceSenseObservation(
         val quality = JSONObject()
             .put("truncated", truncated)
             .put("source_confidence", sourceConfidence?.coerceIn(0f, 1f))
-            .put("warnings", JSONArray(warnings))
+            .put("warnings", JSONArray(warnings.map { DeviceSensePrivacy.redact(it) }))
 
         val privacy = JSONObject()
             .put("local_only", localOnly)
