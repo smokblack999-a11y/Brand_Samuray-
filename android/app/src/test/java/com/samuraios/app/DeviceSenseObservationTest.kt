@@ -68,4 +68,40 @@ class DeviceSenseObservationTest {
         assertFalse(json.has("audio"))
         assertFalse(json.getJSONObject("privacy").getBoolean("media_attached"))
     }
+
+    @Test fun localOcrResultMapsToRussianKazakhTextObservation() {
+        val observation = DeviceSenseObservationFactory.fromOcr(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = "com.example.target",
+            screenWidthPx = 1080,
+            screenHeightPx = 2340,
+            rotationDegrees = 0,
+            fingerprint = "b".repeat(64),
+            result = LocalOcrResult("Сәлем әлем", 87, 42)
+        )
+        assertEquals(DeviceObservationSource.LOCAL_OCR, observation.source)
+        assertEquals("rus+kaz", observation.textBlocks.single().language)
+        assertEquals(0.87f, observation.sourceConfidence!!)
+        assertTrue(observation.validate().isEmpty())
+    }
+
+    @Test fun cameraDetectionsPreservePreviewCoordinateSpace() {
+        val observation = DeviceSenseObservationFactory.fromCameraDetections(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = "com.example.target",
+            screenWidthPx = 1080,
+            screenHeightPx = 2340,
+            rotationDegrees = 0,
+            detections = listOf(
+                VisionOverlayDetection(android.graphics.RectF(1.2f, 2.2f, 30.1f, 40.8f), "объект", 0.91f, 7)
+            )
+        )
+        val item = observation.objects.single()
+        assertEquals(CoordinateSpace.PREVIEW_PIXELS, item.coordinateSpace)
+        assertEquals(listOf(1, 2, 31, 41), item.bounds)
+        assertEquals("7", item.trackingId)
+    }
+
 }
