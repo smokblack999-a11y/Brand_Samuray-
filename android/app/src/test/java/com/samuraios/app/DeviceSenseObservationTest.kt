@@ -189,4 +189,18 @@ class DeviceSenseObservationTest {
         assertEquals(null, DeviceSenseObservationFactory.parseAccessibilityBounds("left top right bottom"))
     }
 
+
+    @Test fun freshSnapshotExcludesExpiredObservations() {
+        val store = DeviceSenseObservationStore()
+        val now = java.time.Instant.parse("2026-12-13T12:00:00Z").toEpochMilli()
+        store.publish(observation().copy(observedAt = "2026-12-13T11:59:50Z"))
+        assertTrue(store.freshSnapshot(maxAgeMs = 5_000L, nowEpochMs = now).isEmpty())
+
+        store.publish(observation().copy(
+            observationId = "550e8400-e29b-41d4-a716-446655440002",
+            observedAt = "2026-12-13T11:59:58Z"
+        ))
+        assertEquals(1, store.freshSnapshot(maxAgeMs = 5_000L, nowEpochMs = now).size)
+    }
+
 }
