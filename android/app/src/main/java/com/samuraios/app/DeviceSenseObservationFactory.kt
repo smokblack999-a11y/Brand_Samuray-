@@ -8,6 +8,16 @@ import java.util.UUID
  * Converts existing local Android sensor results into the shared observation envelope.
  * This factory does not upload data or trigger Android actions.
  */
+data class DeviceSenseCameraDetection(
+    val leftPx: Float,
+    val topPx: Float,
+    val rightPx: Float,
+    val bottomPx: Float,
+    val category: String,
+    val confidence: Float,
+    val trackingId: String? = null
+)
+
 object DeviceSenseObservationFactory {
     /** Parses Android Rect.flattenToString(): "left top right bottom". */
     fun parseAccessibilityBounds(raw: String): List<Int>? {
@@ -58,7 +68,7 @@ object DeviceSenseObservationFactory {
         sourceConfidence = (result.meanConfidence / 100f).coerceIn(0f, 1f)
     )
 
-    /** Detection bounds produced by LocalVisionAnalyzer are PreviewView pixels. */
+    /** Adapter for existing LocalVisionAnalyzer results. */
     fun fromCameraDetections(
         sessionId: String,
         appId: String,
@@ -67,13 +77,37 @@ object DeviceSenseObservationFactory {
         screenHeightPx: Int,
         rotationDegrees: Int,
         detections: List<VisionOverlayDetection>
+    ): DeviceSenseObservation = fromCameraBoxes(
+        sessionId, appId, foregroundPackage, screenWidthPx, screenHeightPx, rotationDegrees,
+        detections.map {
+            DeviceSenseCameraDetection(
+                leftPx = it.bounds.left,
+                topPx = it.bounds.top,
+                rightPx = it.bounds.right,
+                bottomPx = it.bounds.bottom,
+                category = it.label,
+                confidence = it.confidence,
+                trackingId = it.trackingId?.toString()
+            )
+        }
+    )
+
+    /** Pure-data entry point, also usable in local JVM unit tests. */
+    fun fromCameraBoxes(
+        sessionId: String,
+        appId: String,
+        foregroundPackage: String?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        rotationDegrees: Int,
+        detections: List<DeviceSenseCameraDetection>
     ): DeviceSenseObservation {
         val objects = detections.mapNotNull { detection ->
-            val bounds = detection.bounds.toIntBounds() ?: return@mapNotNull null
+            val bounds = detection.toIntBounds() ?: return@mapNotNull null
             DeviceSenseObject(
-                category = detection.label,
+                category = detection.category,
                 confidence = detection.confidence.coerceIn(0f, 1f),
-                trackingId = detection.trackingId?.toString(),
+                trackingId = detection.trackingId,
                 bounds = bounds,
                 coordinateSpace = CoordinateSpace.PREVIEW_PIXELS
             )
@@ -83,6 +117,13 @@ object DeviceSenseObservationFactory {
             sessionId, DeviceObservationSource.CAMERA_OBJECT_DETECTION, appId, foregroundPackage,
             screenWidthPx, screenHeightPx, rotationDegrees, null, CoordinateSpace.PREVIEW_PIXELS
         ).copy(objects = objects, sourceConfidence = confidence)
+    }
+
+    private fun DeviceSenseCameraDetection.toIntBounds(): List<Int>? {
+        if (!leftPx.isFinite() || !topPx.isFinite() || !rightPx.isFinite() || !bottomPx.isFinite()) return null
+        if (rightPx < leftPx || bottomPx < topPx) return null
+        return listOf(kotlin.math.floor(leftPx).toInt(), kotlin.math.floor(topPx).toInt(),
+            kotlin.math.ceil(rightPx).toInt(), kotlin.math.ceil(bottomPx).toInt())
     }
 
     fun fromSpeech(
