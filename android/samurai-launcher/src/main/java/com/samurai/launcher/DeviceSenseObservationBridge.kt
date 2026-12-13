@@ -53,7 +53,7 @@ internal object DeviceSenseObservationBridge {
             .put("controls", controlArray)
             .put("quality", JSONObject()
                 .put("truncated", truncated)
-                .put("warnings", JSONArray()))
+                .put("warnings", JSONArray().put("redaction_limited_to_emails_and_long_numeric_sequences")))
             .toString()
     }
 
@@ -93,7 +93,7 @@ internal object DeviceSenseObservationBridge {
             .put("speech", speech)
             .put("quality", JSONObject()
                 .put("truncated", false)
-                .put("warnings", JSONArray()))
+                .put("warnings", JSONArray().put("redaction_limited_to_emails_and_long_numeric_sequences")))
             .toString()
     }
 
