@@ -77,7 +77,7 @@ internal object DeviceSenseObservationBridge {
             .put("transcript", redact(transcript))
             .put("language", locale)
             .put("recognition_mode", "on_device")
-        if (confidence != null && confidence.isFinite()) {
+        if (confidence != null && confidence.isFinite() && confidence in 0f..1f) {
             speech.put("confidence", confidence.toDouble().coerceIn(0.0, 1.0))
         }
 
@@ -145,14 +145,14 @@ internal object DeviceSenseObservationBridge {
 }
 
 /** Bounded, process-local handoff. No disk persistence, networking, or background capture. */
-internal object DeviceSenseObservationStore {
+object DeviceSenseObservationFeed {
     private data class Entry(val json: String, val receivedAtNanos: Long)
     private const val MAX_ITEMS = 32
     private const val TTL_NANOS = 8_000_000_000L
     private val lock = Any()
     private val entries = ArrayList<Entry>()
 
-    fun publish(json: String, nowNanos: Long = System.nanoTime()) {
+    internal fun publish(json: String, nowNanos: Long = System.nanoTime()) {
         // Validate that the stored payload is JSON before accepting it.
         JSONObject(json)
         synchronized(lock) {
@@ -162,19 +162,19 @@ internal object DeviceSenseObservationStore {
         }
     }
 
-    fun latest(nowNanos: Long = System.nanoTime()): String? = synchronized(lock) {
+    fun latestJson(nowNanos: Long = System.nanoTime()): String? = synchronized(lock) {
         prune(nowNanos)
         entries.lastOrNull()?.json
     }
 
-    fun drain(nowNanos: Long = System.nanoTime()): List<String> = synchronized(lock) {
+    fun drainJson(nowNanos: Long = System.nanoTime()): List<String> = synchronized(lock) {
         prune(nowNanos)
         val result = entries.map { it.json }
         entries.clear()
         result
     }
 
-    fun clear() = synchronized(lock) { entries.clear() }
+    internal fun clearForTests() = synchronized(lock) { entries.clear() }
 
     private fun prune(nowNanos: Long) {
         entries.removeAll { nowNanos - it.receivedAtNanos > TTL_NANOS || nowNanos < it.receivedAtNanos }
