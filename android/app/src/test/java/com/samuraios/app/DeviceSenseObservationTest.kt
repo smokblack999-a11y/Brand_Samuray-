@@ -87,7 +87,7 @@ class DeviceSenseObservationTest {
     }
 
     @Test fun cameraDetectionsPreservePreviewCoordinateSpace() {
-        val observation = DeviceSenseObservationFactory.fromCameraDetections(
+        val observation = DeviceSenseObservationFactory.fromCameraBoxes(
             sessionId = "550e8400-e29b-41d4-a716-446655440001",
             appId = "com.samuraios.app",
             foregroundPackage = "com.example.target",
@@ -95,7 +95,7 @@ class DeviceSenseObservationTest {
             screenHeightPx = 2340,
             rotationDegrees = 0,
             detections = listOf(
-                VisionOverlayDetection(android.graphics.RectF(1.2f, 2.2f, 30.1f, 40.8f), "объект", 0.91f, 7)
+                DeviceSenseCameraDetection(1.2f, 2.2f, 30.1f, 40.8f, "объект", 0.91f, "7")
             )
         )
         val item = observation.objects.single()
