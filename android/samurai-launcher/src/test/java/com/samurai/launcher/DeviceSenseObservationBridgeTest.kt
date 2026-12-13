@@ -113,4 +113,29 @@ class DeviceSenseObservationBridgeTest {
             DeviceSenseObservationFeed.clearForTests()
         }
     }
+
+    @Test
+    fun observationFeedCapsRetainedItemsAtThirtyTwo() {
+        DeviceSenseObservationFeed.clearForTests()
+        try {
+            repeat(40) { index ->
+                val payload = DeviceSenseObservationBridge.speech(
+                    appId = "com.samurai.launcher",
+                    foregroundPackage = "com.samurai.launcher",
+                    widthPx = 100,
+                    heightPx = 200,
+                    transcript = "utterance $index",
+                    locale = "ru-RU"
+                )
+                DeviceSenseObservationFeed.publish(payload, nowNanos = 1_000L + index)
+            }
+            val retained = DeviceSenseObservationFeed.drainJson(nowNanos = 2_000L)
+            assertEquals(32, retained.size)
+            assertTrue(retained.first().contains("utterance 8"))
+            assertTrue(retained.last().contains("utterance 39"))
+        } finally {
+            DeviceSenseObservationFeed.clearForTests()
+        }
+    }
+
 }
