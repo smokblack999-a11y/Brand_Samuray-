@@ -11,8 +11,8 @@ import java.util.UUID
  */
 internal object DeviceSenseObservationBridge {
     private val sessionId: String = UUID.randomUUID().toString()
-    private val emailPattern = Regex("""(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b""")
-    private val longNumberPattern = Regex("""(?<!\\d)\\d{6,}(?!\\d)""")
+    private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
+    private val longNumberPattern = Regex("""(?<!\d)\d{6,}(?!\d)""")
 
     fun accessibility(
         appId: String,
@@ -98,7 +98,7 @@ internal object DeviceSenseObservationBridge {
     }
 
     internal fun parseBounds(flattened: String): IntArray {
-        val parts = flattened.trim().split(Regex("""[\\s,]+"""))
+        val parts = flattened.trim().split(Regex("""[\s,]+"""))
         require(parts.size == 4) { "accessibility_bounds_invalid" }
         val values = parts.map { it.toIntOrNull() ?: throw IllegalArgumentException("accessibility_bounds_invalid") }
         val (left, top, right, bottom) = values
