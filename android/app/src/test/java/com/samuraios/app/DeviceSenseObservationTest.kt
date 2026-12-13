@@ -136,4 +136,32 @@ class DeviceSenseObservationTest {
         assertEquals("preview_pixels", observation.toJson().getJSONObject("screen").getString("coordinate_space"))
     }
 
+
+    @Test fun observationStoreKeepsLatestObservationPerSensor() {
+        val store = DeviceSenseObservationStore()
+        val first = observation()
+        val second = first.copy(
+            observationId = "550e8400-e29b-41d4-a716-446655440002",
+            source = DeviceObservationSource.LOCAL_OCR
+        )
+        store.publish(first)
+        store.publish(second)
+        assertEquals(2, store.snapshot().size)
+        assertEquals(first.observationId, store.latest(DeviceObservationSource.ANDROID_ACCESSIBILITY)!!.observationId)
+        assertEquals(second.observationId, store.latest(DeviceObservationSource.LOCAL_OCR)!!.observationId)
+    }
+
+    @Test fun observationStoreRejectsInvalidPayloadsAndCanClear() {
+        val store = DeviceSenseObservationStore()
+        try {
+            store.publish(observation().copy(screenWidthPx = 0))
+            throw AssertionError("Expected invalid observation to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("screen_dimensions_invalid"))
+        }
+        store.publish(observation())
+        store.clear()
+        assertTrue(store.snapshot().isEmpty())
+    }
+
 }
