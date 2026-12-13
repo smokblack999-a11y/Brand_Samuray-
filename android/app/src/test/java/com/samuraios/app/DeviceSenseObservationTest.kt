@@ -1,0 +1,71 @@
+package com.samuraios.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeviceSenseObservationTest {
+    private fun observation() = DeviceSenseObservation(
+        observationId = "550e8400-e29b-41d4-a716-446655440000",
+        sessionId = "550e8400-e29b-41d4-a716-446655440001",
+        source = DeviceObservationSource.ANDROID_ACCESSIBILITY,
+        observedAt = "2026-12-13T10:00:00Z",
+        appId = "com.samuraios.app",
+        foregroundPackage = "com.example.target",
+        screenWidthPx = 1080,
+        screenHeightPx = 2340,
+        rotationDegrees = 0,
+        screenFingerprint = "a".repeat(64),
+        controls = listOf(
+            DeviceSenseControl("node-1", "Continue", "button", listOf(10, 20, 300, 80), true, true)
+        )
+    )
+
+    @Test fun validObservationSerializesWithVersionAndSource() {
+        val json = observation().toJson()
+        assertEquals("1.0", json.getString("schema_version"))
+        assertEquals("android_accessibility", json.getString("source"))
+        assertEquals("com.example.target", json.getJSONObject("device").getString("foreground_package"))
+        assertEquals("Continue", json.getJSONArray("controls").getJSONObject(0).getString("label"))
+    }
+
+    @Test fun credentialsAndPersonalIdentifiersAreRedacted() {
+        val json = observation().copy(
+            controls = listOf(
+                DeviceSenseControl("secret", "123456", "text", listOf(0, 0, 10, 10), true, false, true)
+            ),
+            textBlocks = listOf(DeviceSenseTextBlock("user@example.com", "en", 0.9f, null, null)),
+            speech = DeviceSenseSpeech("my password is abc", "en-US", 0.95f, "on_device")
+        ).toJson()
+
+        assertEquals("[REDACTED]", json.getJSONArray("controls").getJSONObject(0).getString("label"))
+        assertEquals("[REDACTED]", json.getJSONArray("text_blocks").getJSONObject(0).getString("text"))
+        assertEquals("[REDACTED]", json.getJSONObject("speech").getString("transcript"))
+        assertTrue(json.getJSONObject("privacy").getBoolean("sensitive_content_redacted"))
+        assertFalse(json.getJSONObject("privacy").getBoolean("media_attached"))
+    }
+
+    @Test fun invalidFingerprintFailsValidationAndSerialization() {
+        val invalid = observation().copy(screenFingerprint = "not-a-hash")
+        assertTrue(invalid.validate().contains("screen_fingerprint_invalid"))
+        try {
+            invalid.toJson()
+            throw AssertionError("Expected invalid observation to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("screen_fingerprint_invalid"))
+        }
+    }
+
+    @Test fun truncatedObservationIsExplicitInPayload() {
+        val json = observation().copy(truncated = true).toJson()
+        assertTrue(json.getJSONObject("quality").getBoolean("truncated"))
+    }
+
+    @Test fun rawMediaIsNeverAttached() {
+        val json = observation().toJson()
+        assertFalse(json.has("image"))
+        assertFalse(json.has("audio"))
+        assertFalse(json.getJSONObject("privacy").getBoolean("media_attached"))
+    }
+}
