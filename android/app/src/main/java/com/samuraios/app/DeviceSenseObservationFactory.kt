@@ -36,7 +36,7 @@ object DeviceSenseObservationFactory {
         language: String = "rus+kaz"
     ): DeviceSenseObservation = base(
         sessionId, DeviceObservationSource.LOCAL_OCR, appId, foregroundPackage,
-        screenWidthPx, screenHeightPx, rotationDegrees, fingerprint
+        screenWidthPx, screenHeightPx, rotationDegrees, fingerprint, CoordinateSpace.CAMERA_IMAGE_PIXELS
     ).copy(
         textBlocks = if (result.text.isBlank()) emptyList() else listOf(
             DeviceSenseTextBlock(
