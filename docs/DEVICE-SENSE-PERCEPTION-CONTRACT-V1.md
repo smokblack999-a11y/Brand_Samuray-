@@ -114,6 +114,6 @@ Additive fields may be introduced within schema version 1. Breaking changes requ
 
 The Android app module now contains `DeviceSenseObservation` and `DeviceSenseObservationFactory` on `feat/samurai-real-vision-v1`. The factory maps existing OCR results, CameraX preview detections, caller-supplied Accessibility controls, and caller-supplied speech transcripts into the envelope. Camera detections explicitly declare `preview_pixels`; other UI bounds default to `screen_pixels`.
 
-The factory is a local mapping layer only. It does not register an AccessibilityService, start speech recognition, upload observations, or invoke BRAIN. PR #256 remains a separate branch and is not modified.
+The factory is a local mapping layer. CameraX observations are emitted by the existing LocalVisionAnalyzer and retained in an ephemeral in-process DeviceSenseObservationStore. Completed local OCR results are also published to that store using the decoded image dimensions. The store has no network or disk persistence and does not execute actions. PR #256 remains a separate branch and is not modified. Speech and Accessibility adapters are defined, but their producers are not wired into this branch.
 
 This contract is an integration boundary. The Android-to-BRAIN transport and on-device acceptance test remain NOT IMPLEMENTED / NOT VERIFIED.
