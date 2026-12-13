@@ -60,6 +60,7 @@ data class DeviceSenseObservation(
     val screenHeightPx: Int,
     val rotationDegrees: Int,
     val screenFingerprint: String?,
+    val screenCoordinateSpace: CoordinateSpace = CoordinateSpace.SCREEN_PIXELS,
     val controls: List<DeviceSenseControl> = emptyList(),
     val textBlocks: List<DeviceSenseTextBlock> = emptyList(),
     val objects: List<DeviceSenseObject> = emptyList(),
@@ -158,7 +159,8 @@ data class DeviceSenseObservation(
                 .put("width_px", screenWidthPx)
                 .put("height_px", screenHeightPx)
                 .put("rotation_degrees", rotationDegrees)
-                .put("fingerprint", screenFingerprint))
+                .put("fingerprint", screenFingerprint)
+                .put("coordinate_space", screenCoordinateSpace.wireValue))
             .put("controls", controlsJson)
             .put("text_blocks", textJson)
             .put("objects", objectsJson)
