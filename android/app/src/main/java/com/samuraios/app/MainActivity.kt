@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
     private var imageAnalysis: ImageAnalysis? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var localVisionAnalyzer: LocalVisionAnalyzer? = null
-    @Volatile private var latestDeviceSenseObservation: DeviceSenseObservation? = null
+    private val deviceSenseObservationStore = DeviceSenseObservationStore()
     private val deviceSenseSessionId = UUID.randomUUID().toString()
     private lateinit var visionOverlay: VisionOverlayView
     private var boundCamera: androidx.camera.core.Camera? = null
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onObservation = { observation ->
-                        latestDeviceSenseObservation = observation
+                        runCatching { deviceSenseObservationStore.publish(observation) }
                     },
                     sessionId = deviceSenseSessionId
                 )
@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Latest local camera observation for a future in-process Perception API adapter. */
-    internal fun latestDeviceSenseObservation(): DeviceSenseObservation? = latestDeviceSenseObservation
+    internal fun latestDeviceSenseObservations(): List<DeviceSenseObservation> = deviceSenseObservationStore.snapshot()
 
     private fun adjustZoom(factor: Float) {
         val camera = boundCamera ?: run { showToast("Камера ещё не готова"); return }
