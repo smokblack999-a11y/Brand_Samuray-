@@ -349,12 +349,26 @@ class X10AccessibilityService : AccessibilityService() {
         val scan = scanCurrentWindow() ?: return null
         return try {
             val controls = scan.candidates.map { it.control }
-            DeviceScreenObservation(
+            val fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
+            val observation = DeviceScreenObservation(
                 packageName = scan.packageName,
                 controls = controls,
                 truncated = scan.truncated,
-                fingerprint = X10DeviceAgentPolicy.screenFingerprint(scan.packageName, controls)
+                fingerprint = fingerprint
             )
+            val metrics = resources.displayMetrics
+            runCatching {
+                DeviceSenseObservationBridge.accessibility(
+                    appId = packageName,
+                    foregroundPackage = scan.packageName,
+                    widthPx = metrics.widthPixels.coerceAtLeast(1),
+                    heightPx = metrics.heightPixels.coerceAtLeast(1),
+                    fingerprint = fingerprint,
+                    controls = controls,
+                    truncated = scan.truncated
+                )
+            }.onSuccess(DeviceSenseObservationStore::publish)
+            observation
         } finally {
             release(scan)
         }
@@ -535,6 +549,10 @@ class X10AccessibilityService : AccessibilityService() {
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         .orEmpty()
+                    val confidence = results
+                        ?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                        ?.firstOrNull()
+                    publishSpeechObservation(transcript, "ru-RU", confidence)
                     destroyLocalRecognizer()
                     resolveSpokenClick(transcript)
                 }
@@ -668,6 +686,36 @@ class X10AccessibilityService : AccessibilityService() {
                 overlayClickButton?.isEnabled = false
                 updateOverlayStatus("BLOCKED · " + result.reason)
             }
+        }
+    }
+
+    fun publishSpeechObservation(
+        transcript: String,
+        locale: String,
+        confidence: Float? = null
+    ) {
+        if (transcript.isBlank()) return
+        val metrics = resources.displayMetrics
+        val foreground = currentForegroundPackage()
+        runCatching {
+            DeviceSenseObservationBridge.speech(
+                appId = packageName,
+                foregroundPackage = foreground,
+                widthPx = metrics.widthPixels.coerceAtLeast(1),
+                heightPx = metrics.heightPixels.coerceAtLeast(1),
+                transcript = transcript,
+                locale = locale,
+                confidence = confidence
+            )
+        }.onSuccess(DeviceSenseObservationStore::publish)
+    }
+
+    fun currentForegroundPackage(): String {
+        val root = activeApplicationRoot() ?: return packageName
+        return try {
+            root.packageName?.toString()?.takeIf { it.isNotBlank() } ?: packageName
+        } finally {
+            recycle(root)
         }
     }
 
