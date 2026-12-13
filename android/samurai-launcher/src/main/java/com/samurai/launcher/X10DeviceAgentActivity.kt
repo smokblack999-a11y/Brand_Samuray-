@@ -264,6 +264,26 @@ class X10DeviceAgentActivity : Activity() {
                         ?.firstOrNull()
                         .orEmpty()
                     commandInput.setText(transcript)
+                    val confidence = results
+                        ?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                        ?.firstOrNull()
+                    val service = X10AccessibilityService.current()
+                    if (service != null) {
+                        service.publishSpeechObservation(transcript, "ru-RU", confidence)
+                    } else if (transcript.isNotBlank()) {
+                        val metrics = resources.displayMetrics
+                        runCatching {
+                            DeviceSenseObservationBridge.speech(
+                                appId = packageName,
+                                foregroundPackage = packageName,
+                                widthPx = metrics.widthPixels.coerceAtLeast(1),
+                                heightPx = metrics.heightPixels.coerceAtLeast(1),
+                                transcript = transcript,
+                                locale = "ru-RU",
+                                confidence = confidence
+                            )
+                        }.onSuccess(DeviceSenseObservationStore::publish)
+                    }
                     destroyRecognizer()
                     if (transcript.isBlank()) {
                         status.text = "NO SPEECH RECOGNIZED · TRY AGAIN"
