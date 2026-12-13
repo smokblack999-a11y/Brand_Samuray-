@@ -204,4 +204,33 @@ class DeviceSenseObservationTest {
         assertEquals(1, store.freshSnapshot(maxAgeMs = 5_000L, nowEpochMs = now).size)
     }
 
+
+    @Test fun ocrEnvelopeContainsFieldsRequiredByBrainAdapter() {
+        val observation = DeviceSenseObservationFactory.fromOcr(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = "com.samuraios.app",
+            screenWidthPx = 1280,
+            screenHeightPx = 720,
+            rotationDegrees = 0,
+            fingerprint = null,
+            result = LocalOcrResult("Тест", 90, 12, 1280, 720)
+        )
+        val payload = observation.toJson()
+        val device = payload.getJSONObject("device")
+        val screen = payload.getJSONObject("screen")
+        val privacy = payload.getJSONObject("privacy")
+
+        assertEquals("1.0", payload.getString("schema_version"))
+        assertEquals("local_ocr", payload.getString("source"))
+        assertEquals("android", device.getString("platform"))
+        assertEquals("com.samuraios.app", device.getString("app_id"))
+        assertEquals("com.samuraios.app", device.getString("foreground_package"))
+        assertEquals(1280, screen.getInt("width_px"))
+        assertEquals(720, screen.getInt("height_px"))
+        assertTrue(privacy.getBoolean("local_only"))
+        assertTrue(privacy.getBoolean("sensitive_content_redacted"))
+        assertFalse(privacy.getBoolean("media_attached"))
+    }
+
 }
