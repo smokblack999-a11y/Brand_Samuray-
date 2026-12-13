@@ -14,7 +14,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
 
-data class LocalOcrResult(val text: String, val meanConfidence: Int, val elapsedMs: Long)
+data class LocalOcrResult(
+    val text: String,
+    val meanConfidence: Int,
+    val elapsedMs: Long,
+    val imageWidthPx: Int = 1,
+    val imageHeightPx: Int = 1
+)
 
 /** Offline still-image OCR. Only model bootstrap needs network; recognition is local. */
 class LocalOcrEngine(private val context: Context) {
@@ -57,7 +63,7 @@ class LocalOcrEngine(private val context: Context) {
             val text = api.getUTF8Text()?.trim().orEmpty()
             val confidence = api.meanConfidence()
             if (cancelled.get()) throw InterruptedException("OCR отменён")
-            return LocalOcrResult(text, confidence, (System.nanoTime() - started) / 1_000_000L)
+            return LocalOcrResult(text, confidence, (System.nanoTime() - started) / 1_000_000L, bitmap.width, bitmap.height)
         } finally {
             api.recycle()
             bitmap.recycle()
