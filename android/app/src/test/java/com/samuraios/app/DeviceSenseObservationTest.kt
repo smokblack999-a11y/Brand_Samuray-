@@ -233,4 +233,16 @@ class DeviceSenseObservationTest {
         assertFalse(privacy.getBoolean("media_attached"))
     }
 
+
+    @Test fun missingForegroundPackageFailsClosedForBrainV1() {
+        val invalid = observation().copy(foregroundPackage = null)
+        assertTrue(invalid.validate().contains("foreground_package_missing"))
+        try {
+            invalid.toJson()
+            throw AssertionError("Expected missing foreground package to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("foreground_package_missing"))
+        }
+    }
+
 }
