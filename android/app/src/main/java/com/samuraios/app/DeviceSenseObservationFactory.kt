@@ -1,0 +1,127 @@
+package com.samuraios.app
+
+import android.graphics.RectF
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Converts existing local Android sensor results into the shared observation envelope.
+ * This factory does not upload data or trigger Android actions.
+ */
+object DeviceSenseObservationFactory {
+    fun fromAccessibility(
+        sessionId: String,
+        appId: String,
+        foregroundPackage: String,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        rotationDegrees: Int,
+        fingerprint: String,
+        controls: List<DeviceSenseControl>,
+        truncated: Boolean
+    ): DeviceSenseObservation = base(
+        sessionId, DeviceObservationSource.ANDROID_ACCESSIBILITY, appId, foregroundPackage,
+        screenWidthPx, screenHeightPx, rotationDegrees, fingerprint
+    ).copy(controls = controls, truncated = truncated)
+
+    fun fromOcr(
+        sessionId: String,
+        appId: String,
+        foregroundPackage: String?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        rotationDegrees: Int,
+        fingerprint: String?,
+        result: LocalOcrResult,
+        language: String = "rus+kaz"
+    ): DeviceSenseObservation = base(
+        sessionId, DeviceObservationSource.LOCAL_OCR, appId, foregroundPackage,
+        screenWidthPx, screenHeightPx, rotationDegrees, fingerprint
+    ).copy(
+        textBlocks = if (result.text.isBlank()) emptyList() else listOf(
+            DeviceSenseTextBlock(
+                text = result.text,
+                language = language,
+                confidence = (result.meanConfidence / 100f).coerceIn(0f, 1f),
+                bounds = null,
+                coordinateSpace = null
+            )
+        ),
+        sourceConfidence = (result.meanConfidence / 100f).coerceIn(0f, 1f)
+    )
+
+    /** Detection bounds produced by LocalVisionAnalyzer are PreviewView pixels. */
+    fun fromCameraDetections(
+        sessionId: String,
+        appId: String,
+        foregroundPackage: String?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        rotationDegrees: Int,
+        detections: List<VisionOverlayDetection>
+    ): DeviceSenseObservation {
+        val objects = detections.mapNotNull { detection ->
+            val bounds = detection.bounds.toIntBounds() ?: return@mapNotNull null
+            DeviceSenseObject(
+                category = detection.label,
+                confidence = detection.confidence.coerceIn(0f, 1f),
+                trackingId = detection.trackingId?.toString(),
+                bounds = bounds,
+                coordinateSpace = CoordinateSpace.PREVIEW_PIXELS
+            )
+        }
+        val confidence = objects.map { it.confidence }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        return base(
+            sessionId, DeviceObservationSource.CAMERA_OBJECT_DETECTION, appId, foregroundPackage,
+            screenWidthPx, screenHeightPx, rotationDegrees, null
+        ).copy(objects = objects, sourceConfidence = confidence)
+    }
+
+    fun fromSpeech(
+        sessionId: String,
+        appId: String,
+        foregroundPackage: String?,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        rotationDegrees: Int,
+        transcript: String,
+        language: String?,
+        confidence: Float?,
+        recognitionMode: String
+    ): DeviceSenseObservation = base(
+        sessionId, DeviceObservationSource.SPEECH_RECOGNITION, appId, foregroundPackage,
+        screenWidthPx, screenHeightPx, rotationDegrees, null
+    ).copy(
+        speech = DeviceSenseSpeech(transcript, language, confidence, recognitionMode),
+        sourceConfidence = confidence
+    )
+
+    private fun base(
+        sessionId: String,
+        source: DeviceObservationSource,
+        appId: String,
+        foregroundPackage: String?,
+        width: Int,
+        height: Int,
+        rotation: Int,
+        fingerprint: String?
+    ) = DeviceSenseObservation(
+        observationId = UUID.randomUUID().toString(),
+        sessionId = sessionId,
+        source = source,
+        observedAt = Instant.now().toString(),
+        appId = appId,
+        foregroundPackage = foregroundPackage,
+        screenWidthPx = width,
+        screenHeightPx = height,
+        rotationDegrees = rotation,
+        screenFingerprint = fingerprint
+    )
+
+    private fun RectF.toIntBounds(): List<Int>? {
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) return null
+        if (right < left || bottom < top) return null
+        return listOf(kotlin.math.floor(left).toInt(), kotlin.math.floor(top).toInt(),
+            kotlin.math.ceil(right).toInt(), kotlin.math.ceil(bottom).toInt())
+    }
+}
