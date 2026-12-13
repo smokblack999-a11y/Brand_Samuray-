@@ -26,7 +26,8 @@ Browser DOM/Playwright data is outside this contract. The Android adapter may re
     "width_px": 1080,
     "height_px": 2340,
     "rotation_degrees": 0,
-    "fingerprint": "sha256:..."
+    "fingerprint": "sha256:...",
+    "coordinate_space": "screen_pixels"
   },
   "controls": [
     {
@@ -44,7 +45,7 @@ Browser DOM/Playwright data is outside this contract. The Android adapter may re
   "speech": null,
   "quality": {
     "truncated": false,
-    "confidence": 1.0,
+    "source_confidence": 1.0,
     "warnings": []
   },
   "privacy": {
@@ -109,4 +110,10 @@ Additive fields may be introduced within schema version 1. Breaking changes requ
 | Shared serializer and schema validation | NOT IMPLEMENTED |
 | End-to-end Android → BRAIN observation test | NOT IMPLEMENTED |
 
-This contract is a proposed integration boundary. It is not evidence that any listed source currently emits this envelope.
+## Implemented adapter scope
+
+The Android app module now contains `DeviceSenseObservation` and `DeviceSenseObservationFactory` on `feat/samurai-real-vision-v1`. The factory maps existing OCR results, CameraX preview detections, caller-supplied Accessibility controls, and caller-supplied speech transcripts into the envelope. Camera detections explicitly declare `preview_pixels`; other UI bounds default to `screen_pixels`.
+
+The factory is a local mapping layer only. It does not register an AccessibilityService, start speech recognition, upload observations, or invoke BRAIN. PR #256 remains a separate branch and is not modified.
+
+This contract is an integration boundary. The Android-to-BRAIN transport and on-device acceptance test remain NOT IMPLEMENTED / NOT VERIFIED.
