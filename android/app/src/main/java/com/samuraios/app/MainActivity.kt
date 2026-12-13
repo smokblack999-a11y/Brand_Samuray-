@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
     private var imageAnalysis: ImageAnalysis? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var localVisionAnalyzer: LocalVisionAnalyzer? = null
+    @Volatile private var latestDeviceSenseObservation: DeviceSenseObservation? = null
+    private val deviceSenseSessionId = UUID.randomUUID().toString()
     private lateinit var visionOverlay: VisionOverlayView
     private var boundCamera: androidx.camera.core.Camera? = null
     private var selectedPhoto: File? = null
@@ -205,13 +207,20 @@ class MainActivity : ComponentActivity() {
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 val executor = cameraExecutor ?: throw IllegalStateException("Camera executor is unavailable")
-                val analyzer = LocalVisionAnalyzer(previewView) { status, detections ->
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed) return@post
-                        if (visionText.text.toString() != status) visionText.text = status
-                        visionOverlay.setDetections(detections)
-                    }
-                }
+                val analyzer = LocalVisionAnalyzer(
+                    previewView,
+                    onFrameResult = { status, detections ->
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            if (visionText.text.toString() != status) visionText.text = status
+                            visionOverlay.setDetections(detections)
+                        }
+                    },
+                    onObservation = { observation ->
+                        latestDeviceSenseObservation = observation
+                    },
+                    sessionId = deviceSenseSessionId
+                )
                 localVisionAnalyzer = analyzer
                 imageAnalysis = analysis
                 analysis.setAnalyzer(executor, analyzer)
@@ -228,6 +237,9 @@ class MainActivity : ComponentActivity() {
             }
         }, ContextCompat.getMainExecutor(this))
     }
+
+    /** Latest local camera observation for a future in-process Perception API adapter. */
+    internal fun latestDeviceSenseObservation(): DeviceSenseObservation? = latestDeviceSenseObservation
 
     private fun adjustZoom(factor: Float) {
         val camera = boundCamera ?: run { showToast("Камера ещё не готова"); return }
