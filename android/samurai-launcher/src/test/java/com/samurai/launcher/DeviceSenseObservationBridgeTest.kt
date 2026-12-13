@@ -108,7 +108,7 @@ class DeviceSenseObservationBridgeTest {
             assertNull(DeviceSenseObservationFeed.latestJson(nowNanos = 1_003L))
 
             DeviceSenseObservationFeed.publish(payload, nowNanos = 10_000L)
-            assertNull(DeviceSenseObservationFeed.latestJson(nowNanos = 8_000_000_001L))
+            assertNull(DeviceSenseObservationFeed.latestJson(nowNanos = 8_000_010_001L))
         } finally {
             DeviceSenseObservationFeed.clearForTests()
         }
