@@ -21,8 +21,9 @@ data class DeviceSenseCameraDetection(
 object DeviceSenseObservationFactory {
     /** Parses Android Rect.flattenToString(): "left top right bottom". */
     fun parseAccessibilityBounds(raw: String): List<Int>? {
-        val values = raw.trim().split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
-        if (values.size != 4) return null
+        val parts = raw.trim().split(Regex("\\s+"))
+        if (parts.size != 4) return null
+        val values = parts.map { it.toIntOrNull() ?: return null }
         if (values[2] < values[0] || values[3] < values[1]) return null
         return values
     }
