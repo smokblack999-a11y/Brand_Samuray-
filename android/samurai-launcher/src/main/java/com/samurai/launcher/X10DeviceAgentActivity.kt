@@ -282,7 +282,7 @@ class X10DeviceAgentActivity : Activity() {
                                 locale = "ru-RU",
                                 confidence = confidence
                             )
-                        }.onSuccess(DeviceSenseObservationStore::publish)
+                        }.onSuccess({ DeviceSenseObservationFeed.publish(it) })
                     }
                     destroyRecognizer()
                     if (transcript.isBlank()) {
