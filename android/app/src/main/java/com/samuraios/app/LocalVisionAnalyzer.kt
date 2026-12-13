@@ -23,7 +23,9 @@ data class VisionOverlayDetection(
 /** On-device live object detection. Camera frames are never uploaded by this analyzer. */
 class LocalVisionAnalyzer(
     private val previewView: PreviewView,
-    private val onFrameResult: (String, List<VisionOverlayDetection>) -> Unit
+    private val onFrameResult: (String, List<VisionOverlayDetection>) -> Unit,
+    private val onObservation: ((DeviceSenseObservation) -> Unit)? = null,
+    private val sessionId: String = java.util.UUID.randomUUID().toString()
 ) : ImageAnalysis.Analyzer, AutoCloseable {
     private val detector = ObjectDetection.getClient(
         ObjectDetectorOptions.Builder()
@@ -69,6 +71,19 @@ class LocalVisionAnalyzer(
                     val matrix = getCorrectionMatrix(imageProxy)
                     val detections = if (matrix == null) emptyList() else objects.mapNotNull { item ->
                         mapDetection(item, matrix)
+                    }
+                    if (previewView.width > 0 && previewView.height > 0) {
+                        runCatching {
+                            onObservation?.invoke(DeviceSenseObservationFactory.fromCameraDetections(
+                                sessionId = sessionId,
+                                appId = previewView.context.packageName,
+                                foregroundPackage = previewView.context.packageName,
+                                screenWidthPx = previewView.width,
+                                screenHeightPx = previewView.height,
+                                rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                                detections = detections
+                            ))
+                        }
                     }
                     val labels = detections.map { item ->
                         val confidence = String.format(Locale.US, "%.0f%%", item.confidence * 100f)
