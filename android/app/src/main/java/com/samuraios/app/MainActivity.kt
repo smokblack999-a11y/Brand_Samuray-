@@ -418,7 +418,7 @@ class MainActivity : ComponentActivity() {
                         deviceSenseObservationStore.publish(DeviceSenseObservationFactory.fromOcr(
                             sessionId = deviceSenseSessionId,
                             appId = packageName,
-                            foregroundPackage = null,
+                            foregroundPackage = packageName,
                             screenWidthPx = result.imageWidthPx,
                             screenHeightPx = result.imageHeightPx,
                             rotationDegrees = 0,
