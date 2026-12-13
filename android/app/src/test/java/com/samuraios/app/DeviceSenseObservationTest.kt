@@ -78,7 +78,7 @@ class DeviceSenseObservationTest {
             screenHeightPx = 2340,
             rotationDegrees = 0,
             fingerprint = "b".repeat(64),
-            result = LocalOcrResult("Сәлем әлем", 87, 42)
+            result = LocalOcrResult("Сәлем әлем", 87, 42, 1280, 720)
         )
         assertEquals(DeviceObservationSource.LOCAL_OCR, observation.source)
         assertEquals("rus+kaz", observation.textBlocks.single().language)
@@ -162,6 +162,23 @@ class DeviceSenseObservationTest {
         store.publish(observation())
         store.clear()
         assertTrue(store.snapshot().isEmpty())
+    }
+
+
+    @Test fun ocrObservationUsesSourceImageDimensionsAndCoordinateSpace() {
+        val observation = DeviceSenseObservationFactory.fromOcr(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = null,
+            screenWidthPx = 1280,
+            screenHeightPx = 720,
+            rotationDegrees = 0,
+            fingerprint = null,
+            result = LocalOcrResult("Қазақша мәтін", 92, 20, 1280, 720)
+        )
+        assertEquals(CoordinateSpace.CAMERA_IMAGE_PIXELS, observation.screenCoordinateSpace)
+        assertEquals(1280, observation.screenWidthPx)
+        assertEquals(720, observation.screenHeightPx)
     }
 
 }
