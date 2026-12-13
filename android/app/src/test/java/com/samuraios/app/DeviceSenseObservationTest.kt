@@ -109,7 +109,7 @@ class DeviceSenseObservationTest {
         val observation = DeviceSenseObservationFactory.fromSpeech(
             sessionId = "550e8400-e29b-41d4-a716-446655440001",
             appId = "com.samuraios.app",
-            foregroundPackage = null,
+            foregroundPackage = "com.samuraios.app",
             screenWidthPx = 1080,
             screenHeightPx = 2340,
             rotationDegrees = 0,
@@ -126,7 +126,7 @@ class DeviceSenseObservationTest {
         val observation = DeviceSenseObservationFactory.fromCameraDetections(
             sessionId = "550e8400-e29b-41d4-a716-446655440001",
             appId = "com.samuraios.app",
-            foregroundPackage = null,
+            foregroundPackage = "com.samuraios.app",
             screenWidthPx = 480,
             screenHeightPx = 800,
             rotationDegrees = 0,
@@ -169,7 +169,7 @@ class DeviceSenseObservationTest {
         val observation = DeviceSenseObservationFactory.fromOcr(
             sessionId = "550e8400-e29b-41d4-a716-446655440001",
             appId = "com.samuraios.app",
-            foregroundPackage = null,
+            foregroundPackage = "com.samuraios.app",
             screenWidthPx = 1280,
             screenHeightPx = 720,
             rotationDegrees = 0,
