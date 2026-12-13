@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Latest local camera observation for a future in-process Perception API adapter. */
-    internal fun latestDeviceSenseObservations(): List<DeviceSenseObservation> = deviceSenseObservationStore.snapshot()
+    internal fun latestDeviceSenseObservations(): List<DeviceSenseObservation> = deviceSenseObservationStore.freshSnapshot()
 
     private fun adjustZoom(factor: Float) {
         val camera = boundCamera ?: run { showToast("Камера ещё не готова"); return }
