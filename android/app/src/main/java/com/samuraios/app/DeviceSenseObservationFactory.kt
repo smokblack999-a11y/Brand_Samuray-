@@ -46,7 +46,7 @@ object DeviceSenseObservationFactory {
     fun fromOcr(
         sessionId: String,
         appId: String,
-        foregroundPackage: String?,
+        foregroundPackage: String,
         screenWidthPx: Int,
         screenHeightPx: Int,
         rotationDegrees: Int,
@@ -73,7 +73,7 @@ object DeviceSenseObservationFactory {
     fun fromCameraDetections(
         sessionId: String,
         appId: String,
-        foregroundPackage: String?,
+        foregroundPackage: String,
         screenWidthPx: Int,
         screenHeightPx: Int,
         rotationDegrees: Int,
@@ -97,7 +97,7 @@ object DeviceSenseObservationFactory {
     fun fromCameraBoxes(
         sessionId: String,
         appId: String,
-        foregroundPackage: String?,
+        foregroundPackage: String,
         screenWidthPx: Int,
         screenHeightPx: Int,
         rotationDegrees: Int,
@@ -130,7 +130,7 @@ object DeviceSenseObservationFactory {
     fun fromSpeech(
         sessionId: String,
         appId: String,
-        foregroundPackage: String?,
+        foregroundPackage: String,
         screenWidthPx: Int,
         screenHeightPx: Int,
         rotationDegrees: Int,
@@ -151,7 +151,7 @@ object DeviceSenseObservationFactory {
         sessionId: String,
         source: DeviceObservationSource,
         appId: String,
-        foregroundPackage: String?,
+        foregroundPackage: String,
         width: Int,
         height: Int,
         rotation: Int,
