@@ -93,7 +93,8 @@ object DeviceSenseObservationFactory {
         screenWidthPx, screenHeightPx, rotationDegrees, null
     ).copy(
         speech = DeviceSenseSpeech(transcript, language, confidence, recognitionMode),
-        sourceConfidence = confidence
+        sourceConfidence = confidence,
+        localOnly = recognitionMode == "on_device"
     )
 
     private fun base(
