@@ -414,6 +414,18 @@ class MainActivity : ComponentActivity() {
                 val result = LocalOcrEngine(applicationContext).recognize(photo, cancellation)
                 mainHandler.post {
                     if (isFinishing || isDestroyed || selectedPhoto != photo || cancellation.get()) return@post
+                    runCatching {
+                        deviceSenseObservationStore.publish(DeviceSenseObservationFactory.fromOcr(
+                            sessionId = deviceSenseSessionId,
+                            appId = packageName,
+                            foregroundPackage = null,
+                            screenWidthPx = result.imageWidthPx,
+                            screenHeightPx = result.imageHeightPx,
+                            rotationDegrees = 0,
+                            fingerprint = null,
+                            result = result
+                        ))
+                    }
                     outputText.text = if (result.text.isBlank()) {
                         "Текст не найден. Попробуйте более резкое фото или приблизьте документ."
                     } else {
