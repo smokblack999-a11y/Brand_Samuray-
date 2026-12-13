@@ -185,6 +185,7 @@ class DeviceSenseObservationTest {
     @Test fun parsesAccessibilityBoundsSafely() {
         assertEquals(listOf(10, 20, 300, 400), DeviceSenseObservationFactory.parseAccessibilityBounds("10 20 300 400"))
         assertEquals(null, DeviceSenseObservationFactory.parseAccessibilityBounds("10 20 300"))
+        assertEquals(null, DeviceSenseObservationFactory.parseAccessibilityBounds("10 x 20 300 400"))
         assertEquals(null, DeviceSenseObservationFactory.parseAccessibilityBounds("10 20 2 400"))
         assertEquals(null, DeviceSenseObservationFactory.parseAccessibilityBounds("left top right bottom"))
     }
