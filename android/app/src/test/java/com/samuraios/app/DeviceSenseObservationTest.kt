@@ -104,4 +104,36 @@ class DeviceSenseObservationTest {
         assertEquals("7", item.trackingId)
     }
 
+
+    @Test fun speechNetworkModeIsNotMarkedLocalOnly() {
+        val observation = DeviceSenseObservationFactory.fromSpeech(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = null,
+            screenWidthPx = 1080,
+            screenHeightPx = 2340,
+            rotationDegrees = 0,
+            transcript = "Открой настройки",
+            language = "ru-RU",
+            confidence = 0.94f,
+            recognitionMode = "network"
+        )
+        assertFalse(observation.localOnly)
+        assertEquals("speech_recognition", observation.toJson().getString("source"))
+    }
+
+    @Test fun previewCoordinateSpaceIsExplicitForCamera() {
+        val observation = DeviceSenseObservationFactory.fromCameraDetections(
+            sessionId = "550e8400-e29b-41d4-a716-446655440001",
+            appId = "com.samuraios.app",
+            foregroundPackage = null,
+            screenWidthPx = 480,
+            screenHeightPx = 800,
+            rotationDegrees = 0,
+            detections = emptyList()
+        )
+        assertEquals(CoordinateSpace.PREVIEW_PIXELS, observation.screenCoordinateSpace)
+        assertEquals("preview_pixels", observation.toJson().getJSONObject("screen").getString("coordinate_space"))
+    }
+
 }
