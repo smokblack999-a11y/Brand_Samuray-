@@ -9,6 +9,14 @@ import java.util.UUID
  * This factory does not upload data or trigger Android actions.
  */
 object DeviceSenseObservationFactory {
+    /** Parses Android Rect.flattenToString(): "left top right bottom". */
+    fun parseAccessibilityBounds(raw: String): List<Int>? {
+        val values = raw.trim().split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }
+        if (values.size != 4) return null
+        if (values[2] < values[0] || values[3] < values[1]) return null
+        return values
+    }
+
     fun fromAccessibility(
         sessionId: String,
         appId: String,
