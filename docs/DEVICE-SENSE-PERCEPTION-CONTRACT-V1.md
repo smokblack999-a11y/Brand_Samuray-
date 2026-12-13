@@ -117,3 +117,36 @@ The Android app module now contains `DeviceSenseObservation` and `DeviceSenseObs
 The factory is a local mapping layer. CameraX observations are emitted by the existing LocalVisionAnalyzer and retained in an ephemeral in-process DeviceSenseObservationStore. Completed local OCR results are also published to that store using the decoded image dimensions. The store has no network or disk persistence and does not execute actions. PR #256 remains a separate branch and is not modified. Speech and Accessibility adapters are defined, but their producers are not wired into this branch.
 
 This contract is an integration boundary. The Android-to-BRAIN transport and on-device acceptance test remain NOT IMPLEMENTED / NOT VERIFIED.
+
+
+## PR #256 bridge mapping (integration recipe)
+
+PR #256's `DeviceScreenObservation` contains `packageName`, `controls`, `truncated`, and `fingerprint`. Each `DeviceControl.bounds` is Android `Rect.flattenToString()` format (`left top right bottom`). The adapter branch can map it without changing the existing policy class:
+
+```kotlin
+val mappedControls = screenObservation.controls.mapIndexedNotNull { index, item ->
+    val bounds = DeviceSenseObservationFactory.parseAccessibilityBounds(item.bounds)
+        ?: return@mapIndexedNotNull null
+    DeviceSenseControl(
+        id = "a11y-$index",
+        label = item.label,
+        role = item.role,
+        boundsPx = bounds,
+        enabled = item.enabled,
+        clickable = item.clickable
+    )
+}
+val envelope = DeviceSenseObservationFactory.fromAccessibility(
+    sessionId = sessionId,
+    appId = BuildConfig.APPLICATION_ID,
+    foregroundPackage = screenObservation.packageName,
+    screenWidthPx = displayWidth,
+    screenHeightPx = displayHeight,
+    rotationDegrees = displayRotation,
+    fingerprint = screenObservation.fingerprint,
+    controls = mappedControls,
+    truncated = screenObservation.truncated
+)
+```
+
+PR #256 currently sends only a Russian locale to on-device SpeechRecognizer and consumes the transcript inside its click-command resolver. It does not yet publish a speech observation. A later bridge can call `fromSpeech(..., recognitionMode = "on_device")` at the recognition callback, while retaining the existing confirmation and safety policy. Do not treat the transcript as an instruction to BRAIN without the normal task-planning and trust boundary.
