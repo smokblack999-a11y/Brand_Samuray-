@@ -367,7 +367,7 @@ class X10AccessibilityService : AccessibilityService() {
                     controls = controls,
                     truncated = scan.truncated
                 )
-            }.onSuccess(DeviceSenseObservationStore::publish)
+            }.onSuccess({ DeviceSenseObservationFeed.publish(it) })
             observation
         } finally {
             release(scan)
@@ -707,7 +707,7 @@ class X10AccessibilityService : AccessibilityService() {
                 locale = locale,
                 confidence = confidence
             )
-        }.onSuccess(DeviceSenseObservationStore::publish)
+        }.onSuccess({ DeviceSenseObservationFeed.publish(it) })
     }
 
     fun currentForegroundPackage(): String {
