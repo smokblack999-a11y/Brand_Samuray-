@@ -2,7 +2,11 @@
 
 const crypto = require("node:crypto");
 
-const MAX_AGE_SECONDS = Math.max(60, Number(process.env.TELEGRAM_WEBAPP_AUTH_MAX_AGE_SECONDS || 86400));
+const configuredMaxAge = Number(process.env.TELEGRAM_WEBAPP_AUTH_MAX_AGE_SECONDS || 86400);
+const MAX_AGE_SECONDS = Number.isFinite(configuredMaxAge)
+  ? Math.max(60, Math.min(configuredMaxAge, 86400))
+  : 86400;
+const FUTURE_CLOCK_SKEW_SECONDS = 30;
 
 function parseInitData(initData) {
   const params = new URLSearchParams(String(initData || ""));
@@ -36,7 +40,9 @@ function validateInitData(initData) {
 
   const authDate = Number(data.auth_date || 0);
   if (!Number.isInteger(authDate) || authDate <= 0) throw new Error("Telegram WebApp auth_date missing");
-  if (Math.floor(Date.now() / 1000) - authDate > MAX_AGE_SECONDS) throw new Error("Telegram WebApp initData expired");
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (authDate > nowSeconds + FUTURE_CLOCK_SKEW_SECONDS) throw new Error("Telegram WebApp auth_date is in the future");
+  if (nowSeconds - authDate > MAX_AGE_SECONDS) throw new Error("Telegram WebApp initData expired");
 
   let user = null;
   if (data.user) {
