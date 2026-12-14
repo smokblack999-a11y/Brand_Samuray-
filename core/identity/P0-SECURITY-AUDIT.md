@@ -4,7 +4,7 @@ Date: 2026-12-15
 Original audit base: `fbfcbfc67316af67af2bafe9524590c28404a48f`
 Audited feature head (source branch): `377ecb15cfcef1804da5849475bed49be0c865a4`
 Isolated audit branch: `audit/identity-p0-hardening-v1-20261215`
-Latest audit branch head at this document revision: `0291421fab614d6208bf855f7a12d110f60bbf09`
+Last executable code change: `b711e93d0fe9076636c668e189941ac26ee65dc3`\nAudit/report snapshot: `1a7a0af867aae5c5214986f2c762090632ef440a` (documentation-only commits followed the tested code head)
 Pull request: https://github.com/smokblack999-a11y/Brand_Samuray-/pull/273 (Draft; not merged)
 
 ## Scope and evidence
@@ -18,7 +18,7 @@ The original source review inspected the seven files changed between the stated 
 - `core/test/webapp-auth.test.js`
 - `core/webapp-auth.js`
 
-The isolated audit branch is based on the original feature head. GitHub compare at `0291421fab614d6208bf855f7a12d110f60bbf09` reports 11 commits ahead, 0 behind, and 5 changed files. The original feature branch remains unchanged.
+The isolated audit branch is based on the original feature head. GitHub compare at report snapshot `1a7a0af867aae5c5214986f2c762090632ef440a` reports 12 commits ahead, 0 behind, and 5 changed files. The original feature branch remains unchanged. GitHub reports branch protection disabled for this audit branch; no branch-protection settings have been changed.
 
 ## Confirmed findings and patch status
 
@@ -95,7 +95,7 @@ The isolated audit branch is based on the original feature head. GitHub compare 
 ## Validation status
 
 - Original feature branch: VERIFIED unchanged by the audit work.
-- Audit branch comparison: VERIFIED — 11 commits ahead, 0 behind, 5 changed files versus the original feature head.
+- Audit branch comparison: VERIFIED at report snapshot `1a7a0af867aae5c5214986f2c762090632ef440a` — 12 commits ahead, 0 behind, 5 changed files versus the original feature head. Branch protection is disabled.
 - PR #273: VERIFIED open, Draft, unmerged.
 - Current code validation: VERIFIED — run `49394693381` on code head `b711e93d0fe9076636c668e189941ac26ee65dc3`, Node.js 22.13.0, 10 tests passed, 0 failed.
 - Documentation reconciliation commit: `0291421fab614d6208bf855f7a12d110f60bbf09`; a follow-up Identity P0 run was triggered and its result is tracked separately from the code-head test result.
