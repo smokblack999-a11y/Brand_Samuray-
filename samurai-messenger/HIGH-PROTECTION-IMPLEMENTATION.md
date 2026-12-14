@@ -234,6 +234,6 @@ Subsequent implementation snapshots are covered by additional CI as follows:
 - Core X22 run 49191545857 — PASS on current PR head.
 - Earlier full runs also passed: Xposed Lab run 49191377068 and Android/service runs 49191377078 / 49191377062.
 
-The debug APK from run 49191377078 was downloaded and verified locally as an Android package. SHA-256: `3badbaed31c8c5c76f53c2b00bf06d735d802ee396bc44eda6729b51255ebcfd`.
+The latest preview APK from run 49191545862 was downloaded and verified locally as an Android package (`app-debug.apk` in the workflow artifact). SHA-256: `99a1899941932c436df7832ef089d108c2a5421dc9e2ffbd99a00e628da7c0d6`.
 
 These CI results verify compilation and automated tests for the listed snapshots; they do not prove runtime acceptance on a physical Samsung Galaxy A54, independent cryptographic security, production readiness, or completion of HIGH PROTECTION E2EE.
