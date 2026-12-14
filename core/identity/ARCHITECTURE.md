@@ -73,3 +73,39 @@ Phase 5 — security validation: negative tests, dependency review, protocol con
 - No WebAuthn, OAuth or OIDC implementation was found in the inspected Core source.
 - docker-compose publishes port 8787; deployment/network exposure must be assessed before production identity endpoints are enabled.
 - GitHub source inspection does not execute the test suite or prove production runtime configuration.
+
+
+## Standards update — 2026-12-14
+
+- WebAuthn Level 3 is the current W3C Recommendation (published 2026-08-25). Use it as the implementation baseline.
+- WebAuthn Level 4 is only a First Public Working Draft as of 2026-09-15. Do not treat it as a normative or conformance target.
+- OAuth 2.0 Security Best Current Practice is RFC 9700 (BCP 240, 2025-01). Apply it in addition to RFC 6749; RFC 6749 alone is not a sufficient modern security baseline.
+- OAuth 2.0 for Browser-Based Applications is RFC 10017 (BCP 212, 2026-08). Include its browser-client threat model where the SAMURAI web panel or Mini App acts as an OAuth client.
+- OpenID Connect Core remains the authentication layer over OAuth 2.0. Keep authentication, authorization, and identity proofing as separate concerns.
+- NIST SP 800-63-4 is policy guidance. Do not claim AAL conformance, identity-proofing conformance, certification, or compliance based only on architecture or unit tests.
+
+## Additional source audit findings
+
+- Telegram WebApp initData freshness defaults to 86,400 seconds (24 hours) in the inspected implementation. This is a long replay window for sensitive actions.
+- The inspected auth_date check rejects stale timestamps but does not explicitly reject timestamps materially in the future.
+- The inspected middleware verifies the Telegram HMAC and user ID but does not create a durable first-party session, rotate credentials, or provide per-user/per-resource authorization.
+- No single-use initData replay ledger was found in the inspected WebApp auth module.
+- Core API routes primarily use one shared CORE_API_KEY. This is service-level access, not per-user RBAC or tenant isolation.
+- The inspected JSON lead store provides mutable records and event-key deduplication, not an append-only, tamper-evident incident audit ledger.
+- No dedicated incident/case-management module, investigator assignment model, evidence chain-of-custody model, or policy acknowledgement module was found in the inspected Core tree.
+- These are findings from the inspected branch source only; they do not prove that no such capability exists in another repository, service, or uninspected branch.
+
+## Security gates before implementation
+
+1. Decide the canonical public origin, RP ID, deployment topology, and reverse-proxy trust model. Do not guess these values.
+2. Define account lifecycle, tenant boundaries, admin bootstrap, recovery authority, and break-glass procedure before exposing registration or recovery.
+3. Add replay protection and a shorter configurable freshness policy for Telegram WebApp initData before using it as authority for sensitive operations.
+4. Introduce explicit authorization checks for tenant, role, resource, and action. Deny by default.
+5. Keep incident intake separate from investigation access. Anonymous reporter identity must not be inferred or exposed to investigators unless explicitly collected and legally justified.
+6. Treat evidence as sensitive: record hashes, uploader, timestamp, access events, retention, legal hold and export history; never claim that a hash alone proves chain of custody.
+7. Make audit events append-only at the application layer, restrict mutation rights, and export signed checkpoints or backups. SQLite alone does not make an audit log immutable.
+8. Add privacy notice, retention/deletion policy, access review and incident response process before collecting real employee or customer allegations.
+
+## Scope decision
+
+The first implementation increment should be an isolated SQLite identity foundation and security tests, not a complete OAuth authorization server and not a NAVEX clone. Incident intake/case management should be a separate bounded context with its own access policy and audit model. No new routes are enabled by this document.
