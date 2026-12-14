@@ -28,9 +28,11 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   const base = "http://127.0.0.1:" + server.address().port;
   const ids = [];
   let recipientSocket;
+  let senderSocket;
 
   t.after(async () => {
     if (recipientSocket) recipientSocket.close();
+    if (senderSocket) senderSocket.close();
     await new Promise((resolve) => wss.close(resolve));
     await new Promise((resolve) => server.close(resolve));
     if (ids.length) {
@@ -181,7 +183,32 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   const forbidden = await request("/v1/conversations/" + conversationId + "/messages", outsider.accessToken);
   assert.equal(forbidden.status, 404);
 
+  senderSocket = new WebSocket(wsUrl, { headers: { Authorization: "Bearer " + sender.accessToken } });
+  await new Promise((resolve, reject) => {
+    senderSocket.once("open", resolve);
+    senderSocket.once("error", reject);
+  });
+  const senderSocketReady = new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      if (senderSocket.readyState === WebSocket.OPEN) return resolve();
+      if (Date.now() - started > 3000) return reject(new Error("Sender WebSocket failed to connect"));
+      setTimeout(poll, 20);
+    };
+    poll();
+  });
+  await senderSocketReady;
+
+  const senderSocketClosed = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Refresh-rotated session WebSocket stayed open")), 3000);
+    senderSocket.once("close", (code, reason) => {
+      clearTimeout(timeout);
+      resolve({ code, reason: reason.toString() });
+    });
+  });
   const rotated = await request("/v1/auth/refresh", null, "POST", { refreshToken: sender.refreshToken });
+  const senderClose = await senderSocketClosed;
+  assert.equal(senderClose.code, 4001, "refresh rotation must close the old session WebSocket");
   assert.equal(rotated.status, 200);
   const oldRefresh = await request("/v1/auth/refresh", null, "POST", { refreshToken: sender.refreshToken });
   assert.equal(oldRefresh.status, 401);
