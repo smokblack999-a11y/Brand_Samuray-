@@ -46,7 +46,7 @@ Build a standalone identity and access-management service for SAMURAI Core. Keep
 
 Phase 0 — read-only audit (completed partially): inspect current API-key middleware, Telegram webhook secret, Telegram WebApp initData validation, data store, deployment exposure and tests.
 
-Phase 1 — isolated identity foundation: SQLite schema, migrations, repository tests, configuration validation and audit log. No production routes enabled.
+Phase 1 — isolated identity foundation: SQLite schema/migration v1, repository prototype and test file now exist on this feature branch. Tests have not been executed; configuration validation and production integration remain pending. No production routes enabled.
 
 Phase 2 — WebAuthn Level 3 ceremonies: registration and authentication with strict origin/RP ID configuration, challenge replay tests and authenticator compatibility tests.
 
@@ -71,6 +71,9 @@ Phase 5 — security validation: negative tests, dependency review, protocol con
 - Telegram WebApp initData HMAC validation exists, including auth_date age checking and timing-safe hash comparison; it is not a passkey ceremony or durable first-party session system.
 - The inspected store.js persists leads to JSON (leads.json), not SQLite.
 - No WebAuthn, OAuth or OIDC implementation was found in the inspected Core source.
+- An isolated SQLite identity repository prototype has since been added under core/identity/store.js. It is not imported by server.js and has no HTTP routes.
+- The repository prototype requires Node.js >=22.13.0 with node:sqlite. The Core package still advertises Node >=20; deployment runtime compatibility is unverified.
+- Identity repository tests have been authored but not executed; do not treat them as passing.
 - docker-compose publishes port 8787; deployment/network exposure must be assessed before production identity endpoints are enabled.
 - GitHub source inspection does not execute the test suite or prove production runtime configuration.
 
