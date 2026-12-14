@@ -14,7 +14,8 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   const jwtSecret = crypto.randomBytes(48).toString("hex");
   const app = createApp({ pool, jwtSecret });
   const server = http.createServer(app);
-  const wss = attachRealtime(server, { jwtSecret });
+  const wss = attachRealtime(server, { jwtSecret, pool });
+  app.locals.closeSessionSockets = sessionId => wss.closeSessionSockets(sessionId);
   app.locals.broadcastToUser = (userId, payload) => {
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN && client.userId === userId) {
@@ -150,7 +151,16 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   assert.equal(rotated.status, 200);
   const oldRefresh = await request("/v1/auth/refresh", null, "POST", { refreshToken: sender.refreshToken });
   assert.equal(oldRefresh.status, 401);
+  const oldAccess = await request("/v1/me", sender.accessToken);
+  assert.equal(oldAccess.status, 401, "refresh rotation must invalidate the previous access token immediately");
+
   const me = await request("/v1/me", rotated.json.accessToken);
   assert.equal(me.status, 200);
   assert.equal(me.json.user.id, sender.user.id);
+
+  const loggedOut = await request("/v1/auth/logout", null, "POST", { refreshToken: rotated.json.refreshToken });
+  assert.equal(loggedOut.status, 200);
+  assert.equal(loggedOut.json.revoked, true);
+  const afterLogout = await request("/v1/me", rotated.json.accessToken);
+  assert.equal(afterLogout.status, 401, "logout must revoke the access token's backing session immediately");
 });
