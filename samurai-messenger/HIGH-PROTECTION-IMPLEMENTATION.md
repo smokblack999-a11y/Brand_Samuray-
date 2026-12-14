@@ -199,8 +199,8 @@ Account recovery and message-history recovery are different operations. Recoveri
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | VERIFIED for pre-rotation-close snapshot — run 49190884707 PASS; current added WebSocket-on-refresh test pending |
-| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS; Android build and device-ID tests pending for latest head; physical-device and cryptographic identity validation NOT IMPLEMENTED |
+| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | VERIFIED — run 49191545864 PASS (2026-12-14), including refresh-rotation WebSocket closure |
+| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS; stable-ID integration tests PASS in run 49191545864; Android build PASS in run 49191377078; physical-device and cryptographic identity validation NOT IMPLEMENTED |
 | G2 — Cryptographic dependency | License, support policy, JDK/NDK, Android ABI, API and update strategy approved | BLOCKED |
 | G3 — E2EE protocol | Interop tests, identity verification, ratchet, replay/out-of-order and tamper tests | NOT IMPLEMENTED |
 | G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | PARTIAL — preservation gate exists; recovery/tests absent |
@@ -228,6 +228,12 @@ The code-bearing commit `dc03d47ba38fdc3b655620b96ed34832fb006d1c` was validated
 - Core X22 CI run 49190884770 — PASS.
 - Xposed Lab run 49190884654 — PASS.
 
-The current PR head after this code snapshot is `95b3cf30de831a61786b8373af3d6809f24b1d6f`; the intervening change is documentation-only (crypto candidate evaluation), with no Android or service source change after the code-bearing commit. The APK artifact was downloaded from run 49190884637 and verified locally as a ZIP containing `app-debug.apk` (SHA-256: `b9c26ec1b6ca85989a29d65c0a6cec6de614dcc08c7d5aa224dc482894057f8b`).
+The code-bearing commit `dc03d47ba38fdc3b655620b96ed34832fb006d1b0` and later snapshots are covered by subsequent CI as follows:
+- Latest service PR run 49191545864 — PASS on current source/PR head `ab2f09de57cfdae7fc172ccd0ab9cb2b71af7384`, including PostgreSQL migration, unit tests, two-account integration tests, device-ID reuse/revocation, WebSocket closure on device revocation and refresh rotation, plus fail-closed startup check.
+- Android build run 49191377078 — PASS on code snapshot `3e2e0e4a66756e9c2bb6d8fc4e5c8b470f028743`, including per-account installation UUID client code, `FLAG_SECURE`, device manager, recovery-hold UI, and fail-closed send gate. No Android source files changed after this passing build; subsequent changes were service tests/implementation and documentation.
+- Core X22 run 49191545857 — PASS on current PR head.
+- Earlier full runs also passed: Xposed Lab run 49191377068 and Android/service runs 49191377078 / 49191377062.
 
-These CI results verify build/tests for this branch snapshot; they do not prove installation/runtime acceptance on a physical Samsung Galaxy A54, independent cryptographic security, production readiness, or completion of HIGH PROTECTION E2EE.
+The debug APK from run 49191377078 was downloaded and verified locally as an Android package. SHA-256: `3badbaed31c8c5c76f53c2b00bf06d735d802ee396bc44eda6729b51255ebcfd`.
+
+These CI results verify compilation and automated tests for the listed snapshots; they do not prove runtime acceptance on a physical Samsung Galaxy A54, independent cryptographic security, production readiness, or completion of HIGH PROTECTION E2EE.
