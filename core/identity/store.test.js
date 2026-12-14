@@ -157,7 +157,7 @@ test("concurrent first opens apply the identity migration exactly once", async t
     "const { openIdentityStore } = require(" + JSON.stringify(storePath) + ");",
     "const store = openIdentityStore({ filename: process.argv[1] });",
     "store.close();"
-  ].join("\\n");
+  ].join("\n");
 
   function initializeInChild() {
     return new Promise((resolve, reject) => {
