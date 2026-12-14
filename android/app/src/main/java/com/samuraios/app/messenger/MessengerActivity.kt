@@ -1,6 +1,7 @@
 package com.samuraios.app.messenger
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -208,6 +209,7 @@ class MessengerActivity : Activity() {
             }
         })
         root.addView(button("ОБНОВИТЬ ДИАЛОГИ") { reloadConversations() })
+        root.addView(button("УСТРОЙСТВА И СЕССИИ") { loadDevices() })
         root.addView(button("НАСТРОЙКИ ПРИВАТНОСТИ") { loadPrivacy() })
         root.addView(button("ВЫЙТИ") {
             io.execute {
@@ -263,6 +265,63 @@ class MessengerActivity : Activity() {
                 }
             })
         }.onFailure { report(it) }
+    }
+
+    private fun loadDevices() {
+        val client = api ?: return
+        io.execute {
+            try {
+                val devices = client.devices()
+                main.post {
+                    mount(column())
+                    addTitle("Устройства и сессии", "Контроль входов в аккаунт")
+                    root.addView(text(
+                        "Пока каждый новый вход создаёт отдельную серверную запись Android. Постоянная криптографическая идентичность физического телефона ещё не подключена.",
+                        12f, muted
+                    ))
+                    devices.forEach { device ->
+                        val block = column().apply {
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                            background = rounded(surface, 12)
+                        }
+                        val state = when {
+                            device.revokedAt != null -> "ОТОЗВАНО"
+                            device.isCurrent -> "ТЕКУЩАЯ СЕССИЯ"
+                            else -> "АКТИВНО"
+                        }
+                        block.addView(text(device.label + " · " + device.id.take(8), 15f, foreground, true))
+                        block.addView(text(state, 11f, if (device.isCurrent) accent else muted, true))
+                        block.addView(text("Создано: " + device.createdAt, 11f, muted))
+                        device.lastSeenAt?.let { block.addView(text("Последняя активность: " + it, 11f, muted)) }
+                        if (device.revokedAt == null && !device.isCurrent) {
+                            block.addView(button("ОТОЗВАТЬ ЭТУ СЕССИЮ") {
+                                AlertDialog.Builder(this)
+                                    .setTitle("Отозвать устройство?")
+                                    .setMessage("Все активные сессии этой записи будут отключены. Это действие нельзя отменить для уже отозванных токенов.")
+                                    .setNegativeButton("Отмена", null)
+                                    .setPositiveButton("Отозвать") { _, _ ->
+                                        io.execute {
+                                            try {
+                                                client.revokeDevice(device.id)
+                                                main.post {
+                                                    Toast.makeText(this, "Сессия отозвана", Toast.LENGTH_SHORT).show()
+                                                    loadDevices()
+                                                }
+                                            } catch (error: Throwable) { report(error) }
+                                        }
+                                    }
+                                    .show()
+                            })
+                        }
+                        root.addView(block)
+                    }
+                    if (devices.isEmpty()) root.addView(text("Записей устройств пока нет.", 13f, muted))
+                    status = text("Записей: " + devices.size, 11f, muted)
+                    root.addView(status)
+                    root.addView(button("НАЗАД") { loadHome() })
+                }
+            } catch (error: Throwable) { report(error) }
+        }
     }
 
     private fun loadPrivacy() {
