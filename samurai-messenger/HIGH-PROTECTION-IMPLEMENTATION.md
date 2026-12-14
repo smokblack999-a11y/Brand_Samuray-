@@ -115,6 +115,33 @@ The server stores public key material, ciphertext envelopes, and the minimum rou
 
 ### Library selection gate
 
+The first candidate to prototype is **Matrix Rust SDK `matrix-sdk-crypto` with its maintained `matrix-sdk-crypto-ffi` Kotlin/UniFFI bindings**, not a direct import of low-level primitives:
+
+- The Matrix Rust SDK project describes `matrix-sdk-crypto` as a standalone E2EE state machine with no network I/O and states that the SDK is production-ready and used by Element X.
+- Its crypto FFI README explicitly documents Kotlin Android bindings, Android NDK cross-compilation, and packaging the native library into an Android `jniLibs` directory.
+- Both the SDK and the crypto FFI crate identify Apache-2.0 licensing.
+- The current crypto state machine includes device identity, verification, QR/SAS and encrypted SQLite store integration in its FFI layer.
+
+This is the best first technical spike because it reduces custom cryptographic code and avoids the currently confirmed JDK 21 / unsupported-external-use concerns of libsignal. However, it is **not a drop-in replacement** for SAMURAI's current Node API: the crypto engine is built around Matrix users, devices, rooms, key uploads/claims and to-device messaging. Adopting it means either implementing the corresponding minimal Matrix-compatible key-management/transport operations in the SAMURAI service or moving the messenger transport onto a compatible Matrix homeserver. That integration surface must be measured in a prototype before approval.
+
+Other candidates:
+
+| Candidate | Verified advantages | Main cost / limitation | Decision |
+|---|---|---|---|
+| Matrix `matrix-sdk-crypto` + `matrix-sdk-crypto-ffi` | Apache-2.0; Kotlin bindings maintained with the SDK; standalone crypto state machine; Android NDK build guide; QR/SAS and encrypted store components | Matrix-specific device/room/key-service semantics; Rust + NDK native build and ABI packaging | FIRST SPIKE |
+| `vodozemac` | Apache-2.0; pure Rust Olm/Megolm ratchets; one Least Authority audit reported no significant findings | Lower-level crate; custom Kotlin/JNI/UniFFI and service/device/key workflow still needed | BACKUP CANDIDATE |
+| OpenMLS | MIT; implementation of IETF MLS RFC 9420; supports Android target compilation | Android target is documented as CI build-only/unsupported in the repo; custom credentials, delivery and state integration required | GROUP-MESSAGING RESEARCH |
+| Signal `libsignal` | Signal protocol including Double Ratchet; Android Java API and native libraries | README says external use is unsupported and API/bridge compatibility can change; official Android build expects JDK 21 while SAMURAI currently uses Java 17; Maven artifact licensing requires a separate legal check | NOT APPROVED |
+
+Sources checked on 2026-12-14:
+- https://github.com/matrix-org/matrix-rust-sdk
+- https://github.com/matrix-org/matrix-rust-sdk/tree/main/bindings/matrix-sdk-crypto-ffi
+- https://github.com/matrix-org/vodozemac
+- https://github.com/openmls/openmls
+- https://github.com/signalapp/libsignal
+
+No dependency has been added. Approval requires a focused Android arm64 build spike, API compatibility review, licence and transitive-dependency review, persistence/recovery test, and message interoperability test on two devices. Keep the SAMURAI `E2eeEngine` adapter boundary so the UI and transport do not depend on Rust internals.
+
 Signal's current `libsignal` repository documents Java/Android APIs and the Android native artifacts, but its README says use outside Signal is unsupported and that APIs may change without notice. The current README also documents a JDK 21 Android toolchain, while this Android project currently targets Java 17. Maven metadata currently identifies `org.signal:libsignal-android` as AGPLv3. This creates both a support/maintenance risk and a licensing review requirement for a potentially commercial SAMURAI product.
 
 Therefore:
