@@ -228,7 +228,7 @@ The code-bearing commit `dc03d47ba38fdc3b655620b96ed34832fb006d1c` was validated
 - Core X22 CI run 49190884770 — PASS.
 - Xposed Lab run 49190884654 — PASS.
 
-The code-bearing commit `dc03d47ba38fdc3b655620b96ed34832fb006d1b0` and later snapshots are covered by subsequent CI as follows:
+Subsequent implementation snapshots are covered by additional CI as follows:
 - Latest service PR run 49191545864 — PASS on current source/PR head `ab2f09de57cfdae7fc172ccd0ab9cb2b71af7384`, including PostgreSQL migration, unit tests, two-account integration tests, device-ID reuse/revocation, WebSocket closure on device revocation and refresh rotation, plus fail-closed startup check.
 - Android build run 49191377078 — PASS on code snapshot `3e2e0e4a66756e9c2bb6d8fc4e5c8b470f028743`, including per-account installation UUID client code, `FLAG_SECURE`, device manager, recovery-hold UI, and fail-closed send gate. No Android source files changed after this passing build; subsequent changes were service tests/implementation and documentation.
 - Core X22 run 49191545857 — PASS on current PR head.
