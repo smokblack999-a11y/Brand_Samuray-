@@ -135,13 +135,31 @@ function openIdentityStore({ filename } = {}) {
   const absolutePath = path.resolve(filename);
   if (absolutePath === path.parse(absolutePath).root) throw new Error("Refusing to use filesystem root as database path");
 
-  fs.mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
+  const dataDirectory = path.dirname(absolutePath);
+  fs.mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    const directoryMode = fs.statSync(dataDirectory).mode & 0o777;
+    if ((directoryMode & 0o077) !== 0) {
+      throw new Error("Identity database directory must be owner-only (0700 or stricter) to protect SQLite WAL/SHM files");
+    }
+  }
   if (fs.existsSync(absolutePath) && fs.lstatSync(absolutePath).isSymbolicLink()) {
     throw new Error("Identity database path must not be a symbolic link");
   }
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(absolutePath);
-  try { fs.chmodSync(absolutePath, 0o600); } catch {}
+  if (process.platform !== "win32") {
+    try {
+      fs.chmodSync(absolutePath, 0o600);
+      const fileMode = fs.statSync(absolutePath).mode & 0o777;
+      if ((fileMode & 0o077) !== 0) {
+        throw new Error("Identity database file must be owner-only (0600 or stricter)");
+      }
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
 
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
@@ -152,17 +170,24 @@ function openIdentityStore({ filename } = {}) {
     applied_at TEXT NOT NULL
   )`);
 
-  const applied = db.prepare("SELECT version FROM schema_migrations").all().map(row => row.version);
   for (const migration of MIGRATIONS) {
-    if (applied.includes(migration.version)) continue;
+    // Re-check after acquiring the write lock so concurrent initializers do not
+    // both attempt to insert the same migration version.
     db.exec("BEGIN IMMEDIATE");
     try {
+      const alreadyApplied = db.prepare(
+        "SELECT 1 FROM schema_migrations WHERE version = ?"
+      ).get(migration.version);
+      if (alreadyApplied) {
+        db.exec("COMMIT");
+        continue;
+      }
       db.exec(migration.sql);
       db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(migration.version, new Date().toISOString());
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
+      try { db.exec("ROLLBACK"); } catch {}
       db.close();
       throw error;
     }
@@ -182,7 +207,8 @@ function openIdentityStore({ filename } = {}) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     getCredential: db.prepare(`SELECT credential_id, tenant_id, user_id, public_key, sign_count,
       transports_json, backup_eligible, backup_state, created_at, last_used_at
-      FROM webauthn_credentials WHERE credential_id = ? AND revoked_at IS NULL`),
+      FROM webauthn_credentials
+      WHERE tenant_id = ? AND credential_id = ? AND revoked_at IS NULL`),
     revokeCredential: db.prepare("UPDATE webauthn_credentials SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND credential_id = ? AND revoked_at IS NULL"),
     createSession: db.prepare(`INSERT INTO sessions(id, tenant_id, user_id, secret_hash, created_at, expires_at, rotated_from)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
@@ -197,15 +223,29 @@ function openIdentityStore({ filename } = {}) {
       FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`)
   };
 
+  let transactionActive = false;
   function transaction(fn) {
+    if (typeof fn !== "function") throw new TypeError("transaction requires a synchronous function");
+    if (transactionActive) throw new Error("Nested identity transactions are not supported");
+    if (fn.constructor?.name === "AsyncFunction") {
+      throw new TypeError("Identity transactions must be synchronous");
+    }
+
     db.exec("BEGIN IMMEDIATE");
+    transactionActive = true;
     try {
       const result = fn();
+      if (result != null && (typeof result === "object" || typeof result === "function")
+          && typeof result.then === "function") {
+        throw new TypeError("Identity transactions must not return a Promise or thenable");
+      }
       db.exec("COMMIT");
       return result;
     } catch (error) {
-      db.exec("ROLLBACK");
+      try { db.exec("ROLLBACK"); } catch {}
       throw error;
+    } finally {
+      transactionActive = false;
     }
   }
 
@@ -229,30 +269,35 @@ function openIdentityStore({ filename } = {}) {
       return { tenantId, userId, roleId };
     },
     listRoles({ tenantId, userId }) {
-      return statements.listRoles.all(tenantId, userId);
+      // node:sqlite returns null-prototype row objects; expose stable plain objects.
+      return statements.listRoles.all(tenantId, userId).map(row => ({ ...row }));
     },
     addCredential({ credentialId, tenantId, userId, publicKey, signCount = 0, transports = [], backupEligible = false, backupState = false }) {
       if (!credentialId || !tenantId || !userId || !publicKey) throw new TypeError("credentialId, tenantId, userId and publicKey are required");
       if (!Number.isSafeInteger(signCount) || signCount < 0) throw new TypeError("signCount must be a non-negative safe integer");
       if (!Array.isArray(transports) || transports.some(x => typeof x !== "string")) throw new TypeError("transports must be an array of strings");
       statements.addCredential.run(credentialId, tenantId, userId, publicKey, signCount, JSON.stringify(transports), backupEligible ? 1 : 0, backupState ? 1 : 0, new Date().toISOString());
-      return statements.getCredential.get(credentialId);
+      return statements.getCredential.get(tenantId, credentialId);
     },
-    getCredential(credentialId) {
-      const row = statements.getCredential.get(credentialId);
+    getCredential({ tenantId, credentialId }) {
+      if (!tenantId || !credentialId) throw new TypeError("tenantId and credentialId are required");
+      const row = statements.getCredential.get(tenantId, credentialId);
       return row ? { ...row, transports: JSON.parse(row.transports_json), backupEligible: Boolean(row.backup_eligible), backupState: Boolean(row.backup_state) } : null;
     },
     revokeCredential({ tenantId, userId, credentialId }) {
       return statements.revokeCredential.run(new Date().toISOString(), tenantId, userId, credentialId).changes === 1;
     },
-    createSession({ tenantId, userId, secret, expiresAt, rotatedFrom = null }) {
-      if (!tenantId || !userId || typeof secret !== "string" || secret.length < 32) throw new TypeError("tenantId, userId and a high-entropy secret (at least 32 characters) are required");
+    createSession({ tenantId, userId, expiresAt, rotatedFrom = null }) {
+      if (!tenantId || !userId) throw new TypeError("tenantId and userId are required");
       const expiry = timestamp(expiresAt);
       if (Date.parse(expiry) <= Date.now()) throw new TypeError("expiresAt must be in the future");
+      // Generate the bearer secret inside the trusted storage boundary.
+      const secret = crypto.randomBytes(32).toString("base64url");
       const id = crypto.randomUUID();
       const secretHash = crypto.createHash("sha256").update(secret, "utf8").digest("hex");
       statements.createSession.run(id, tenantId, userId, secretHash, new Date().toISOString(), expiry, rotatedFrom);
-      return { id, tenantId, userId, expiresAt: expiry };
+      // The raw secret is returned once and is never persisted.
+      return { id, tenantId, userId, expiresAt: expiry, secret };
     },
     findSession(secret, now = new Date()) {
       if (typeof secret !== "string" || secret.length < 32) return null;

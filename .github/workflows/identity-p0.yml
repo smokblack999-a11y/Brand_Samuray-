@@ -1,0 +1,35 @@
+name: Identity P0
+
+on:
+  pull_request:
+    paths:
+      - "core/identity/**"
+      - ".github/workflows/identity-p0.yml"
+  push:
+    branches:
+      - "audit/identity-p0-hardening-v1-20261215"
+    paths:
+      - "core/identity/**"
+      - ".github/workflows/identity-p0.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  identity-store-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22.13
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.0"
+      - name: Verify runtime
+        run: node --version
+      - name: Syntax check
+        working-directory: core
+        run: node --check identity/store.js
+      - name: Identity store tests
+        working-directory: core
+        run: node --test identity/store.test.js
