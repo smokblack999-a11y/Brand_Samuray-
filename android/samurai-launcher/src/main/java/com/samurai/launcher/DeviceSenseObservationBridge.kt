@@ -126,6 +126,7 @@ internal object DeviceSenseObservationBridge {
         return bounded
             .replace(emailPattern, "[REDACTED]")
             .replace(speechCodePattern, "[REDACTED]")
+            .replace(longNumberPattern, "[REDACTED]")
     }
 
     private fun base(
