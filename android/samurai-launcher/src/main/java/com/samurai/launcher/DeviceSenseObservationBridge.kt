@@ -13,6 +13,10 @@ internal object DeviceSenseObservationBridge {
     private val sessionId: String = UUID.randomUUID().toString()
     private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
     private val longNumberPattern = Regex("""(?<!\d)\d{6,}(?!\d)""")
+    private val speechCodePattern = Regex("""(?<!\d)\d{4,8}(?!\d)""")
+    private val sensitiveSpeechPattern = Regex(
+        """(?iu)(?<![\\p{L}\\p{N}_])(?:password|passcode|passwd|pin(?:\\s*code)?|otp|one[- ]time(?: password| code)?|verification code|security code|cvv|cvc|card number|api key|access token|secret|парол\\p{L}*|пин(?:[- ]?код)?|одноразов\\p{L}*\\s+код|код\\s+подтвержден\\p{L}*|код\\s+из\\s+смс|смс[- ]код|код\\s+безопасност\\p{L}*|номер\\s+карт\\p{L}*|секрет\\p{L}*|токен\\p{L}*)(?![\\p{L}\\p{N}_])"""
+    )
 
     fun accessibility(
         appId: String,
@@ -74,7 +78,7 @@ internal object DeviceSenseObservationBridge {
         require(locale.isNotBlank()) { "speech_locale_required" }
 
         val speech = JSONObject()
-            .put("transcript", redact(transcript))
+            .put("transcript", redactSpeech(transcript))
             .put("language", locale)
             .put("recognition_mode", "on_device")
         if (confidence != null && confidence.isFinite() && confidence in 0f..1f) {
@@ -93,7 +97,10 @@ internal object DeviceSenseObservationBridge {
             .put("speech", speech)
             .put("quality", JSONObject()
                 .put("truncated", false)
-                .put("warnings", JSONArray().put("redaction_limited_to_emails_and_long_numeric_sequences")))
+                .put("warnings", JSONArray()
+                    .put("speech_credential_keywords_redact_entire_transcript")
+                    .put("speech_numeric_codes_4_to_8_digits_redacted")
+                    .put("speech_redaction_is_heuristic_not_a_complete_pii_detector")))
             .toString()
     }
 
@@ -110,6 +117,16 @@ internal object DeviceSenseObservationBridge {
         value.replace(emailPattern, "[REDACTED]")
             .replace(longNumberPattern, "[REDACTED]")
             .take(500)
+
+    internal fun redactSpeech(value: String): String {
+        val bounded = value.take(500)
+        if (sensitiveSpeechPattern.containsMatchIn(bounded)) {
+            return "[REDACTED_SENSITIVE_SPEECH]"
+        }
+        return bounded
+            .replace(emailPattern, "[REDACTED]")
+            .replace(speechCodePattern, "[REDACTED]")
+    }
 
     private fun base(
         source: String,
