@@ -69,7 +69,7 @@ Added:
 - `GET /v1/devices` — list only the authenticated user's devices and identify the current device;
 - `POST /v1/devices/:id/revoke` — revoke an owned device, revoke its sessions in a transaction, and close its live sockets.
 
-The Android client now has a basic device/session list and a confirmation flow to revoke another listed record. Each login still creates a fresh generic `Android` device row; stable cryptographic device identity and attestation are NOT IMPLEMENTED.
+The Android client now sends a stable random installation UUID per account, generated and stored through `SecureStore`; repeat login on the same app installation reuses the same server-side device row. A different installation can present a different UUID. This is a persistent client identifier, not a cryptographic device identity: it is not backed by a device public key, hardware attestation or QR verification. Old clients that omit the ID remain backward-compatible and receive a server-generated row on each login.
 
 ### 4. Fail-closed HIGH PROTECTION send gate
 
@@ -81,9 +81,13 @@ The Android chat UI now disables outbound message transmission and automatic out
 
 ### 6. Android device-management UI
 
-The home screen now links to a device/session screen backed by `GET /v1/devices` and `POST /v1/devices/:id/revoke`. It distinguishes the current entry, revoked entries and other active entries, and requests confirmation before revoking another entry. This is a basic session manager, not proof of a stable physical-device identity: the existing registration/login flow currently creates a new generic `Android` device row on each login. Device identity keys, QR verification and hardware-bound identity remain NOT IMPLEMENTED.
+The home screen links to a device/session screen backed by `GET /v1/devices` and `POST /v1/devices/:id/revoke`. It distinguishes the current entry, revoked entries and other active entries, and requests confirmation before revoking another entry. The client stores a persistent random installation UUID per account and submits it on login/register; the service reuses the matching non-revoked row and rejects a revoked ID. A revoked device ID cannot silently re-enroll. This UUID is not a cryptographic identity and is not proof of physical hardware. Device public-key identity, QR/SAS verification and hardware-backed attestation remain NOT IMPLEMENTED.
 
-### 7. Regression tests
+### 7. Screen capture prevention
+
+The Messenger activity sets Android `FLAG_SECURE` to block ordinary screenshots, screen recording and app-switcher previews. The app manifest already sets `allowBackup=false` and `usesCleartextTraffic=false`. These reduce common leakage paths but do not protect a compromised or rooted device, external camera capture, or a maliciously modified OS.
+
+### 8. Regression tests
 
 Added tests for:
 
@@ -195,8 +199,8 @@ Account recovery and message-history recovery are different operations. Recoveri
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | VERIFIED — GitHub Actions run 49190884707 PASS (2026-12-14) |
-| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS; Android build run 49190884637 PASS; physical-device acceptance and stable device identity NOT IMPLEMENTED |
+| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | VERIFIED for pre-rotation-close snapshot — run 49190884707 PASS; current added WebSocket-on-refresh test pending |
+| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS; Android build and device-ID tests pending for latest head; physical-device and cryptographic identity validation NOT IMPLEMENTED |
 | G2 — Cryptographic dependency | License, support policy, JDK/NDK, Android ABI, API and update strategy approved | BLOCKED |
 | G3 — E2EE protocol | Interop tests, identity verification, ratchet, replay/out-of-order and tamper tests | NOT IMPLEMENTED |
 | G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | PARTIAL — preservation gate exists; recovery/tests absent |
@@ -209,7 +213,7 @@ Account recovery and message-history recovery are different operations. Recoveri
 ## Next execution order
 
 1. Run the new branch's service CI and repair every regression before extending the surface area.
-2. Replace generic per-login device rows with a stable per-installation cryptographic device identity; bind sessions to it and add device-key verification and explicit new-device enrollment.
+2. Replace the persistent installation UUID with a cryptographic device identity and device public-key enrollment; add QR/SAS verification and explicit new-device approval.
 3. Add tests for SecureStore corruption, Keystore invalidation, preservation and explicit recovery/export; verify the recovery-hold flow on a physical Android device.
 4. Complete cryptographic library/license/toolchain evaluation; approve one dependency before integrating it.
 5. Implement E2EE identity/prekey/session storage and two-account interoperability tests.
