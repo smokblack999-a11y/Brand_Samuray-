@@ -147,3 +147,47 @@ test("transactions roll back all writes when callback throws", t => {
   }), /force rollback/);
   assert.equal(store.getUser({ tenantId: "tenant-a", userId: "rolled-back-user" }), null);
 });
+
+
+test("concurrent first opens apply the identity migration exactly once", async t => {
+  const { filename } = fixture(t);
+  const { spawn } = require("node:child_process");
+  const storePath = path.join(__dirname, "store.js");
+  const script = [
+    "const { openIdentityStore } = require(" + JSON.stringify(storePath) + ");",
+    "const store = openIdentityStore({ filename: process.argv[1] });",
+    "store.close();"
+  ].join("\\n");
+
+  function initializeInChild() {
+    return new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["-e", script, filename], {
+        stdio: ["ignore", "ignore", "pipe"]
+      });
+      let stderr = "";
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", chunk => { stderr += chunk; });
+      child.once("error", reject);
+      child.once("close", code => {
+        if (code === 0) resolve();
+        else reject(new Error("identity initializer exited " + code + ": " + stderr));
+      });
+    });
+  }
+
+  await Promise.all([initializeInChild(), initializeInChild(), initializeInChild()]);
+
+  const { DatabaseSync } = require("node:sqlite");
+  const raw = new DatabaseSync(filename);
+  try {
+    const versions = raw.prepare("SELECT version FROM schema_migrations ORDER BY version")
+      .all().map(row => row.version);
+    assert.deepEqual(versions, [1]);
+    const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+      .map(row => row.name);
+    assert.ok(tables.includes("users"));
+    assert.ok(tables.includes("sessions"));
+  } finally {
+    raw.close();
+  }
+});
