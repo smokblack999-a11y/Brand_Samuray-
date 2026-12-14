@@ -195,8 +195,8 @@ Account recovery and message-history recovery are different operations. Recoveri
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | NOT VERIFIED — no branch run returned |
-| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS — CI and physical-device validation pending; stable device identity NOT IMPLEMENTED |
+| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | VERIFIED — GitHub Actions run 49190884707 PASS (2026-12-14) |
+| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS; Android build run 49190884637 PASS; physical-device acceptance and stable device identity NOT IMPLEMENTED |
 | G2 — Cryptographic dependency | License, support policy, JDK/NDK, Android ABI, API and update strategy approved | BLOCKED |
 | G3 — E2EE protocol | Interop tests, identity verification, ratchet, replay/out-of-order and tamper tests | NOT IMPLEMENTED |
 | G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | PARTIAL — preservation gate exists; recovery/tests absent |
@@ -216,11 +216,14 @@ Account recovery and message-history recovery are different operations. Recoveri
 6. Implement Direct Transfer and Encrypted Vault on top of the selected library's supported transfer/key APIs.
 7. Perform physical-device tests on two Android devices, then independent security review.
 
-## Verified baseline CI (parent branch only)
+## Current HIGH PROTECTION code-snapshot CI evidence
 
-At the parent Messenger commit, GitHub Actions reported successful completion for:
-- SAMURAI Messenger Service run 44531050688.
-- Android APK build run 44531050681.
-- Core X22 CI run 44531050644.
+The code-bearing commit `dc03d47ba38fdc3b655620b96ed34832fb006d1c` was validated by GitHub Actions on 2026-12-14:
+- SAMURAI Messenger Service run 49190884707 — PASS, including PostgreSQL migration, unit tests, two-account integration tests and fail-closed startup check.
+- Android APK build run 49190884637 — PASS, including Gradle debug build, APK verification and artifact upload.
+- Core X22 CI run 49190884770 — PASS.
+- Xposed Lab run 49190884654 — PASS.
 
-Those are results for the parent branch commit, not proof that this HIGH PROTECTION branch passes. The new branch requires its own CI evidence.
+The current PR head after this code snapshot is `95b3cf30de831a61786b8373af3d6809f24b1d6f`; the intervening change is documentation-only (crypto candidate evaluation), with no Android or service source change after the code-bearing commit. The APK artifact was downloaded from run 49190884637 and verified locally as a ZIP containing `app-debug.apk` (SHA-256: `b9c26ec1b6ca85989a29d65c0a6cec6de614dcc08c7d5aa224dc482894057f8b`).
+
+These CI results verify build/tests for this branch snapshot; they do not prove installation/runtime acceptance on a physical Samsung Galaxy A54, independent cryptographic security, production readiness, or completion of HIGH PROTECTION E2EE.
