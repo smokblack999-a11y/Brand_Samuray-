@@ -251,7 +251,8 @@ function openIdentityStore({ filename } = {}) {
       return { tenantId, userId, roleId };
     },
     listRoles({ tenantId, userId }) {
-      return statements.listRoles.all(tenantId, userId);
+      // node:sqlite returns null-prototype row objects; expose stable plain objects.
+      return statements.listRoles.all(tenantId, userId).map(row => ({ ...row }));
     },
     addCredential({ credentialId, tenantId, userId, publicKey, signCount = 0, transports = [], backupEligible = false, backupState = false }) {
       if (!credentialId || !tenantId || !userId || !publicKey) throw new TypeError("credentialId, tenantId, userId and publicKey are required");
