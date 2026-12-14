@@ -26,6 +26,14 @@ class MessengerApi(
 
     data class AuthResult(val userId: String, val username: String)
     data class Conversation(val id: String, val peerName: String, val peerUsername: String)
+    data class Device(
+        val id: String,
+        val label: String,
+        val createdAt: String,
+        val lastSeenAt: String?,
+        val revokedAt: String?,
+        val isCurrent: Boolean
+    )
     data class Message(
         val id: String,
         val senderId: String,
@@ -122,6 +130,24 @@ class MessengerApi(
         }
         store.clearSession()
     }
+
+    fun devices(): List<Device> {
+        val array = authorized("/v1/devices").getJSONArray("devices")
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            Device(
+                id = item.getString("id"),
+                label = item.optString("device_label", "Android"),
+                createdAt = item.optString("created_at", ""),
+                lastSeenAt = item.optString("last_seen_at").takeIf { it.isNotBlank() && it != "null" },
+                revokedAt = item.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" },
+                isCurrent = item.optBoolean("is_current", false)
+            )
+        }
+    }
+
+    fun revokeDevice(deviceId: String): JSONObject =
+        authorized("/v1/devices/" + deviceId + "/revoke", "POST", JSONObject())
 
     fun privacy(): JSONObject = authorized("/v1/privacy").getJSONObject("privacy")
     fun updatePrivacy(values: JSONObject): JSONObject =
