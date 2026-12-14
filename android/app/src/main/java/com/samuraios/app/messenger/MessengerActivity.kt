@@ -37,6 +37,11 @@ class MessengerActivity : Activity() {
     private var socket: WebSocket? = null
     private var currentConversation: MessengerApi.Conversation? = null
     private var currentSecret: String? = null
+    private val highProtectionCanSend = HighProtectionGate.canSend(
+        reviewedEngineInstalled = false,
+        peerIdentityVerified = false,
+        ratchetStatePersisted = false
+    )
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
 
@@ -317,7 +322,7 @@ class MessengerActivity : Activity() {
             mount(column())
             addTitle(chat.peerName, "Ключ локального шифрования")
             root.addView(text(
-                "Оба участника должны вручную ввести одинаковый секрет, переданный вне приложения. Секрет хранится в Android Keystore. Потеря секрета означает потерю доступа к старым сообщениям. Это ранняя схема шифрования, не прошедшая независимый аудит.",
+                "Общий секрет нужен только для чтения прежней тестовой истории. Это не HIGH PROTECTION E2EE: здесь нет управляемого обмена идентичностями и ratchet. Новая отправка и отправка очереди отключены до интеграции проверенного протокола.",
                 13f, muted
             ))
             root.addView(input)
@@ -353,7 +358,7 @@ class MessengerActivity : Activity() {
         root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = field("Сообщение…")
         root.addView(composer)
-        root.addView(button("ОТПРАВИТЬ") {
+        val sendButton = button("ОТПРАВИТЬ") {
             val value = composer.text.toString().trim()
             val secret = currentSecret
             if (value.isEmpty() || secret == null) return@button
@@ -362,7 +367,7 @@ class MessengerActivity : Activity() {
                 try {
                     val encrypted = ConversationCrypto.encrypt(chat.id, secret, value)
                     enqueueOutbox(chat.id, clientMessageId, encrypted)
-                    main.post { composer.setText(""); showStatus("Сообщение сохранено в защищённую очередь отправки") }
+                    main.post { composer.setText(""); showStatus("Сообщение сохранено в локальную очередь") }
                     try {
                         api?.send(chat.id, encrypted, clientMessageId)
                         removeOutbox(clientMessageId)
@@ -372,8 +377,16 @@ class MessengerActivity : Activity() {
                     }
                 } catch (error: Throwable) { report(error) }
             }
-        })
-        root.addView(button("ОБНОВИТЬ / ПОВТОРИТЬ ОТПРАВКУ") { flushOutbox(); refreshMessages() })
+        }
+        sendButton.isEnabled = highProtectionCanSend
+        root.addView(sendButton)
+        if (!highProtectionCanSend) {
+            root.addView(text(
+                "HIGH PROTECTION HOLD: отправка отключена, пока не интегрирован проверенный E2EE-движок, не подтверждена личность собеседника и не обеспечено сохранение ratchet-состояния.",
+                12f, muted
+            ))
+        }
+        root.addView(button("ОБНОВИТЬ ИСТОРИЮ") { refreshMessages() })
         refreshMessages()
     }
 
@@ -398,6 +411,10 @@ class MessengerActivity : Activity() {
     }
 
     private fun flushOutbox() {
+        if (!highProtectionCanSend) {
+            showStatus("Очередь сохранена локально: отправка ждёт включения HIGH PROTECTION E2EE")
+            return
+        }
         val client = api ?: return
         io.execute {
             val current = JSONArray(store.readOutbox())
