@@ -59,22 +59,30 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
     return { status: response.status, json };
   }
 
-  async function register(prefix) {
+  async function register(prefix, deviceId = crypto.randomUUID()) {
     const username = prefix + "_" + crypto.randomBytes(5).toString("hex");
     const result = await request("/v1/auth/register", null, "POST", {
-      username, displayName: username, password: "correct horse battery staple"
+      username, displayName: username, password: "correct horse battery staple",
+      deviceId, deviceLabel: "Android test"
     });
     assert.equal(result.status, 201);
     ids.push(result.json.user.id);
-    return { ...result.json, username };
+    return { ...result.json, username, deviceId };
   }
 
   const sender = await register("sender");
   const recipient = await register("recipient");
   const outsider = await register("outsider");
 
+  const sameDeviceSession = await request("/v1/auth/login", null, "POST", {
+    username: recipient.username, password: "correct horse battery staple",
+    deviceId: recipient.deviceId, deviceLabel: "Android test"
+  });
+  assert.equal(sameDeviceSession.status, 200);
+  const secondaryDeviceId = crypto.randomUUID();
   const secondRecipientSession = await request("/v1/auth/login", null, "POST", {
-    username: recipient.username, password: "correct horse battery staple"
+    username: recipient.username, password: "correct horse battery staple",
+    deviceId: secondaryDeviceId, deviceLabel: "Android test"
   });
   assert.equal(secondRecipientSession.status, 200);
   const listedDevices = await request("/v1/devices", recipient.accessToken);
@@ -91,6 +99,13 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   assert.equal(secondaryAfterRevoke.status, 401, "device revocation must immediately invalidate its sessions");
   const primaryAfterRevoke = await request("/v1/me", recipient.accessToken);
   assert.equal(primaryAfterRevoke.status, 200, "revoking another device must preserve the current device");
+  const sameDeviceAfterSecondaryRevoke = await request("/v1/me", sameDeviceSession.json.accessToken);
+  assert.equal(sameDeviceAfterSecondaryRevoke.status, 200, "other sessions on the primary device must remain active");
+  const reLoginRevokedDevice = await request("/v1/auth/login", null, "POST", {
+    username: recipient.username, password: "correct horse battery staple",
+    deviceId: secondaryDeviceId, deviceLabel: "Android test"
+  });
+  assert.equal(reLoginRevokedDevice.status, 403, "a revoked device id must not silently re-enroll");
 
   const direct = await request("/v1/conversations/direct", sender.accessToken, "POST", {
     username: recipient.username
@@ -197,4 +212,6 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   assert.equal(socketClose.code, 4001, "revoked device WebSocket must be closed by the server");
   const recipientAfterRevoke = await request("/v1/me", recipient.accessToken);
   assert.equal(recipientAfterRevoke.status, 401);
+  const sameDeviceAfterPrimaryRevoke = await request("/v1/me", sameDeviceSession.json.accessToken);
+  assert.equal(sameDeviceAfterPrimaryRevoke.status, 401, "revoking a device must invalidate every session on that installation");
 });
