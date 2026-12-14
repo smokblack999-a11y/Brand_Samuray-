@@ -95,13 +95,13 @@ The isolated audit branch is based on the original feature head. GitHub compare 
 ## Validation status
 
 - Original feature branch: VERIFIED unchanged by the audit work.
-- Audit branch comparison: VERIFIED at report snapshot `1a7a0af867aae5c5214986f2c762090632ef440a` — 12 commits ahead, 0 behind, 5 changed files versus the original feature head. Branch protection is disabled.
+- Audit branch comparison: VERIFIED — audit branch is ahead of the original feature head, 0 commits behind, with 5 changed files. Branch protection is disabled.
 - PR #273: VERIFIED open, Draft, unmerged.
 - Current code validation: VERIFIED — run `49394693381` on code head `b711e93d0fe9076636c668e189941ac26ee65dc3`, Node.js 22.13.0, 10 tests passed, 0 failed.
 - Documentation reconciliation commit: `0291421fab614d6208bf855f7a12d110f60bbf09`; a follow-up Identity P0 run was triggered and its result is tracked separately from the code-head test result.
 - Migration concurrency test: VERIFIED in that CI run.
 - SQLite POSIX directory/file permission tests: VERIFIED in that CI run.
-- Core unit tests and Docker build: passed on ancestor commit `146949acf02a8346841af8fbd3262fb18dd7c5b6`; they have not been re-run at current head `b711e93d0fe9076636c668e189941ac26ee65dc3`.
+- Core CI PR run `49395021940`: unit tests PASSED and Docker image build PASSED; OpenAI smoke was SKIPPED. X22 CI PR run `49395021939`: unit tests PASSED. These ran on a PR snapshot after the last executable code change (`b711e93d0fe9076636c668e189941ac26ee65dc3`); subsequent audit-branch changes were documentation-only.
 - Android debug APK build: passed on that same ancestor commit; it is not evidence of Identity integration or deployment.
 - Telegram one-time exchange/replay/session lifecycle: NOT IMPLEMENTED.
 - Trusted tenant resolver and authorization middleware: BLOCKED.
