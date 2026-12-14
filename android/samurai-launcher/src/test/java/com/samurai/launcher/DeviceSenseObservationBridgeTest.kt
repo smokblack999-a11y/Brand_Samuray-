@@ -84,6 +84,50 @@ class DeviceSenseObservationBridgeTest {
     }
 
     @Test
+    fun redactsEntireTranscriptWhenCredentialTermsAreDetected() {
+        val sensitiveUtterances = listOf(
+            "мой пароль это qwerty123",
+            "PIN code is 4821",
+            "OTP 654321",
+            "CVV моей карты 123",
+            "код подтверждения 123456",
+            "my access token is abc123"
+        )
+
+        sensitiveUtterances.forEach { utterance ->
+            val payload = JSONObject(DeviceSenseObservationBridge.speech(
+                appId = "com.samurai.launcher",
+                foregroundPackage = "com.example.target",
+                widthPx = 1,
+                heightPx = 1,
+                transcript = utterance,
+                locale = "ru-RU"
+            ))
+            val transcript = payload.getJSONObject("speech").getString("transcript")
+            assertEquals("[REDACTED_SENSITIVE_SPEECH]", transcript)
+            assertFalse(transcript.contains("qwerty123"))
+            assertFalse(transcript.contains("654321"))
+            assertTrue(payload.getJSONObject("privacy").getBoolean("sensitive_content_redacted"))
+        }
+    }
+
+    @Test
+    fun redactsFourToEightDigitSpeechCodesButKeepsOrdinaryCommands() {
+        val payload = JSONObject(DeviceSenseObservationBridge.speech(
+            appId = "com.samurai.launcher",
+            foregroundPackage = "com.example.target",
+            widthPx = 1,
+            heightPx = 1,
+            transcript = "нажми кнопку Продолжить код 4321",
+            locale = "ru-RU"
+        ))
+        val transcript = payload.getJSONObject("speech").getString("transcript")
+        assertTrue(transcript.startsWith("нажми кнопку Продолжить код "))
+        assertFalse(transcript.contains("4321"))
+        assertTrue(transcript.contains("[REDACTED]"))
+    }
+
+    @Test
     fun malformedAccessibilityBoundsFailClosed() {
         assertTrue(runCatching { DeviceSenseObservationBridge.parseBounds("0 0 10") }.isFailure)
         assertTrue(runCatching { DeviceSenseObservationBridge.parseBounds("0 10 5 4") }.isFailure)
