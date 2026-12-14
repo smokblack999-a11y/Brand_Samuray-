@@ -31,6 +31,31 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
     next();
   }
   app.use(rateLimit);
+  async function createOrTouchDevice(queryable, userId, requestBody) {
+    const suppliedId = requestBody && requestBody.deviceId;
+    const deviceId = suppliedId === undefined ? crypto.randomUUID() : suppliedId;
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (typeof deviceId !== "string" || !uuidPattern.test(deviceId)) {
+      const error = new Error("INVALID_DEVICE_ID");
+      error.code = "INVALID_DEVICE_ID";
+      throw error;
+    }
+    const labelInput = requestBody && requestBody.deviceLabel;
+    const label = typeof labelInput === "string" && labelInput.trim()
+      ? labelInput.trim().slice(0, 80)
+      : "Android";
+    const result = await queryable.query(
+      "INSERT INTO messenger_devices(id,user_id,device_label,last_seen_at) VALUES($1,$2,$3,now()) ON CONFLICT (id) DO UPDATE SET device_label=EXCLUDED.device_label,last_seen_at=now() WHERE messenger_devices.user_id=EXCLUDED.user_id AND messenger_devices.revoked_at IS NULL RETURNING id",
+      [deviceId.toLowerCase(), userId, label]
+    );
+    if (!result.rowCount) {
+      const error = new Error("DEVICE_REVOKED_OR_UNKNOWN");
+      error.code = "DEVICE_REVOKED_OR_UNKNOWN";
+      throw error;
+    }
+    return result.rows[0].id;
+  }
+
   async function auth(req, res, next) {
     try {
       const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.get("authorization") || "");
@@ -63,15 +88,17 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
         );
         const user = created.rows[0];
         await client.query("INSERT INTO messenger_user_privacy(user_id) VALUES($1)", [user.id]);
-        const device = await client.query("INSERT INTO messenger_devices(user_id, device_label) VALUES($1,$2) RETURNING id", [user.id, "Android"]);
+        const deviceId = await createOrTouchDevice(client, user.id, req.body || {});
         const refresh = newRefreshToken();
-        const session = await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, device.rows[0].id, hashToken(refresh)]);
+        const session = await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, deviceId, hashToken(refresh)]);
         await client.query("COMMIT");
         return res.status(201).json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret, session.rows[0].id), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ ok: false, error: "USERNAME_TAKEN" });
+      if (error.code === "INVALID_DEVICE_ID") return res.status(400).json({ ok: false, error: "INVALID_DEVICE_ID" });
+      if (error.code === "DEVICE_REVOKED_OR_UNKNOWN") return res.status(403).json({ ok: false, error: "DEVICE_REVOKED" });
       next(error);
     }
   });
@@ -83,12 +110,16 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
       const result = await pool.query("SELECT id, username, display_name, password_hash FROM messenger_users WHERE username=$1 AND deleted_at IS NULL", [username.toLowerCase()]);
       const user = result.rows[0];
       if (!user || !(await verifyPassword(password, user.password_hash))) return res.status(401).json({ ok: false, error: "INVALID_CREDENTIALS" });
-      const device = await pool.query("INSERT INTO messenger_devices(user_id, device_label) VALUES($1,$2) RETURNING id", [user.id, "Android"]);
+      const deviceId = await createOrTouchDevice(pool, user.id, req.body || {});
       const refresh = newRefreshToken();
-      const session = await pool.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, device.rows[0].id, hashToken(refresh)]);
+      const session = await pool.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, deviceId, hashToken(refresh)]);
       const publicUser = { id: user.id, username: user.username, display_name: user.display_name };
       return res.json({ ok: true, user: publicUser, accessToken: issueAccessToken(publicUser, jwtSecret, session.rows[0].id), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
-    } catch (error) { next(error); }
+    } catch (error) {
+      if (error.code === "INVALID_DEVICE_ID") return res.status(400).json({ ok: false, error: "INVALID_DEVICE_ID" });
+      if (error.code === "DEVICE_REVOKED_OR_UNKNOWN") return res.status(403).json({ ok: false, error: "DEVICE_REVOKED" });
+      next(error);
+    }
   });
 
   app.post("/v1/auth/refresh", async (req, res, next) => {
