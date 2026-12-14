@@ -171,3 +171,14 @@ Potential revenue hypotheses require customer interviews and a paid pilot; no de
 - NOT IMPLEMENTED: first-party identity accounts, WebAuthn, OAuth/OIDC, SQLite identity repository, tenant RBAC, incident/case module, evidence custody workflow, reporter mailbox, append-only audit ledger.
 - BLOCKED: production rollout until origin/RP ID, tenant boundaries, privacy scope, storage/backups and deployment exposure are specified and tested.
 - VERIFIED: this document is a design artifact committed to the isolated feature branch only. It is not executable functionality.
+
+
+## Public reference material
+
+- NAVEX EthicsPoint Incident Management overview: https://help.navexglobal.com/epim/Overview/overview.htm
+- NAVEX EthicsPoint feature availability by subscription: https://help.navexglobal.eu/epim/SubscriptionFeatures/Intake%20and%20Incident%20Management%20Features.htm
+- NAVEX EthicsPoint user/admin FAQs: https://help.navexglobal.com/epim/FAQs/use_frequentlyAskedQuestions.htm
+- W3C WebAuthn Level 3 Recommendation: https://www.w3.org/TR/webauthn-3/
+- OAuth 2.0 Security Best Current Practice (RFC 9700): https://www.rfc-editor.org/rfc/rfc9700
+- OAuth 2.0 for Browser-Based Applications (RFC 10017): https://www.rfc-editor.org/rfc/rfc10017
+- NIST SP 800-63-4: https://pages.nist.gov/800-63-4/
