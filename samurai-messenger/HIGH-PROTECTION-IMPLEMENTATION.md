@@ -69,7 +69,7 @@ Added:
 - `GET /v1/devices` — list only the authenticated user's devices and identify the current device;
 - `POST /v1/devices/:id/revoke` — revoke an owned device, revoke its sessions in a transaction, and close its live sockets.
 
-The Android device-management screen/client integration is not yet implemented.
+The Android client now has a basic device/session list and a confirmation flow to revoke another listed record. Each login still creates a fresh generic `Android` device row; stable cryptographic device identity and attestation are NOT IMPLEMENTED.
 
 ### 4. Fail-closed HIGH PROTECTION send gate
 
@@ -79,7 +79,11 @@ The Android chat UI now disables outbound message transmission and automatic out
 
 `SecureStore` no longer deletes a stored encrypted value when authentication or Keystore access fails. It records unreadable entry names, verifies stored values during Messenger startup, and shows a recovery-hold screen rather than treating a failed read as an empty session. The UI warns not to clear app data or reinstall. Recovery itself is NOT IMPLEMENTED; this change preserves bytes and surfaces the state, but it cannot recreate a lost Keystore key.
 
-### 6. Regression tests
+### 6. Android device-management UI
+
+The home screen now links to a device/session screen backed by `GET /v1/devices` and `POST /v1/devices/:id/revoke`. It distinguishes the current entry, revoked entries and other active entries, and requests confirmation before revoking another entry. This is a basic session manager, not proof of a stable physical-device identity: the existing registration/login flow currently creates a new generic `Android` device row on each login. Device identity keys, QR verification and hardware-bound identity remain NOT IMPLEMENTED.
+
+### 7. Regression tests
 
 Added tests for:
 
@@ -165,7 +169,7 @@ Account recovery and message-history recovery are different operations. Recoveri
 | Gate | Required evidence | Status |
 |---|---|---|
 | G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | NOT VERIFIED — no branch run returned |
-| G1 — Device management | Android UI, current-device handling, revoked-device rejection | NOT IMPLEMENTED |
+| G1 — Device management | Android UI, current-device handling, revoked-device rejection | CODE EXISTS — CI and physical-device validation pending; stable device identity NOT IMPLEMENTED |
 | G2 — Cryptographic dependency | License, support policy, JDK/NDK, Android ABI, API and update strategy approved | BLOCKED |
 | G3 — E2EE protocol | Interop tests, identity verification, ratchet, replay/out-of-order and tamper tests | NOT IMPLEMENTED |
 | G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | PARTIAL — preservation gate exists; recovery/tests absent |
@@ -178,7 +182,7 @@ Account recovery and message-history recovery are different operations. Recoveri
 ## Next execution order
 
 1. Run the new branch's service CI and repair every regression before extending the surface area.
-2. Add Android device-management UI/client for listing and revoking sessions.
+2. Replace generic per-login device rows with a stable per-installation cryptographic device identity; bind sessions to it and add device-key verification and explicit new-device enrollment.
 3. Add tests for SecureStore corruption, Keystore invalidation, preservation and explicit recovery/export; verify the recovery-hold flow on a physical Android device.
 4. Complete cryptographic library/license/toolchain evaluation; approve one dependency before integrating it.
 5. Implement E2EE identity/prekey/session storage and two-account interoperability tests.
