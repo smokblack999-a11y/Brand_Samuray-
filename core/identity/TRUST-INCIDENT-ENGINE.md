@@ -168,7 +168,8 @@ Potential revenue hypotheses require customer interviews and a paid pilot; no de
 ## 11. Current implementation status
 
 - CODE EXISTS: Telegram WebApp HMAC validation, shared API-key middleware, Telegram webhook secret, JSON lead storage.
-- NOT IMPLEMENTED: first-party identity accounts, WebAuthn, OAuth/OIDC, SQLite identity repository, tenant RBAC, incident/case module, evidence custody workflow, reporter mailbox, append-only audit ledger.
+- CODE EXISTS: isolated SQLite identity repository prototype with tenant-scoped users/roles, WebAuthn credential metadata, hashed session secrets, and append-only application audit triggers. Tests are authored but not executed.
+- NOT IMPLEMENTED: first-party identity flows, WebAuthn ceremony verification, OAuth/OIDC, authorization middleware, incident/case module, evidence custody workflow, reporter mailbox, production-grade tamper-evident audit.
 - BLOCKED: production rollout until origin/RP ID, tenant boundaries, privacy scope, storage/backups and deployment exposure are specified and tested.
 - VERIFIED: this document is a design artifact committed to the isolated feature branch only. It is not executable functionality.
 
