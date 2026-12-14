@@ -145,6 +145,43 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
     } catch (error) { next(error); }
   });
 
+  app.get("/v1/devices", auth, async (req, res, next) => {
+    try {
+      const result = await pool.query(
+        "SELECT d.id, d.device_label, d.created_at, d.last_seen_at, d.revoked_at, (d.id = (SELECT s.device_id FROM messenger_sessions s WHERE s.id=$2 AND s.user_id=$1)) AS is_current FROM messenger_devices d WHERE d.user_id=$1 ORDER BY d.created_at DESC",
+        [req.user.sub, req.user.sid]
+      );
+      res.json({ ok: true, devices: result.rows });
+    } catch (error) { next(error); }
+  });
+
+  app.post("/v1/devices/:id/revoke", auth, async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const revokedDevice = await client.query(
+        "UPDATE messenger_devices SET revoked_at=now() WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING id",
+        [req.params.id, req.user.sub]
+      );
+      if (!revokedDevice.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ ok: false, error: "DEVICE_NOT_FOUND" });
+      }
+      const sessions = await client.query(
+        "UPDATE messenger_sessions SET revoked_at=now() WHERE device_id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING id",
+        [req.params.id, req.user.sub]
+      );
+      await client.query("COMMIT");
+      if (typeof req.app.locals.closeSessionSockets === "function") {
+        for (const session of sessions.rows) req.app.locals.closeSessionSockets(session.id);
+      }
+      res.json({ ok: true, revoked: true, revokedSessions: sessions.rowCount });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      next(error);
+    } finally { client.release(); }
+  });
+
   app.get("/v1/privacy", auth, async (req, res, next) => {
     try {
       const result = await pool.query("SELECT share_presence, send_read_receipts, send_delivery_receipts FROM messenger_user_privacy WHERE user_id=$1", [req.user.sub]);
