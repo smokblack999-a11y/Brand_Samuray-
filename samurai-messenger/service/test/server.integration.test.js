@@ -73,6 +73,23 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   const recipient = await register("recipient");
   const outsider = await register("outsider");
 
+  const secondRecipientSession = await request("/v1/auth/login", null, "POST", {
+    username: recipient.username, password: "correct horse battery staple"
+  });
+  assert.equal(secondRecipientSession.status, 200);
+  const listedDevices = await request("/v1/devices", recipient.accessToken);
+  assert.equal(listedDevices.status, 200);
+  assert.equal(listedDevices.json.devices.length, 2);
+  assert.equal(listedDevices.json.devices.filter(device => device.is_current).length, 1);
+  const secondaryDevice = listedDevices.json.devices.find(device => !device.is_current);
+  const revokeDevice = await request("/v1/devices/" + secondaryDevice.id + "/revoke", recipient.accessToken, "POST", {});
+  assert.equal(revokeDevice.status, 200);
+  assert.equal(revokeDevice.json.revoked, true);
+  const secondaryAfterRevoke = await request("/v1/me", secondRecipientSession.json.accessToken);
+  assert.equal(secondaryAfterRevoke.status, 401, "device revocation must immediately invalidate its sessions");
+  const primaryAfterRevoke = await request("/v1/me", recipient.accessToken);
+  assert.equal(primaryAfterRevoke.status, 200, "revoking another device must preserve the current device");
+
   const direct = await request("/v1/conversations/direct", sender.accessToken, "POST", {
     username: recipient.username
   });
