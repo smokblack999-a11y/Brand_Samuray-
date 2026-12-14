@@ -6,8 +6,7 @@ process.env.TELEGRAM_BOT_TOKEN = "123456:TEST_TOKEN";
 
 const { validateInitData } = require("../webapp-auth");
 
-function signedInitData(user) {
-  const authDate = Math.floor(Date.now() / 1000);
+function signedInitData(user, authDate = Math.floor(Date.now() / 1000)) {
   const params = new URLSearchParams({
     auth_date: String(authDate),
     user: JSON.stringify(user),
@@ -29,4 +28,13 @@ test("accepts valid Telegram WebApp initData", () => {
 test("rejects tampered Telegram WebApp initData", () => {
   const initData = signedInitData({ id: 42 });
   assert.throws(() => validateInitData(initData.replace("42", "43")), /Invalid Telegram WebApp signature/);
+});
+
+
+test("rejects Telegram WebApp initData with a future auth_date", () => {
+  const future = Math.floor(Date.now() / 1000) + 60;
+  assert.throws(
+    () => validateInitData(signedInitData({ id: 42 }, future)),
+    /auth_date is in the future/
+  );
 });
