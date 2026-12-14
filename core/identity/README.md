@@ -40,8 +40,8 @@ The repository does not implement WebAuthn ceremony verification, OAuth/OIDC, pa
 - Tenant IDs are caller-supplied. This module does not authenticate or authorize the caller. A trusted service must derive tenant context from an authenticated principal, never from an untrusted request field.
 - Credential lookup requires both tenant ID and credential ID; this is a repository-level isolation check, not a substitute for authorization middleware.
 - Transactions are synchronous only. Async callbacks and nested transactions are rejected; callers must not return Promises from transaction callbacks.
-- The database file should be placed in a private data directory. File mode is set to 0600 where supported; the module does not change permissions of an existing parent directory.
-- WAL mode creates companion files; protect the containing directory and include WAL-aware backup/restore procedures.
+- The database must live in an owner-only directory. On POSIX, the repository rejects a parent directory with group/other permissions instead of changing permissions on an existing shared directory.
+- The database file is set to 0600; WAL/SHM sidecars are protected by the same 0700-or-stricter directory. Backups must be WAL-aware and restore-tested.
 
 ## Tests
 

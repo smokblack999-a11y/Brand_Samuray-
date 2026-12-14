@@ -191,3 +191,37 @@ test("concurrent first opens apply the identity migration exactly once", async t
     raw.close();
   }
 });
+
+
+test("owner-only directory protects SQLite database and sidecar files", t => {
+  const { dir, filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  store.createUser({ tenantId: "tenant-a" });
+
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(dir).mode & 0o077, 0);
+    assert.equal(fs.statSync(filename).mode & 0o077, 0);
+    for (const suffix of ["-wal", "-shm"]) {
+      const sidecar = filename + suffix;
+      if (fs.existsSync(sidecar)) assert.equal(fs.statSync(sidecar).mode & 0o077, 0);
+    }
+  }
+});
+
+test("rejects an identity database in a shared POSIX directory", t => {
+  if (process.platform === "win32") {
+    t.skip("POSIX directory modes are not available");
+    return;
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-identity-shared-"));
+  const shared = path.join(root, "shared");
+  fs.mkdirSync(shared, { mode: 0o700 });
+  fs.chmodSync(shared, 0o755);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.throws(
+    () => openIdentityStore({ filename: path.join(shared, "identity.sqlite") }),
+    /owner-only/
+  );
+});

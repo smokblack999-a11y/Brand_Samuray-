@@ -135,13 +135,31 @@ function openIdentityStore({ filename } = {}) {
   const absolutePath = path.resolve(filename);
   if (absolutePath === path.parse(absolutePath).root) throw new Error("Refusing to use filesystem root as database path");
 
-  fs.mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
+  const dataDirectory = path.dirname(absolutePath);
+  fs.mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    const directoryMode = fs.statSync(dataDirectory).mode & 0o777;
+    if ((directoryMode & 0o077) !== 0) {
+      throw new Error("Identity database directory must be owner-only (0700 or stricter) to protect SQLite WAL/SHM files");
+    }
+  }
   if (fs.existsSync(absolutePath) && fs.lstatSync(absolutePath).isSymbolicLink()) {
     throw new Error("Identity database path must not be a symbolic link");
   }
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(absolutePath);
-  try { fs.chmodSync(absolutePath, 0o600); } catch {}
+  if (process.platform !== "win32") {
+    try {
+      fs.chmodSync(absolutePath, 0o600);
+      const fileMode = fs.statSync(absolutePath).mode & 0o777;
+      if ((fileMode & 0o077) !== 0) {
+        throw new Error("Identity database file must be owner-only (0600 or stricter)");
+      }
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
 
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("PRAGMA busy_timeout = 5000");
