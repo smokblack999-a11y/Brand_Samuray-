@@ -82,6 +82,8 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   assert.equal(listedDevices.json.devices.length, 2);
   assert.equal(listedDevices.json.devices.filter(device => device.is_current).length, 1);
   const secondaryDevice = listedDevices.json.devices.find(device => !device.is_current);
+  const primaryDevice = listedDevices.json.devices.find(device => device.is_current);
+  assert.ok(primaryDevice);
   const revokeDevice = await request("/v1/devices/" + secondaryDevice.id + "/revoke", recipient.accessToken, "POST", {});
   assert.equal(revokeDevice.status, 200);
   assert.equal(revokeDevice.json.revoked, true);
@@ -180,4 +182,19 @@ test("two-account chat, privacy receipts, realtime and refresh rotation", {
   assert.equal(loggedOut.json.revoked, true);
   const afterLogout = await request("/v1/me", rotated.json.accessToken);
   assert.equal(afterLogout.status, 401, "logout must revoke the access token's backing session immediately");
+
+  const socketClosed = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Revoked device WebSocket stayed open")), 3000);
+    recipientSocket.once("close", (code, reason) => {
+      clearTimeout(timeout);
+      resolve({ code, reason: reason.toString() });
+    });
+  });
+  const revokePrimary = await request("/v1/devices/" + primaryDevice.id + "/revoke", recipient.accessToken, "POST", {});
+  assert.equal(revokePrimary.status, 200);
+  assert.equal(revokePrimary.json.revoked, true);
+  const socketClose = await socketClosed;
+  assert.equal(socketClose.code, 4001, "revoked device WebSocket must be closed by the server");
+  const recipientAfterRevoke = await request("/v1/me", recipient.accessToken);
+  assert.equal(recipientAfterRevoke.status, 401);
 });
