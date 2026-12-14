@@ -74,6 +74,16 @@ class SecureStore(context: Context) {
         put("user_id", userId)
         put("username", username)
     }
+    @Synchronized
+    fun deviceIdForAccount(username: String): String {
+        val keyName = "device_id_" + username.trim().lowercase()
+        val existing = get(keyName)
+        if (existing != null && existing.matches(Regex("[0-9a-fA-F-]{36}"))) return existing
+        val created = java.util.UUID.randomUUID().toString()
+        put(keyName, created)
+        return created
+    }
+
     fun accessToken() = get("access_token")
     fun refreshToken() = get("refresh_token")
     fun userId() = get("user_id")
