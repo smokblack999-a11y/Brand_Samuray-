@@ -139,6 +139,9 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
         await client.query("UPDATE messenger_sessions SET revoked_at=now() WHERE id=$1", [row.session_id]);
         const nextSession = await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [row.id, row.device_id, hashToken(next)]);
         await client.query("COMMIT");
+        if (typeof req.app.locals.closeSessionSockets === "function") {
+          req.app.locals.closeSessionSockets(row.session_id);
+        }
         const user = { id: row.id, username: row.username, display_name: row.display_name };
         return res.json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret, nextSession.rows[0].id), refreshToken: next, tokenType: "Bearer", expiresIn: 900 });
       } catch (error) { await client.query("ROLLBACK"); throw error; }
