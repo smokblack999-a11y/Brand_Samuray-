@@ -136,7 +136,9 @@ function openIdentityStore({ filename } = {}) {
   if (absolutePath === path.parse(absolutePath).root) throw new Error("Refusing to use filesystem root as database path");
 
   fs.mkdirSync(path.dirname(absolutePath), { recursive: true, mode: 0o700 });
-  try { fs.chmodSync(path.dirname(absolutePath), 0o700); } catch {}
+  if (fs.existsSync(absolutePath) && fs.lstatSync(absolutePath).isSymbolicLink()) {
+    throw new Error("Identity database path must not be a symbolic link");
+  }
   const { DatabaseSync } = require("node:sqlite");
   const db = new DatabaseSync(absolutePath);
   try { fs.chmodSync(absolutePath, 0o600); } catch {}
