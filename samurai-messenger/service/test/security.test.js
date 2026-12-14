@@ -26,8 +26,11 @@ test("password hash is salted and verifies without exposing original", async () 
 test("access tokens are signed, scoped and expire", () => {
   const secret = crypto.randomBytes(48).toString("hex");
   const user = { id: crypto.randomUUID(), username: "samurai" };
-  const token = issueAccessToken(user, secret);
+  const sessionId = crypto.randomUUID();
+  const token = issueAccessToken(user, secret, sessionId);
   assert.equal(verifyAccessToken(token, secret).sub, user.id);
+  assert.equal(verifyAccessToken(token, secret).sid, sessionId);
+  assert.throws(() => issueAccessToken(user, secret));
   assert.throws(() => verifyAccessToken(token, "x".repeat(48)));
 });
 test("refresh tokens are high entropy and stored as hashes", () => {
