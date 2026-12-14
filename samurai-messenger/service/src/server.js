@@ -31,11 +31,17 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
     next();
   }
   app.use(rateLimit);
-  function auth(req, res, next) {
+  async function auth(req, res, next) {
     try {
       const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.get("authorization") || "");
       if (!match) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
-      req.user = verifyAccessToken(match[1], jwtSecret);
+      const user = verifyAccessToken(match[1], jwtSecret);
+      const active = await pool.query(
+        "SELECT s.id FROM messenger_sessions s JOIN messenger_devices d ON d.id=s.device_id AND d.user_id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND d.revoked_at IS NULL",
+        [user.sid, user.sub]
+      );
+      if (!active.rowCount) return res.status(401).json({ ok: false, error: "SESSION_REVOKED" });
+      req.user = user;
       next();
     } catch { return res.status(401).json({ ok: false, error: "UNAUTHORIZED" }); }
   }
@@ -59,9 +65,9 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
         await client.query("INSERT INTO messenger_user_privacy(user_id) VALUES($1)", [user.id]);
         const device = await client.query("INSERT INTO messenger_devices(user_id, device_label) VALUES($1,$2) RETURNING id", [user.id, "Android"]);
         const refresh = newRefreshToken();
-        await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [user.id, device.rows[0].id, hashToken(refresh)]);
+        const session = await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, device.rows[0].id, hashToken(refresh)]);
         await client.query("COMMIT");
-        return res.status(201).json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
+        return res.status(201).json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret, session.rows[0].id), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
     } catch (error) {
@@ -79,9 +85,9 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
       if (!user || !(await verifyPassword(password, user.password_hash))) return res.status(401).json({ ok: false, error: "INVALID_CREDENTIALS" });
       const device = await pool.query("INSERT INTO messenger_devices(user_id, device_label) VALUES($1,$2) RETURNING id", [user.id, "Android"]);
       const refresh = newRefreshToken();
-      await pool.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [user.id, device.rows[0].id, hashToken(refresh)]);
+      const session = await pool.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [user.id, device.rows[0].id, hashToken(refresh)]);
       const publicUser = { id: user.id, username: user.username, display_name: user.display_name };
-      return res.json({ ok: true, user: publicUser, accessToken: issueAccessToken(publicUser, jwtSecret), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
+      return res.json({ ok: true, user: publicUser, accessToken: issueAccessToken(publicUser, jwtSecret, session.rows[0].id), refreshToken: refresh, tokenType: "Bearer", expiresIn: 900 });
     } catch (error) { next(error); }
   });
 
@@ -100,10 +106,10 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
         const row = found.rows[0];
         const next = newRefreshToken();
         await client.query("UPDATE messenger_sessions SET revoked_at=now() WHERE id=$1", [row.session_id]);
-        await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days')", [row.id, row.device_id, hashToken(next)]);
+        const nextSession = await client.query("INSERT INTO messenger_sessions(user_id, device_id, refresh_token_hash, expires_at) VALUES($1,$2,$3,now()+interval '30 days') RETURNING id", [row.id, row.device_id, hashToken(next)]);
         await client.query("COMMIT");
         const user = { id: row.id, username: row.username, display_name: row.display_name };
-        return res.json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret), refreshToken: next, tokenType: "Bearer", expiresIn: 900 });
+        return res.json({ ok: true, user, accessToken: issueAccessToken(user, jwtSecret, nextSession.rows[0].id), refreshToken: next, tokenType: "Bearer", expiresIn: 900 });
       } catch (error) { await client.query("ROLLBACK"); throw error; }
       finally { client.release(); }
     } catch (error) { next(error); }
@@ -114,6 +120,9 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
       const token = req.body && req.body.refreshToken;
       if (typeof token !== "string" || token.length < 32) return res.status(400).json({ ok: false, error: "INVALID_REFRESH_TOKEN" });
       const result = await pool.query("UPDATE messenger_sessions SET revoked_at=now() WHERE refresh_token_hash=$1 AND revoked_at IS NULL RETURNING id", [hashToken(token)]);
+      if (result.rowCount && typeof req.app.locals.closeSessionSockets === "function") {
+        req.app.locals.closeSessionSockets(result.rows[0].id);
+      }
       return res.json({ ok: true, revoked: result.rowCount > 0 });
     } catch (error) { next(error); }
   });
@@ -121,6 +130,9 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
   app.post("/v1/auth/logout-all", auth, async (req, res, next) => {
     try {
       const result = await pool.query("UPDATE messenger_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL RETURNING id", [req.user.sub]);
+      if (typeof req.app.locals.closeSessionSockets === "function") {
+        for (const session of result.rows) req.app.locals.closeSessionSockets(session.id);
+      }
       return res.json({ ok: true, revokedSessions: result.rowCount });
     } catch (error) { next(error); }
   });
@@ -259,19 +271,39 @@ function createApp({ pool, jwtSecret, allowedOrigin = "https://localhost" }) {
   return app;
 }
 
-function attachRealtime(server, { jwtSecret }) {
+function attachRealtime(server, { jwtSecret, pool }) {
+  if (!pool) throw new Error("A database pool is required for session-bound WebSocket authentication");
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
-  server.on("upgrade", (req, socket, head) => {
+  server.on("upgrade", async (req, socket, head) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname !== "/v1/realtime") return socket.destroy();
     try {
       const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.headers.authorization || "");
       if (!match) throw new Error("Missing bearer token");
       const user = verifyAccessToken(match[1], jwtSecret);
-      wss.handleUpgrade(req, socket, head, ws => { ws.userId = user.sub; wss.emit("connection", ws, req); });
-    } catch { socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n"); socket.destroy(); }
+      const active = await pool.query(
+        "SELECT s.id FROM messenger_sessions s JOIN messenger_devices d ON d.id=s.device_id AND d.user_id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND d.revoked_at IS NULL",
+        [user.sid, user.sub]
+      );
+      if (!active.rowCount) throw new Error("Session is revoked or device is inactive");
+      wss.handleUpgrade(req, socket, head, ws => {
+        ws.userId = user.sub;
+        ws.sessionId = user.sid;
+        wss.emit("connection", ws, req);
+      });
+    } catch {
+      if (!socket.destroyed) socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+    }
   });
   wss.on("connection", ws => ws.send(JSON.stringify({ type: "connected" })));
+  wss.closeSessionSockets = sessionId => {
+    for (const client of wss.clients) {
+      if (client.sessionId === sessionId && client.readyState === 1) {
+        client.close(4001, "Session revoked");
+      }
+    }
+  };
   return wss;
 }
 
@@ -282,7 +314,8 @@ async function main() {
   if (secret.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   const app = createApp({ pool, jwtSecret: secret, allowedOrigin: process.env.CORS_ORIGIN || "https://localhost" });
   const server = http.createServer(app);
-  const realtime = attachRealtime(server, { jwtSecret: secret });
+  const realtime = attachRealtime(server, { jwtSecret: secret, pool });
+  app.locals.closeSessionSockets = sessionId => realtime.closeSessionSockets(sessionId);
   app.locals.broadcastToUser = (userId, payload) => {
     for (const client of realtime.clients) {
       if (client.readyState === 1 && client.userId === userId) client.send(JSON.stringify(payload));
