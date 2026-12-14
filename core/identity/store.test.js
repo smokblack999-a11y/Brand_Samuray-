@@ -35,16 +35,25 @@ test("stores session secret as a hash and supports expiry and revocation", t => 
   const store = openIdentityStore({ filename });
   t.after(() => store.close());
   const user = store.createUser({ tenantId: "tenant-a" });
-  const secret = "s".repeat(64);
   const session = store.createSession({
     tenantId: "tenant-a",
     userId: user.id,
-    secret,
     expiresAt: new Date(Date.now() + 60_000)
   });
+  assert.equal(Buffer.from(session.secret, "base64url").length, 32);
 
-  assert.equal(store.findSession(secret).id, session.id);
+  assert.equal(store.findSession(session.secret).id, session.id);
   assert.equal(store.findSession("wrong-secret"), null);
+
+  const { DatabaseSync } = require("node:sqlite");
+  const raw = new DatabaseSync(filename);
+  try {
+    const row = raw.prepare("SELECT secret_hash FROM sessions WHERE id = ?").get(session.id);
+    assert.equal(row.secret_hash, require("node:crypto").createHash("sha256").update(session.secret).digest("hex"));
+    assert.notEqual(row.secret_hash, session.secret);
+  } finally {
+    raw.close();
+  }
   assert.equal(store.revokeSession({ tenantId: "tenant-b", sessionId: session.id }), false);
   assert.equal(store.revokeSession({ tenantId: "tenant-a", sessionId: session.id }), true);
   assert.equal(store.findSession(secret), null);
@@ -65,8 +74,9 @@ test("stores and revokes WebAuthn public credentials", t => {
     backupEligible: true
   });
 
-  assert.equal(store.getCredential("credential-1").user_id, user.id);
-  assert.deepEqual(store.getCredential("credential-1").transports, ["internal"]);
+  assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).user_id, user.id);
+  assert.equal(store.getCredential({ tenantId: "tenant-b", credentialId: "credential-1" }), null);
+  assert.deepEqual(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).transports, ["internal"]);
   assert.equal(store.revokeCredential({ tenantId: "tenant-b", userId: user.id, credentialId: "credential-1" }), false);
   assert.equal(store.revokeCredential({ tenantId: "tenant-a", userId: user.id, credentialId: "credential-1" }), true);
   assert.equal(store.getCredential("credential-1"), null);
@@ -105,4 +115,35 @@ test("migrations are idempotent across reopen", t => {
   t.after(() => second.close());
   assert.equal(second.getUser({ tenantId: "tenant-a", userId: "persistent-user" }).id, "persistent-user");
   assert.equal(second.listAuditEvents({ tenantId: "tenant-a" }).length, 0);
+});
+
+
+test("transactions reject async callbacks and nested transactions", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+
+  assert.throws(
+    () => store.transaction(async () => store.createUser({ tenantId: "tenant-a", id: "async-user" })),
+    /synchronous/
+  );
+  assert.equal(store.getUser({ tenantId: "tenant-a", userId: "async-user" }), null);
+
+  assert.throws(
+    () => store.transaction(() => store.transaction(() => store.createUser({ tenantId: "tenant-a" }))),
+    /Nested/
+  );
+  assert.equal(store.getUser({ tenantId: "tenant-a", userId: "missing" }), null);
+});
+
+test("transactions roll back all writes when callback throws", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+
+  assert.throws(() => store.transaction(() => {
+    store.createUser({ tenantId: "tenant-a", id: "rolled-back-user" });
+    throw new Error("force rollback");
+  }), /force rollback/);
+  assert.equal(store.getUser({ tenantId: "tenant-a", userId: "rolled-back-user" }), null);
 });
