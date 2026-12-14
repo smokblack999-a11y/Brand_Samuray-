@@ -15,7 +15,7 @@ internal object DeviceSenseObservationBridge {
     private val longNumberPattern = Regex("""(?<!\d)\d{6,}(?!\d)""")
     private val speechCodePattern = Regex("""(?<!\d)\d{4,8}(?!\d)""")
     private val sensitiveSpeechPattern = Regex(
-        """(?iu)(?<![\\p{L}\\p{N}_])(?:password|passcode|passwd|pin(?:\\s*code)?|otp|one[- ]time(?: password| code)?|verification code|security code|cvv|cvc|card number|api key|access token|secret|парол\\p{L}*|пин(?:[- ]?код)?|одноразов\\p{L}*\\s+код|код\\s+подтвержден\\p{L}*|код\\s+из\\s+смс|смс[- ]код|код\\s+безопасност\\p{L}*|номер\\s+карт\\p{L}*|секрет\\p{L}*|токен\\p{L}*)(?![\\p{L}\\p{N}_])"""
+        """(?iu)(?<![\p{L}\p{N}_])(?:password|passcode|passwd|pin(?:\s*code)?|otp|one[- ]time(?: password| code)?|verification code|security code|cvv|cvc|card number|api key|access token|secret|парол\p{L}*|пин(?:[- ]?код)?|одноразов\p{L}*\s+код|код\s+подтвержден\p{L}*|код\s+из\s+смс|смс[- ]код|код\s+безопасност\p{L}*|номер\s+карт\p{L}*|секрет\p{L}*|токен\p{L}*)(?![\p{L}\p{N}_])"""
     )
 
     fun accessibility(
