@@ -1,13 +1,15 @@
 # SAMURAI Identity X10 — P0 Security & Correctness Audit
 
 Date: 2026-12-15
-Audit base: `fbfcbfc67316af67af2bafe9524590c28404a48f`
-Audited feature head: `377ecb15cfcef1804da5849475bed49be0c865a4`
-Audit branch: `audit/identity-p0-hardening-v1-20261215`
+Original audit base: `fbfcbfc67316af67af2bafe9524590c28404a48f`
+Audited feature head (source branch): `377ecb15cfcef1804da5849475bed49be0c865a4`
+Isolated audit branch: `audit/identity-p0-hardening-v1-20261215`
+Current audit branch head: `b711e93d0fe9076636c668e189941ac26ee65dc3`
+Pull request: https://github.com/smokblack999-a11y/Brand_Samuray-/pull/273 (Draft; not merged)
 
 ## Scope and evidence
 
-Read-only review of the seven files changed between the stated base and feature head:
+The original source review inspected the seven files changed between the stated base and feature head:
 - `core/identity/ARCHITECTURE.md`
 - `core/identity/README.md`
 - `core/identity/TRUST-INCIDENT-ENGINE.md`
@@ -16,62 +18,70 @@ Read-only review of the seven files changed between the stated base and feature 
 - `core/test/webapp-auth.test.js`
 - `core/webapp-auth.js`
 
-The compare endpoint reported 12 commits ahead, 0 behind, and 7 changed files. The stated head commit exists and is the documentation status-update commit. The branch name exists. Tests have not been executed in this audit environment.
+The isolated audit branch is based on the original feature head. GitHub compare currently reports 10 commits ahead, 0 behind, and 5 changed files. The original feature branch remains unchanged.
 
-## Confirmed findings on the audited feature head
+## Confirmed findings and patch status
 
 ### P0-A — Transaction API accepted asynchronous callbacks
-**Evidence:** `transaction(fn)` called `fn()` and committed immediately without checking whether the return value was a Promise. An async callback could therefore continue after COMMIT and perform writes outside the intended transaction. Nested calls attempted another `BEGIN IMMEDIATE` and had no explicit nesting contract.
+**Original defect:** `transaction(fn)` committed immediately after calling `fn()`, without checking whether the return value was a Promise. Nested calls had no supported contract.
 
-**Patch on this audit branch:** synchronous-only contract; reject AsyncFunction callbacks, returned thenables, and nested transactions; rollback on callback errors. Added tests for async/nested rejection and rollback.
+**Patch:** transactions are synchronous-only; async functions, nested calls and returned thenables are rejected. Callback errors roll back the transaction.
 
-**Status:** CODE EXISTS; NOT VERIFIED by runtime tests.
+**Verification:** VERIFIED by Identity P0 CI run `49394693381`, Node.js 22.13.0. Related async/nesting and rollback tests passed.
 
 ### P0-B — Credential lookup was not tenant-scoped
-**Evidence:** `getCredential(credentialId)` selected by credential ID only and returned tenant/user/public-key metadata without requiring tenant context.
+**Original defect:** `getCredential(credentialId)` queried by credential ID alone.
 
-**Patch on this audit branch:** require `{ tenantId, credentialId }` and constrain the SQL query by both fields. Added cross-tenant negative test.
+**Patch:** `getCredential({ tenantId, credentialId })` requires both values and the SQL query scopes by both. The insert return path uses the same scoped query.
 
-**Status:** CODE EXISTS; NOT VERIFIED by runtime tests. This repository check does not replace authenticated tenant context or authorization middleware.
+**Verification:** VERIFIED by CI run `49394693381`; the cross-tenant negative test passed.
+
+**Boundary:** this is repository-level scoping only. It does not authenticate the caller or prove that a supplied tenant ID is trusted. Tenant authorization middleware remains NOT IMPLEMENTED.
 
 ### P0-C — Session secret generation was delegated to callers
-**Evidence:** `createSession` accepted a caller-supplied string and only checked its character length. Length is not proof of entropy or CSPRNG provenance.
+**Original defect:** `createSession` accepted arbitrary strings; string length did not prove entropy or CSPRNG provenance.
 
-**Patch on this audit branch:** generate 32 random bytes with Node.js `crypto.randomBytes` inside the repository, persist only SHA-256, return the base64url secret once. Added entropy-length and hash-at-rest tests.
+**Patch:** generate 32 random bytes with Node.js `crypto.randomBytes` inside the repository, persist only SHA-256, return the raw base64url secret once.
 
-**Status:** CODE EXISTS; NOT VERIFIED by runtime tests. Callers must never log or persist the returned raw secret.
+**Verification:** VERIFIED by CI run `49394693381`; tests confirmed a 32-byte decoded secret, successful lookup, hash-at-rest and revocation.
+
+**Boundary:** callers must deliver the raw secret only over a protected channel and must never log or persist it.
 
 ### P1-A — Migration race during concurrent first initialization
-**Evidence:** migration versions were read before acquiring `BEGIN IMMEDIATE`. Two processes opening a new database concurrently could both observe a missing migration and the second could attempt a duplicate version insert after waiting for the first.
+**Original defect:** migration state was read before acquiring `BEGIN IMMEDIATE`, allowing concurrent initializers to race on first database creation.
 
-**Patch on this audit branch:** re-check migration version after acquiring the write lock.
+**Patch:** re-check migration version after acquiring the SQLite write lock.
 
-**Status:** CODE EXISTS; NOT VERIFIED with a multi-process concurrency test.
+**Verification:** VERIFIED by CI run `49394693381`; a new multi-process test opened the same uninitialized database from three child Node processes and confirmed migration version 1 exists exactly once.
 
-### P0-D — Telegram initData replay protection is absent
-**Evidence:** `validateInitData` validates HMAC and timestamp freshness but contains no durable single-use replay ledger. The default freshness window is 86,400 seconds (24 hours).
+### P0-D — Telegram initData replay/session model is incomplete
+**Evidence:** `core/webapp-auth.js` validates Telegram HMAC, timestamp freshness and future skew. The configured default maximum age is 86,400 seconds (24 hours). There is no durable replay ledger and no first-party server session exchange.
 
-**Status:** NOT IMPLEMENTED. Do not treat Telegram initData as a one-time credential or as sufficient authority for sensitive operations. A durable, atomic replay store and a product-approved short freshness policy are required. No replay storage was added because the current identity repository is not wired into the auth middleware and no trusted database lifecycle/configuration exists.
+**Important integration constraint:** the current Core applies `requireWebAppAuth` to multiple Mini App API calls (including media and location). The same Telegram initData is legitimately reused across requests. A naive “consume initData on first request” replay cache would break valid follow-up requests.
+
+**Status:** NOT IMPLEMENTED / BLOCKED. Correct design requires a one-time initData-to-server-session exchange, atomic replay tracking at exchange time, then short-lived/revocable server-session authentication for subsequent requests. Freshness policy and session transport/CSRF controls must be specified before implementation. Do not treat the current 24-hour initData validation as sufficient authority for sensitive operations.
 
 ### P0-E — Tenant authority and tenant registry are not implemented
-**Evidence:** `tenant_id` is caller-supplied. The schema has tenant-scoped composite constraints for user-role relationships but no `tenants` table, tenant lifecycle, trusted tenant resolver, or authorization middleware.
+**Evidence:** `tenant_id` is caller-supplied. The current schema has tenant-scoped composite constraints for user-role relationships but no tenant registry, tenant lifecycle, trusted tenant resolver or authorization middleware.
 
-**Status:** BLOCKED. A `tenants` table alone would not fix this; tenant identity must be derived from an authenticated principal and every resource operation must enforce tenant + role + resource + action.
+**Status:** BLOCKED. Adding a `tenants` table alone is insufficient. Tenant identity must be derived from an authenticated principal, and each resource operation must enforce tenant + role + resource + action. Deny by default.
 
 ### P0-F — Runtime compatibility is unresolved
-**Evidence:** identity store requires Node.js >=22.13.0 and `node:sqlite`; `core/package.json` declares Node.js >=20. No deployment runtime evidence was available.
+**Evidence:** Identity requires Node.js >=22.13.0 and uses `node:sqlite`. `core/package.json` still declares Node.js >=20. The inspected Core Dockerfile uses a Node 22 image, but the actual production runtime/version and deployment topology have not been independently verified.
 
-**Status:** BLOCKED. Do not raise the whole Core engine requirement or enable the identity module until the actual runtime and deployment target are verified.
+**Status:** BLOCKED. Identity remains unconnected to Core routes. Do not raise the whole Core engine requirement or enable Identity until the real deployment runtime and operational constraints are verified.
 
-### P0-G — SQLite operational protection and recovery are incomplete
-**Evidence:** database file mode is set to 0600 where supported; directory mode 0700 is requested only when creating a new directory. No verified WAL/SHM permission audit, encrypted backup policy, backup/restore test, or operational key/host access boundary exists in the inspected implementation.
+### P0-G — SQLite operational protection and recovery
+**Patch:** on POSIX, the repository rejects a parent directory that grants group/other permissions; it does not silently chmod an existing shared directory. The DB file is set to 0600. The private directory protects SQLite WAL/SHM sidecars.
 
-**Status:** BLOCKED. WAL-aware backup/restore and actual deployment filesystem checks are required.
+**Verification:** VERIFIED by CI run `49394693381`; permission tests passed for the database/sidecars and for refusing a shared 0755 parent directory.
+
+**Remaining:** no WAL-aware backup/restore test, encrypted backup policy, encryption-at-rest mechanism or operational host/key access boundary has been verified. Backup/restore remains BLOCKED.
 
 ### P1-B — Audit triggers are not tamper-proof
-**Evidence:** SQLite triggers reject ordinary UPDATE/DELETE, but a privileged process with write access to the database can alter schema, drop triggers, or modify the file offline.
+**CODE EXISTS:** SQLite triggers reject ordinary application UPDATE/DELETE of audit events.
 
-**Status:** CODE EXISTS for application-level append-only protection; NOT IMPLEMENTED for independently verifiable tamper evidence, signed checkpoints, or immutable external retention.
+**NOT IMPLEMENTED:** independently verifiable signed checkpoints, protected external retention and resistance to privileged offline modification. SQLite triggers do not protect against a privileged operator who can alter the database file or schema.
 
 ## Other confirmed implementation boundaries
 
@@ -80,25 +90,28 @@ The compare endpoint reported 12 commits ahead, 0 behind, and 7 changed files. T
 - Session rotation is NOT IMPLEMENTED.
 - Trust & Incident Engine is design only.
 - Identity store is not connected to Core routes.
-- No production routes are enabled by this feature.
+- No production Identity routes are enabled.
 
 ## Validation status
 
-- GitHub compare: VERIFIED — 12 commits ahead, 0 behind, 7 changed files at the audited head.
-- Feature branch existence: VERIFIED.
-- Source review of all seven changed files: VERIFIED.
-- Patch read-back: pending.
-- Node.js unit tests: NOT RUN.
-- Full Core test suite: NOT RUN.
-- Migration concurrency test: NOT RUN.
-- Backup/restore test: NOT RUN.
+- Original feature branch: VERIFIED unchanged by the audit work.
+- Audit branch comparison: VERIFIED — 10 commits ahead, 0 behind, 5 changed files versus the original feature head.
+- PR #273: VERIFIED open, Draft, unmerged.
+- Current Identity P0 CI: VERIFIED — run `49394693381`, Node.js 22.13.0, 10 tests passed, 0 failed.
+- Migration concurrency test: VERIFIED in that CI run.
+- SQLite POSIX directory/file permission tests: VERIFIED in that CI run.
+- Core unit tests and Docker build: passed on ancestor commit `146949acf02a8346841af8fbd3262fb18dd7c5b6`; they have not been re-run at current head `b711e93d0fe9076636c668e189941ac26ee65dc3`.
+- Android debug APK build: passed on that same ancestor commit; it is not evidence of Identity integration or deployment.
+- Telegram one-time exchange/replay/session lifecycle: NOT IMPLEMENTED.
+- Trusted tenant resolver and authorization middleware: BLOCKED.
 - Production runtime compatibility: BLOCKED.
+- WAL-aware backup/restore: NOT VERIFIED.
 - Production integration/deployment: NOT IMPLEMENTED.
 
-## Recommended sequence — max 3 active priorities
+## Next priorities — maximum 3 active
 
-1. Complete local/CI verification of the isolated store patch; add concurrent migration tests.
-2. Implement durable Telegram initData replay protection only after a trusted DB lifecycle and freshness policy are agreed.
-3. Define trusted tenant resolution and authorization contract before adding tenants or connecting Identity to Core/BRAIN/Worker.
+1. **Tenant authority contract:** define authenticated principal, trusted tenant resolution and tenant/resource/action authorization before adding a tenant table or exposing routes.
+2. **Telegram session exchange:** design a one-time initData exchange and durable atomic replay record, then issue a revocable first-party session for subsequent Mini App requests.
+3. **Operational recovery:** specify and test WAL-aware backup/restore and verify the actual target Node/filesystem/runtime before integration.
 
 No merge, deployment, secret rotation, paid service, or change to the original feature branch was performed.

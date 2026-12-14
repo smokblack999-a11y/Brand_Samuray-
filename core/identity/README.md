@@ -51,4 +51,4 @@ Run from `core/`:
 node --test identity/store.test.js
 ```
 
-Run with Node.js >=22.13.0. Tests cover tenant-scoped credential lookup, CSPRNG session-secret generation/hash-at-rest, synchronous transaction rollback, and rejection of async/nested transactions. They still require execution in CI and against the actual deployment runtime.
+Run with Node.js >=22.13.0. The latest verified Identity P0 CI run (GitHub Actions run 49394693381) passed 10/10 tests. Coverage includes tenant-scoped credential lookup, CSPRNG session-secret generation/hash-at-rest, synchronous transaction rollback, async/nested transaction rejection, concurrent first-open migration, and POSIX database/sidecar directory permissions. This CI result does not verify the actual production runtime, deployment filesystem, backup/restore, or Core integration.
