@@ -31,7 +31,7 @@ Audited source files:
 | Android message cryptography | `ConversationCrypto.kt` derives a single conversation key with PBKDF2-HMAC-SHA256 (180,000 iterations), uses the conversation UUID as salt, and encrypts with AES-GCM. Both participants manually share the same passphrase. | CODE EXISTS — NOT acceptable as the HIGH PROTECTION E2EE protocol |
 | Forward secrecy / ratchet | No per-message ratchet, authenticated prekey exchange, managed identity keys, or post-compromise recovery is implemented in this client flow. | NOT IMPLEMENTED |
 | Peer identity verification | No safety-number or QR fingerprint verification tied to cryptographic identity keys. | NOT IMPLEMENTED |
-| Android local storage | `SecureStore.kt` uses Android Keystore AES-GCM to encrypt values held in SharedPreferences. It does not yet provide explicit device-authentication policy, StrongBox verification, or a tested recovery path for invalidated keys. Its current error path removes unreadable values; this must be changed to preserve data and surface a recoverable integrity/key-state error. | CODE EXISTS — PARTIAL |
+| Android local storage | `SecureStore.kt` uses Android Keystore AES-GCM to encrypt values held in SharedPreferences. It does not yet provide explicit device-authentication policy, StrongBox verification, or a tested recovery path for invalidated keys. The parent branch removed unreadable values on authentication failure; this branch now preserves encrypted bytes, detects unreadable records at launch, and displays a recovery hold. Actual key recovery/export/restore and device tests remain absent. | CODE EXISTS — PARTIAL; validation pending |
 | API message storage | The database stores opaque ciphertext, nonce, and protocol version, not a plaintext message-body column. This is only a storage property; it does not prove that the client encryption is secure E2EE. | VERIFIED IN SCHEMA |
 | Authentication | Before this branch, access JWTs were validated by signature and expiry but were not bound to a live database session. Revoking a refresh token did not immediately invalidate an already-issued access token. | FIXED IN THIS BRANCH — CI PENDING |
 | Device lifecycle | Device and session tables existed, but there was no owner-facing device list/revocation API. | API ADDED IN THIS BRANCH — CI PENDING |
@@ -71,7 +71,15 @@ Added:
 
 The Android device-management screen/client integration is not yet implemented.
 
-### 4. Regression tests
+### 4. Fail-closed HIGH PROTECTION send gate
+
+The Android chat UI now disables outbound message transmission and automatic outbox flushing until all three runtime requirements are true: a reviewed E2EE engine is integrated, the peer identity is verified, and ratchet state persistence is durable. Existing test history can still be opened through the legacy shared-secret path, but it is explicitly identified as non-HIGH-PROTECTION. The pending outbox is retained locally and is not transmitted through the legacy scheme.
+
+### 5. Encrypted local-data preservation
+
+`SecureStore` no longer deletes a stored encrypted value when authentication or Keystore access fails. It records unreadable entry names, verifies stored values during Messenger startup, and shows a recovery-hold screen rather than treating a failed read as an empty session. The UI warns not to clear app data or reinstall. Recovery itself is NOT IMPLEMENTED; this change preserves bytes and surfaces the state, but it cannot recreate a lost Keystore key.
+
+### 6. Regression tests
 
 Added tests for:
 
@@ -156,11 +164,11 @@ Account recovery and message-history recovery are different operations. Recoveri
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | CI PENDING |
+| G0 — Session/device revocation | HTTP + WebSocket integration tests pass on this branch | NOT VERIFIED — no branch run returned |
 | G1 — Device management | Android UI, current-device handling, revoked-device rejection | NOT IMPLEMENTED |
 | G2 — Cryptographic dependency | License, support policy, JDK/NDK, Android ABI, API and update strategy approved | BLOCKED |
 | G3 — E2EE protocol | Interop tests, identity verification, ratchet, replay/out-of-order and tamper tests | NOT IMPLEMENTED |
-| G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | NOT IMPLEMENTED |
+| G4 — Local encrypted persistence | Key invalidation/recovery tests; no silent data deletion | PARTIAL — preservation gate exists; recovery/tests absent |
 | G5 — Direct Transfer | Two physical devices; interruption/tamper/wrong-device tests; old device preserved on failure | NOT IMPLEMENTED |
 | G6 — Encrypted Vault | Wrong-secret/tamper/truncation/restore/atomicity tests | NOT IMPLEMENTED |
 | G7 — Deployment | TLS, secrets, database roles, backups, retention, monitoring and incident procedure | NOT VERIFIED |
@@ -171,7 +179,7 @@ Account recovery and message-history recovery are different operations. Recoveri
 
 1. Run the new branch's service CI and repair every regression before extending the surface area.
 2. Add Android device-management UI/client for listing and revoking sessions.
-3. Fix SecureStore integrity handling so corrupted/unavailable encrypted data is preserved, not silently deleted.
+3. Add tests for SecureStore corruption, Keystore invalidation, preservation and explicit recovery/export; verify the recovery-hold flow on a physical Android device.
 4. Complete cryptographic library/license/toolchain evaluation; approve one dependency before integrating it.
 5. Implement E2EE identity/prekey/session storage and two-account interoperability tests.
 6. Implement Direct Transfer and Encrypted Vault on top of the selected library's supported transfer/key APIs.
