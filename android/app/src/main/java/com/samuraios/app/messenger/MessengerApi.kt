@@ -86,12 +86,14 @@ class MessengerApi(
         storeAuth(authRequest(
             "/v1/auth/register",
             JSONObject().put("username", username).put("displayName", displayName).put("password", password)
+                .put("deviceId", store.deviceIdForAccount(username)).put("deviceLabel", "Android")
         ))
 
     fun login(username: String, password: String): AuthResult =
         storeAuth(authRequest(
             "/v1/auth/login",
             JSONObject().put("username", username).put("password", password)
+                .put("deviceId", store.deviceIdForAccount(username)).put("deviceLabel", "Android")
         ))
 
     private fun refreshSession(): Boolean {
