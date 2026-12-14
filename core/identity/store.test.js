@@ -56,7 +56,7 @@ test("stores session secret as a hash and supports expiry and revocation", t => 
   }
   assert.equal(store.revokeSession({ tenantId: "tenant-b", sessionId: session.id }), false);
   assert.equal(store.revokeSession({ tenantId: "tenant-a", sessionId: session.id }), true);
-  assert.equal(store.findSession(secret), null);
+  assert.equal(store.findSession(session.secret), null);
 });
 
 test("stores and revokes WebAuthn public credentials", t => {
@@ -79,7 +79,7 @@ test("stores and revokes WebAuthn public credentials", t => {
   assert.deepEqual(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).transports, ["internal"]);
   assert.equal(store.revokeCredential({ tenantId: "tenant-b", userId: user.id, credentialId: "credential-1" }), false);
   assert.equal(store.revokeCredential({ tenantId: "tenant-a", userId: user.id, credentialId: "credential-1" }), true);
-  assert.equal(store.getCredential("credential-1"), null);
+  assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }), null);
 });
 
 test("audit events are append-only through SQLite triggers", t => {
