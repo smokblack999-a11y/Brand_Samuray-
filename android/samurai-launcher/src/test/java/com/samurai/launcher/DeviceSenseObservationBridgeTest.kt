@@ -128,6 +128,21 @@ class DeviceSenseObservationBridgeTest {
     }
 
     @Test
+    fun redactsNineOrMoreDigitSpeechSequences() {
+        val payload = JSONObject(DeviceSenseObservationBridge.speech(
+            appId = "com.samurai.launcher",
+            foregroundPackage = "com.example.target",
+            widthPx = 1,
+            heightPx = 1,
+            transcript = "номер 123456789012345",
+            locale = "ru-RU"
+        ))
+        val transcript = payload.getJSONObject("speech").getString("transcript")
+        assertFalse(transcript.contains("123456789012345"))
+        assertTrue(transcript.contains("[REDACTED]"))
+    }
+
+    @Test
     fun malformedAccessibilityBoundsFailClosed() {
         assertTrue(runCatching { DeviceSenseObservationBridge.parseBounds("0 0 10") }.isFailure)
         assertTrue(runCatching { DeviceSenseObservationBridge.parseBounds("0 10 5 4") }.isFailure)
