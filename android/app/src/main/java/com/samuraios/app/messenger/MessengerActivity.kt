@@ -1,6 +1,7 @@
 package com.samuraios.app.messenger
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -37,13 +39,23 @@ class MessengerActivity : Activity() {
     private var socket: WebSocket? = null
     private var currentConversation: MessengerApi.Conversation? = null
     private var currentSecret: String? = null
+    private val highProtectionCanSend = HighProtectionGate.canSend(
+        reviewedEngineInstalled = false,
+        peerIdentityVerified = false,
+        ratchetStatePersisted = false
+    )
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        if (!store.verifyStoredValues()) {
+            showStorageRecovery()
+            return
+        }
         val base = getPreferences(MODE_PRIVATE).getString("api_base", null)
         if (base != null && store.accessToken() != null) {
             api = MessengerApi(base, store)
@@ -112,6 +124,18 @@ class MessengerActivity : Activity() {
             Toast.makeText(this, message.take(220), Toast.LENGTH_LONG).show()
             showStatus(message.take(100))
         }
+    }
+
+    private fun showStorageRecovery() {
+        mount(column())
+        addTitle("Локальные данные заблокированы", "Проверка целостности Android Keystore")
+        root.addView(text(
+            "Часть зашифрованных локальных записей не удалось проверить. SAMURAI сохранил исходные зашифрованные данные и не удалял их. Не очищайте данные приложения и не переустанавливайте его: это может уничтожить доступ к ключу. Безопасное восстановление пока не реализовано.",
+            14f, muted
+        ))
+        val names = store.unreadableNames()
+        if (names.isNotEmpty()) root.addView(text("Непроверенные записи: " + names.size, 12f, muted))
+        root.addView(button("ЗАКРЫТЬ") { finish() })
     }
 
     private fun showAuth() {
@@ -187,6 +211,7 @@ class MessengerActivity : Activity() {
             }
         })
         root.addView(button("ОБНОВИТЬ ДИАЛОГИ") { reloadConversations() })
+        root.addView(button("УСТРОЙСТВА И СЕССИИ") { loadDevices() })
         root.addView(button("НАСТРОЙКИ ПРИВАТНОСТИ") { loadPrivacy() })
         root.addView(button("ВЫЙТИ") {
             io.execute {
@@ -242,6 +267,63 @@ class MessengerActivity : Activity() {
                 }
             })
         }.onFailure { report(it) }
+    }
+
+    private fun loadDevices() {
+        val client = api ?: return
+        io.execute {
+            try {
+                val devices = client.devices()
+                main.post {
+                    mount(column())
+                    addTitle("Устройства и сессии", "Контроль входов в аккаунт")
+                    root.addView(text(
+                        "Пока каждый новый вход создаёт отдельную серверную запись Android. Постоянная криптографическая идентичность физического телефона ещё не подключена.",
+                        12f, muted
+                    ))
+                    devices.forEach { device ->
+                        val block = column().apply {
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                            background = rounded(surface, 12)
+                        }
+                        val state = when {
+                            device.revokedAt != null -> "ОТОЗВАНО"
+                            device.isCurrent -> "ТЕКУЩАЯ СЕССИЯ"
+                            else -> "АКТИВНО"
+                        }
+                        block.addView(text(device.label + " · " + device.id.take(8), 15f, foreground, true))
+                        block.addView(text(state, 11f, if (device.isCurrent) accent else muted, true))
+                        block.addView(text("Создано: " + device.createdAt, 11f, muted))
+                        device.lastSeenAt?.let { block.addView(text("Последняя активность: " + it, 11f, muted)) }
+                        if (device.revokedAt == null && !device.isCurrent) {
+                            block.addView(button("ОТОЗВАТЬ ЭТУ СЕССИЮ") {
+                                AlertDialog.Builder(this)
+                                    .setTitle("Отозвать устройство?")
+                                    .setMessage("Все активные сессии этой записи будут отключены. Это действие нельзя отменить для уже отозванных токенов.")
+                                    .setNegativeButton("Отмена", null)
+                                    .setPositiveButton("Отозвать") { _, _ ->
+                                        io.execute {
+                                            try {
+                                                client.revokeDevice(device.id)
+                                                main.post {
+                                                    Toast.makeText(this, "Сессия отозвана", Toast.LENGTH_SHORT).show()
+                                                    loadDevices()
+                                                }
+                                            } catch (error: Throwable) { report(error) }
+                                        }
+                                    }
+                                    .show()
+                            })
+                        }
+                        root.addView(block)
+                    }
+                    if (devices.isEmpty()) root.addView(text("Записей устройств пока нет.", 13f, muted))
+                    status = text("Записей: " + devices.size, 11f, muted)
+                    root.addView(status)
+                    root.addView(button("НАЗАД") { loadHome() })
+                }
+            } catch (error: Throwable) { report(error) }
+        }
     }
 
     private fun loadPrivacy() {
@@ -301,7 +383,7 @@ class MessengerActivity : Activity() {
             mount(column())
             addTitle(chat.peerName, "Ключ локального шифрования")
             root.addView(text(
-                "Оба участника должны вручную ввести одинаковый секрет, переданный вне приложения. Секрет хранится в Android Keystore. Потеря секрета означает потерю доступа к старым сообщениям. Это ранняя схема шифрования, не прошедшая независимый аудит.",
+                "Общий секрет нужен только для чтения прежней тестовой истории. Это не HIGH PROTECTION E2EE: здесь нет управляемого обмена идентичностями и ratchet. Новая отправка и отправка очереди отключены до интеграции проверенного протокола.",
                 13f, muted
             ))
             root.addView(input)
@@ -337,7 +419,7 @@ class MessengerActivity : Activity() {
         root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = field("Сообщение…")
         root.addView(composer)
-        root.addView(button("ОТПРАВИТЬ") {
+        val sendButton = button("ОТПРАВИТЬ") {
             val value = composer.text.toString().trim()
             val secret = currentSecret
             if (value.isEmpty() || secret == null) return@button
@@ -346,7 +428,7 @@ class MessengerActivity : Activity() {
                 try {
                     val encrypted = ConversationCrypto.encrypt(chat.id, secret, value)
                     enqueueOutbox(chat.id, clientMessageId, encrypted)
-                    main.post { composer.setText(""); showStatus("Сообщение сохранено в защищённую очередь отправки") }
+                    main.post { composer.setText(""); showStatus("Сообщение сохранено в локальную очередь") }
                     try {
                         api?.send(chat.id, encrypted, clientMessageId)
                         removeOutbox(clientMessageId)
@@ -356,8 +438,16 @@ class MessengerActivity : Activity() {
                     }
                 } catch (error: Throwable) { report(error) }
             }
-        })
-        root.addView(button("ОБНОВИТЬ / ПОВТОРИТЬ ОТПРАВКУ") { flushOutbox(); refreshMessages() })
+        }
+        sendButton.isEnabled = highProtectionCanSend
+        root.addView(sendButton)
+        if (!highProtectionCanSend) {
+            root.addView(text(
+                "HIGH PROTECTION HOLD: отправка отключена, пока не интегрирован проверенный E2EE-движок, не подтверждена личность собеседника и не обеспечено сохранение ratchet-состояния.",
+                12f, muted
+            ))
+        }
+        root.addView(button("ОБНОВИТЬ ИСТОРИЮ") { refreshMessages() })
         refreshMessages()
     }
 
@@ -382,6 +472,10 @@ class MessengerActivity : Activity() {
     }
 
     private fun flushOutbox() {
+        if (!highProtectionCanSend) {
+            showStatus("Очередь сохранена локально: отправка ждёт включения HIGH PROTECTION E2EE")
+            return
+        }
         val client = api ?: return
         io.execute {
             val current = JSONArray(store.readOutbox())

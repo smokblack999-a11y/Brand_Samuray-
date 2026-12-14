@@ -2,7 +2,7 @@ name: SAMURAI Messenger Service
 
 on:
   push:
-    branches: [ "feat/samurai-messenger-production-v1" ]
+    branches: [ "feat/samurai-messenger-production-v1", "feat/samurai-ghost-high-protection-v1" ]
     paths:
       - "samurai-messenger/**"
       - ".github/workflows/samurai-messenger-service.yml"

@@ -23,12 +23,20 @@ async function hashPassword(password) {
 async function verifyPassword(password, encoded) {
   return bcrypt.compare(String(password || ""), String(encoded || ""));
 }
-function issueAccessToken(user, secret) {
-  return jwt.sign({ sub: user.id, username: user.username, typ: "access" }, secret, { expiresIn: "15m", issuer: "samurai-messenger" });
+function issueAccessToken(user, secret, sessionId) {
+  if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+    throw new Error("A valid active session id is required for an access token");
+  }
+  return jwt.sign({ sub: user.id, username: user.username, typ: "access", sid: sessionId }, secret, { expiresIn: "15m", issuer: "samurai-messenger" });
 }
 function verifyAccessToken(token, secret) {
   const payload = jwt.verify(token, secret, { issuer: "samurai-messenger" });
-  if (payload.typ !== "access" || typeof payload.sub !== "string") throw new Error("Invalid access token");
+  if (
+    payload.typ !== "access" ||
+    typeof payload.sub !== "string" ||
+    typeof payload.sid !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.sid)
+  ) throw new Error("Invalid access token");
   return payload;
 }
 function newRefreshToken() { return crypto.randomBytes(48).toString("base64url"); }
