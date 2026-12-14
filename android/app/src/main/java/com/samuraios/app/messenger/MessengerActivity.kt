@@ -44,6 +44,10 @@ class MessengerActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        if (!store.verifyStoredValues()) {
+            showStorageRecovery()
+            return
+        }
         val base = getPreferences(MODE_PRIVATE).getString("api_base", null)
         if (base != null && store.accessToken() != null) {
             api = MessengerApi(base, store)
@@ -112,6 +116,18 @@ class MessengerActivity : Activity() {
             Toast.makeText(this, message.take(220), Toast.LENGTH_LONG).show()
             showStatus(message.take(100))
         }
+    }
+
+    private fun showStorageRecovery() {
+        mount(column())
+        addTitle("Локальные данные заблокированы", "Проверка целостности Android Keystore")
+        root.addView(text(
+            "Часть зашифрованных локальных записей не удалось проверить. SAMURAI сохранил исходные зашифрованные данные и не удалял их. Не очищайте данные приложения и не переустанавливайте его: это может уничтожить доступ к ключу. Безопасное восстановление пока не реализовано.",
+            14f, muted
+        ))
+        val names = store.unreadableNames()
+        if (names.isNotEmpty()) root.addView(text("Непроверенные записи: " + names.size, 12f, muted))
+        root.addView(button("ЗАКРЫТЬ") { finish() })
     }
 
     private fun showAuth() {
