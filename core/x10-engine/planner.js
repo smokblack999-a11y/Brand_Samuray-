@@ -9,7 +9,7 @@ function planGoal(goal) {
   const text = String(goal || "").trim().toLowerCase();
   if (!text) return { accepted: false, reason: "GOAL_REQUIRED" };
 
-  const browserRead = text.match(/^(?:browser read|прочитай сайт)\\s+(https:\\/\\/[^\\s]+)$/i);
+  const browserRead = text.match(/^(?:browser read|прочитай сайт)\s+(https:\/\/[^\s]+)$/i);
   if (browserRead) {
     return {
       accepted: true,
