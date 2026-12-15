@@ -52,7 +52,7 @@ PY
 assert_activity() {
   local expected="$1" state
   state="$(adb shell dumpsys activity activities)"
-  if ! echo "$state" | grep -E "(mResumedActivity:|topResumedActivity=ActivityRecord).*\${expected}" >/dev/null; then
+  if ! echo "$state" | grep -E "(mResumedActivity:|topResumedActivity=ActivityRecord).*${expected}" >/dev/null; then
     echo "Expected activity is not the resumed activity: $expected"
     echo "$state" | grep -E "mResumedActivity|topResumedActivity" || true
     echo "$state" | tail -60 || true
@@ -63,9 +63,9 @@ assert_activity() {
 # Capture both accessibility hierarchy and framebuffer before classifying failure.
 classify_home_frame() {
   local package="$1" label="$2"
-  local remote_xml="/sdcard/\${label}-home.xml"
-  local local_xml="$GITHUB_WORKSPACE/artifacts/diagnostics/\${label}-home.xml"
-  local png="$GITHUB_WORKSPACE/artifacts/diagnostics/\${label}-0.png"
+  local remote_xml="/sdcard/${label}-home.xml"
+  local local_xml="$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-home.xml"
+  local png="$GITHUB_WORKSPACE/artifacts/diagnostics/${label}-0.png"
   local dump_rc=0 frame_state
 
   adb exec-out screencap -p > "$png" || return 1
