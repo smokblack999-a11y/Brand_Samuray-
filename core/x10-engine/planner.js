@@ -9,6 +9,15 @@ function planGoal(goal) {
   const text = String(goal || "").trim().toLowerCase();
   if (!text) return { accepted: false, reason: "GOAL_REQUIRED" };
 
+  const browserRead = text.match(/^(?:browser read|прочитай сайт)\\s+(https:\\/\\/[^\\s]+)$/i);
+  if (browserRead) {
+    return {
+      accepted: true,
+      planner: "offline-rule-planner/v1",
+      steps: [{ tool: "browser.read", input: { url: browserRead[1], steps: [{ action: "read", target: "body" }] } }]
+    };
+  }
+
   if (/^(health|status|проверь состояние ядра|проверить состояние ядра|статус ядра|проверь ядро)$/.test(text)) {
     return {
       accepted: true,
