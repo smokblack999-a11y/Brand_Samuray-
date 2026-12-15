@@ -26,7 +26,7 @@ test("blocks password and OTP field automation", () => {
 });
 
 test("rejects unsupported actions", () => {
-  assert.throws(() => validateTask({url:"https://example.com",steps:[{action:"submit"}]}), /UNSUPPORTED_ACTION/);
+  assert.throws(() => validateTask({url:"https://example.com",steps:[{action:"submit"}]}), /READ_ONLY_ACTION_REQUIRED/);
 });
 
 test("allows explicit multi-site HTTPS scope", () => {
