@@ -18,7 +18,7 @@ test("Task Engine executes only owner-scoped browser read and records evidence",
         finalUrl: "https://example.com/",
         title: "Example",
         journal: [{ action: "read", target: "body" }],
-        postconditionVerified: true,
+        observationVerified: true,
         evidenceLevel: "BROWSER_READBACK"
       };
     }
