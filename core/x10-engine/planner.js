@@ -6,10 +6,11 @@ const MAX_MODEL_INPUT = 4 * 1024;
 const DEFAULT_TIMEOUT_MS = 12000;
 
 function planGoal(goal) {
-  const text = String(goal || "").trim().toLowerCase();
+  const cleanGoal = String(goal || "").trim();
+  const text = cleanGoal.toLowerCase();
   if (!text) return { accepted: false, reason: "GOAL_REQUIRED" };
 
-  const browserRead = text.match(/^(?:browser read|прочитай сайт)\s+(https:\/\/[^\s]+)$/i);
+  const browserRead = cleanGoal.match(/^(?:browser read|прочитай сайт)\s+(https:\/\/[^\s]+)$/i);
   if (browserRead) {
     return {
       accepted: true,
