@@ -41,4 +41,5 @@ test("rejects malformed host scope", () => {
 test("requires HTTPS navigation URL", () => {
   assert.throws(() => validateTask({url:"https://example.com",steps:[{action:"navigate",value:"http://evil.com"}]}), /NAVIGATION_OUTSIDE_ALLOWED_HOSTS/);
 });
-\nprocess.on("exit", () => { if (previousHosts === undefined) delete process.env.COMPUTER_AGENT_ALLOWED_HOSTS; else process.env.COMPUTER_AGENT_ALLOWED_HOSTS = previousHosts; });\n
+
+process.on("exit", () => { if (previousHosts === undefined) delete process.env.COMPUTER_AGENT_ALLOWED_HOSTS; else process.env.COMPUTER_AGENT_ALLOWED_HOSTS = previousHosts; });
