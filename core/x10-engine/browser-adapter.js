@@ -112,7 +112,7 @@ function createBrowserAdapter(options = {}) {
           finalUrl: finalUrl.toString(),
           title: result.title,
           journal: Array.isArray(result.journal) ? result.journal : [],
-          postconditionVerified: true,
+          observationVerified: true,
           evidenceLevel: "BROWSER_READBACK"
         };
       }
