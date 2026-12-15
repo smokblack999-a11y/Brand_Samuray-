@@ -14,6 +14,8 @@ test("offline planner accepts only explicit read-only browser goal", () => {
   assert.equal(plan.accepted, true);
   assert.equal(plan.steps[0].tool, "browser.read");
   assert.deepEqual(plan.steps[0].input.steps, [{ action: "read", target: "body" }]);
+  const caseSensitive = planGoal("browser read https://example.com/CaseSensitivePath");
+  assert.equal(caseSensitive.steps[0].input.url, "https://example.com/CaseSensitivePath");
   assert.equal(planGoal("click the checkout button").accepted, false);
 });
 
