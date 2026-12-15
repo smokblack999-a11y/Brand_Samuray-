@@ -8,6 +8,15 @@ const {
   isLoopbackUrl
 } = require("./planner");
 
+test("offline planner accepts only explicit read-only browser goal", () => {
+  const { planGoal } = require("./planner");
+  const plan = planGoal("browser read https://example.com");
+  assert.equal(plan.accepted, true);
+  assert.equal(plan.steps[0].tool, "browser.read");
+  assert.deepEqual(plan.steps[0].input.steps, [{ action: "read", target: "body" }]);
+  assert.equal(planGoal("click the checkout button").accepted, false);
+});
+
 test("local Ollama planner sends bounded deterministic JSON request", async () => {
   let request;
   const planner = createOllamaPlanner({
