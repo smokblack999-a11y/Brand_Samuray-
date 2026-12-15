@@ -96,7 +96,7 @@ app.get("/api/x10/health", requireApiKey, (_req, res) => {
   return res.status(health.evidence?.ok === false ? 503 : 200).json(health);
 });
 
-app.post("/api/x10/tasks", requireApiKey, (req, res) => {
+app.post("/api/x10/tasks", requireApiKey, leadRateLimit, (req, res) => {
   try {
     const task = x10Engine.createTask({ goal: req.body?.goal, metadata: { source: "core-api" } });
     return res.status(201).json({ ok: true, task, requestId: req.requestId });
@@ -115,7 +115,7 @@ app.get("/api/x10/tasks/:id", requireApiKey, (req, res) => {
   return res.json({ ok: true, task, requestId: req.requestId });
 });
 
-app.post("/api/x10/tasks/:id/run", requireApiKey, async (req, res) => {
+app.post("/api/x10/tasks/:id/run", requireApiKey, leadRateLimit, async (req, res) => {
   try {
     const task = await x10Engine.runTask(req.params.id);
     return res.json({ ok: true, task, requestId: req.requestId });
