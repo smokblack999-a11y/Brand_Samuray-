@@ -37,7 +37,7 @@ function createBrowserAdapter(options = {}) {
 
   async function request(url, init = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 10000));
     try {
       const response = await fetchImpl(url, {
         ...init,
