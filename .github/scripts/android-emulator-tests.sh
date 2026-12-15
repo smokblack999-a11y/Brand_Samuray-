@@ -158,8 +158,8 @@ smoke_test_launcher() {
   adb shell am force-stop "$package" || true
   adb shell am start -W -n "$package/com.samurai.launcher.X10HomeActivity"
   sleep 5
-  assert_activity "X10HomeActivity" || return 1
   classify_home_frame "$package" "$label" || return $?
+  assert_activity "X10HomeActivity" || return 1
   index=$((index+1))
   for card in "SAMURAI ENGINE" "X10 COMMAND" "COMMAND CENTER"; do
     tap_card "$card" || return 1
