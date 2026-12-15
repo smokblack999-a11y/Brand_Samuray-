@@ -6,7 +6,7 @@ function verifyStep(step, result) {
   const issues = [];
   if (!step || step.status !== "SUCCEEDED") issues.push("STEP_NOT_SUCCEEDED");
   if (!result || typeof result !== "object" || result.ok !== true) issues.push("TOOL_RESULT_NOT_OK");
-  if (step?.tool === "browser.read" && result?.postconditionVerified !== true) issues.push("BROWSER_POSTCONDITION_NOT_VERIFIED");
+  if (step?.tool === "browser.read" && result?.observationVerified !== true) issues.push("BROWSER_POSTCONDITION_NOT_VERIFIED");
   const digest = crypto.createHash("sha256").update(JSON.stringify({
     tool: step?.tool || null,
     input: step?.input || {},
