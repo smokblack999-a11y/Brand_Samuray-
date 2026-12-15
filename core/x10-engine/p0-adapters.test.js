@@ -1,0 +1,59 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createEvidenceLedger } = require("./evidence");
+const { createBrowserAdapter, normalizeHosts } = require("./browser-adapter");
+
+test("evidence ledger appends verifiable hash-chained records", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "x10-evidence-"));
+  try {
+    const ledger = createEvidenceLedger(path.join(dir, "evidence.jsonl"));
+    const first = ledger.append({ taskId: "t1", type: "TASK_CREATED" });
+    const second = ledger.append({ taskId: "t1", type: "STEP_STARTED" });
+    assert.equal(first.sequence, 1);
+    assert.equal(second.sequence, 2);
+    assert.equal(ledger.verify().ok, true);
+    assert.equal(ledger.read().length, 2);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("evidence ledger detects record tampering and fails closed", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "x10-evidence-tamper-"));
+  try {
+    const file = path.join(dir, "evidence.jsonl");
+    const ledger = createEvidenceLedger(file);
+    ledger.append({ type: "TASK_CREATED" });
+    const row = JSON.parse(fs.readFileSync(file, "utf8"));
+    row.entry.type = "ALTERED";
+    fs.writeFileSync(file, JSON.stringify(row) + "\n");
+    assert.equal(ledger.verify().ok, false);
+    assert.throws(() => ledger.append({ type: "NEXT" }), /EVIDENCE_LEDGER_INTEGRITY_FAILURE/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("browser adapter refuses mutation actions and hosts outside owner allowlist", async () => {
+  const adapter = createBrowserAdapter({
+    apiKey: "test-key",
+    allowedHosts: ["example.com"],
+    fetch: async () => { throw new Error("must_not_call_network"); }
+  });
+  await assert.rejects(adapter.run({
+    url: "https://example.com",
+    steps: [{ action: "click", target: "button" }]
+  }), /BROWSER_MUTATION_ACTION_BLOCKED/);
+  await assert.rejects(adapter.run({
+    url: "https://evil.example",
+    steps: [{ action: "read", target: "h1" }]
+  }), /BROWSER_URL_OUTSIDE_OWNER_ALLOWLIST/);
+});
+
+test("browser adapter refuses non-loopback agent endpoint and wildcard hosts", () => {
+  assert.throws(() => createBrowserAdapter({
+    apiKey: "test-key", allowedHosts: ["example.com"], baseUrl: "https://agent.example"
+  }), /BROWSER_AGENT_MUST_BE_LOOPBACK/);
+  assert.throws(() => normalizeHosts(["*.example.com"]), /BROWSER_ALLOWED_HOST_INVALID/);
+});
