@@ -150,11 +150,15 @@ function createEngine(options = {}) {
     store.update(task);
 
     let timeout;
+    const controller = new AbortController();
     try {
       const output = await Promise.race([
-        Promise.resolve().then(() => tool.run(clone(step.input), { taskId: task.id })),
+        Promise.resolve().then(() => tool.run(clone(step.input), { taskId: task.id, signal: controller.signal })),
         new Promise((_, reject) => {
-          timeout = setTimeout(() => reject(Object.assign(new Error("TOOL_TIMEOUT"), { code: "TOOL_TIMEOUT" })), Math.max(100, Math.min(tool.timeoutMs || 5000, 30000)));
+          timeout = setTimeout(() => {
+            controller.abort();
+            reject(Object.assign(new Error("TOOL_OUTCOME_UNKNOWN"), { code: "TOOL_OUTCOME_UNKNOWN" }));
+          }, Math.max(100, Math.min(tool.timeoutMs || 5000, 30000)));
         })
       ]);
       const serialized = JSON.stringify(output);
