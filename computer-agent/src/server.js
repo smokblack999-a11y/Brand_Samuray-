@@ -53,7 +53,7 @@ app.delete("/v1/jobs/:id", auth, (req,res) => {
   const job = jobs.get(req.params.id);
   if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
   const controller = jobControllers.get(req.params.id);
-  if (controller && !controller.signal.aborted) {
+  if (controller && !controller.signal.aborted && !["completed","failed","blocked","cancelled"].includes(job.status)) {
     controller.abort();
     job.status = "cancelling";
     return res.status(202).json({ok:true,job});
