@@ -224,9 +224,9 @@ function openIdentityStore({ filename } = {}) {
       if (result && typeof result.then === "function") {
         throw new TypeError("Identity SQLite transactions must not return a Promise");
       }
-      transactionDepth -= 1;
       if (depth === 0) db.exec("COMMIT");
       else db.exec("RELEASE SAVEPOINT " + savepoint);
+      transactionDepth -= 1;
       return result;
     } catch (error) {
       transactionDepth -= 1;
