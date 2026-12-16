@@ -153,16 +153,24 @@ function openIdentityStore({ filename } = {}) {
   )`);
 
   const applied = db.prepare("SELECT version FROM schema_migrations").all().map(row => row.version);
+  const latestSupportedVersion = Math.max(...MIGRATIONS.map(migration => migration.version));
+  if (applied.some(version => version > latestSupportedVersion)) {
+    db.close();
+    throw new Error("Identity database schema is newer than this application supports");
+  }
   for (const migration of MIGRATIONS) {
-    if (applied.includes(migration.version)) continue;
     db.exec("BEGIN IMMEDIATE");
     try {
-      db.exec(migration.sql);
-      db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)")
-        .run(migration.version, new Date().toISOString());
+      // Re-check after acquiring the write lock so concurrent first-starts are safe.
+      const alreadyApplied = db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").get(migration.version);
+      if (!alreadyApplied) {
+        db.exec(migration.sql);
+        db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)")
+          .run(migration.version, new Date().toISOString());
+      }
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
+      try { db.exec("ROLLBACK"); } catch {}
       db.close();
       throw error;
     }
@@ -182,12 +190,15 @@ function openIdentityStore({ filename } = {}) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     getCredential: db.prepare(`SELECT credential_id, tenant_id, user_id, public_key, sign_count,
       transports_json, backup_eligible, backup_state, created_at, last_used_at
-      FROM webauthn_credentials WHERE credential_id = ? AND revoked_at IS NULL`),
+      FROM webauthn_credentials WHERE tenant_id = ? AND credential_id = ? AND revoked_at IS NULL`),
     revokeCredential: db.prepare("UPDATE webauthn_credentials SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND credential_id = ? AND revoked_at IS NULL"),
     createSession: db.prepare(`INSERT INTO sessions(id, tenant_id, user_id, secret_hash, created_at, expires_at, rotated_from)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`),
-    findSession: db.prepare(`SELECT id, tenant_id, user_id, created_at, expires_at, rotated_from
-      FROM sessions WHERE secret_hash = ? AND revoked_at IS NULL AND expires_at > ?`),
+      SELECT ?, ?, ?, ?, ?, ?, ?
+      FROM users WHERE tenant_id = ? AND id = ? AND status = 'active'`),
+    findSession: db.prepare(`SELECT s.id, s.tenant_id, s.user_id, s.created_at, s.expires_at, s.rotated_from
+      FROM sessions s
+      INNER JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+      WHERE s.secret_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`),
     revokeSession: db.prepare("UPDATE sessions SET revoked_at = ? WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL"),
     revokeUserSessions: db.prepare("UPDATE sessions SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND revoked_at IS NULL"),
     audit: db.prepare(`INSERT INTO audit_events
@@ -197,14 +208,35 @@ function openIdentityStore({ filename } = {}) {
       FROM audit_events WHERE tenant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`)
   };
 
+  let transactionDepth = 0;
   function transaction(fn) {
-    db.exec("BEGIN IMMEDIATE");
+    if (typeof fn !== "function") throw new TypeError("transaction requires a synchronous callback");
+    if (fn.constructor?.name === "AsyncFunction") {
+      throw new TypeError("Identity SQLite transactions must use synchronous callbacks");
+    }
+    const depth = transactionDepth;
+    const savepoint = "identity_tx_" + depth;
+    if (depth === 0) db.exec("BEGIN IMMEDIATE");
+    else db.exec("SAVEPOINT " + savepoint);
+    transactionDepth += 1;
     try {
       const result = fn();
-      db.exec("COMMIT");
+      if (result && typeof result.then === "function") {
+        throw new TypeError("Identity SQLite transactions must not return a Promise");
+      }
+      transactionDepth -= 1;
+      if (depth === 0) db.exec("COMMIT");
+      else db.exec("RELEASE SAVEPOINT " + savepoint);
       return result;
     } catch (error) {
-      db.exec("ROLLBACK");
+      transactionDepth -= 1;
+      try {
+        if (depth === 0) db.exec("ROLLBACK");
+        else {
+          db.exec("ROLLBACK TO SAVEPOINT " + savepoint);
+          db.exec("RELEASE SAVEPOINT " + savepoint);
+        }
+      } catch {}
       throw error;
     }
   }
@@ -238,8 +270,9 @@ function openIdentityStore({ filename } = {}) {
       statements.addCredential.run(credentialId, tenantId, userId, publicKey, signCount, JSON.stringify(transports), backupEligible ? 1 : 0, backupState ? 1 : 0, new Date().toISOString());
       return statements.getCredential.get(credentialId);
     },
-    getCredential(credentialId) {
-      const row = statements.getCredential.get(credentialId);
+    getCredential({ tenantId, credentialId }) {
+      if (!tenantId || !credentialId) throw new TypeError("tenantId and credentialId are required");
+      const row = statements.getCredential.get(tenantId, credentialId);
       return row ? { ...row, transports: JSON.parse(row.transports_json), backupEligible: Boolean(row.backup_eligible), backupState: Boolean(row.backup_state) } : null;
     },
     revokeCredential({ tenantId, userId, credentialId }) {
@@ -251,7 +284,10 @@ function openIdentityStore({ filename } = {}) {
       if (Date.parse(expiry) <= Date.now()) throw new TypeError("expiresAt must be in the future");
       const id = crypto.randomUUID();
       const secretHash = crypto.createHash("sha256").update(secret, "utf8").digest("hex");
-      statements.createSession.run(id, tenantId, userId, secretHash, new Date().toISOString(), expiry, rotatedFrom);
+      const result = statements.createSession.run(
+        id, tenantId, userId, secretHash, new Date().toISOString(), expiry, rotatedFrom, tenantId, userId
+      );
+      if (result.changes !== 1) throw new Error("Cannot create a session for a missing or inactive user");
       return { id, tenantId, userId, expiresAt: expiry };
     },
     findSession(secret, now = new Date()) {
