@@ -124,15 +124,20 @@ function createBrowserAdapter(options = {}) {
           evidenceLevel: "BROWSER_READBACK"
         };
       }
-      if (["failed", "blocked"].includes(job?.status)) {
-        const error = new Error(job?.result?.error || "BROWSER_JOB_FAILED");
-        error.code = job?.result?.error || "BROWSER_JOB_FAILED";
+      if (["failed", "blocked", "cancelled"].includes(job?.status)) {
+        const error = new Error(job?.result?.error || (job?.status === "cancelled" ? "JOB_CANCELLED" : "BROWSER_JOB_FAILED"));
+        error.code = job?.result?.error || (job?.status === "cancelled" ? "JOB_CANCELLED" : "BROWSER_JOB_FAILED");
         throw error;
       }
       if (!["queued", "running"].includes(job?.status)) throw new Error("BROWSER_JOB_STATE_UNKNOWN");
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, pollMs);
-        const abort = () => { clearTimeout(timer); reject(Object.assign(new Error("BROWSER_AGENT_OUTCOME_UNKNOWN"), { code: "BROWSER_AGENT_OUTCOME_UNKNOWN" })); };
+        const finish = (callback, value) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          callback(value);
+        };
+        const abort = () => finish(reject, Object.assign(new Error("BROWSER_AGENT_OUTCOME_UNKNOWN"), { code: "BROWSER_AGENT_OUTCOME_UNKNOWN" }));
+        const timer = setTimeout(() => finish(resolve), pollMs);
         if (signal?.aborted) abort();
         else signal?.addEventListener("abort", abort, { once: true });
       });
