@@ -139,7 +139,11 @@ PY
 )"
   case "$frame_state" in
     BLACK)
-      echo "LAUNCHER_RENDER_FAILURE: $label framebuffer is completely black"
+      if grep -Eq '<node[^>]+text="[^"]+' "$local_xml"; then
+        echo "FRAMEBUFFER_BLACK_UI_TREE_PRESENT: $label has populated accessibility nodes but the captured framebuffer is black"
+      else
+        echo "LAUNCHER_RENDER_FAILURE: $label framebuffer is black and accessibility text is absent"
+      fi
       return 23
       ;;
     NONBLACK)
