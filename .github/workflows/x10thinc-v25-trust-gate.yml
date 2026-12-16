@@ -1,0 +1,46 @@
+name: X10THINC V25 Trust Gate
+
+on:
+  pull_request:
+    paths:
+      - "core/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x10thinc-v25-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trust-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - name: Checkout proposed source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: core/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Syntax validation
+        run: |
+          node --check nexus-resource-policy.js
+          node --check trust/source-integrity.js
+
+      - name: Unit and trust-boundary tests
+        run: npm test

@@ -120,3 +120,57 @@ test("missing identity blocks", () => {
   assert.equal(r.decision, "BLOCK");
   assert.ok(r.reasons.includes("resource_identity_missing"));
 });
+
+
+test("safe GitHub secret expression in workflow run is not blanket-blocked", () => {
+  const expression = "${{ secrets.OPENAI_API_KEY }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/8",
+    files: [".github/workflows/build.yml"],
+    diff: "+ run: test -n \"" + expression + "\""
+  });
+  assert.equal(r.decision, "ALLOW");
+  assert.deepEqual(r.dangerousFindings, []);
+});
+
+test("GitHub event interpolation outside run block is not treated as shell injection", () => {
+  const expression = "$" + "{{ github.event.pull_request.title }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/9",
+    files: [".github/workflows/build.yml"],
+    diff: [
+      "+      env:",
+      "+        PR_TITLE: " + expression,
+      "+      run: echo \"$PR_TITLE\""
+    ].join("\n")
+  });
+  assert.equal(r.decision, "ALLOW");
+  assert.deepEqual(r.dangerousFindings, []);
+});
+
+test("multiline run block interpolation of untrusted event data is blocked", () => {
+  const expression = "$" + "{{ github.event.pull_request.title }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/10",
+    files: [".github/workflows/build.yml"],
+    diff: [
+      "+      run: |",
+      "+        echo " + expression
+    ].join("\n")
+  });
+  assert.equal(r.decision, "BLOCK");
+  assert.ok(r.dangerousFindings.includes("workflow_command_injection"));
+});
+test("new event interpolation is detected when run block comes from diff context", () => {
+  const expression = "$" + "{{ github.event.pull_request.title }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/11",
+    files: [".github/workflows/build.yml"],
+    diff: [
+      "       run: |",
+      "+        echo " + expression
+    ].join("\n")
+  });
+  assert.equal(r.decision, "BLOCK");
+  assert.ok(r.dangerousFindings.includes("workflow_command_injection"));
+});

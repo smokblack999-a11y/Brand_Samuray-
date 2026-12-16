@@ -37,7 +37,6 @@ const DANGEROUS_PATTERNS = Object.freeze([
   ["privileged_container", /\bprivileged\s*:\s*true\b/i],
   ["setuid", /\bset-user-ID\b/i],
   ["privilege_escalation", /\b(?:sudo|su)\s+/i],
-  ["workflow_command_injection", /\$\{\{[\s\S]*?\}\}/i],
 ]);
 
 const ALLOWED_TRANSITIONS = Object.freeze({
@@ -86,18 +85,45 @@ function classifyFiles(files) {
 
 // Scan only added diff lines. Removed lines must not make a proposed change look dangerous.
 function scanDiff(diff) {
-  const added = String(diff || "")
-    .split("\n")
+  const lines = String(diff || "").split(/\r?\n/);
+  const added = lines
     .filter(line => line.startsWith("+") && !line.startsWith("+++"))
+    .map(line => line.slice(1))
     .join("\n");
 
   const findings = DANGEROUS_PATTERNS
     .filter(([, re]) => re.test(added))
     .map(([name]) => name);
 
-  if (String(diff || "").includes("${{") && String(diff || "").includes("github.event")) {
-    findings.push("workflow_command_injection");
+  // Keep context lines to understand an existing YAML run block, but only
+  // flag expressions introduced by this diff.
+  let runIndent = null;
+  for (const line of lines) {
+    if (line.startsWith("+++ ") || line.startsWith("--- ") || line.startsWith("@@")) continue;
+    const isAdded = line.startsWith("+");
+    const isContext = line.startsWith(" ");
+    if (!isAdded && !isContext) continue;
+
+    const yamlLine = line.slice(1);
+    const indent = (yamlLine.match(/^\s*/) || [""])[0].length;
+    const runMatch = yamlLine.match(/^\s*run\s*:(.*)$/);
+    if (runMatch) {
+      runIndent = indent;
+      if (isAdded && /\$\{\{\s*github\.event\.[^}]+\}\}/i.test(runMatch[1])) {
+        findings.push("workflow_command_injection");
+      }
+      continue;
+    }
+
+    if (runIndent !== null) {
+      if (yamlLine.trim() && indent <= runIndent) {
+        runIndent = null;
+      } else if (isAdded && /\$\{\{\s*github\.event\.[^}]+\}\}/i.test(yamlLine)) {
+        findings.push("workflow_command_injection");
+      }
+    }
   }
+
   return {
     addedLines: added,
     findings: [...new Set(findings)],
@@ -113,10 +139,6 @@ function evaluate({ resource, fromState, toState, files, diff, actor = "x10think
   const target = resource || "unknown";
   const classification = classifyFiles(files);
   const scan = scanDiff(diff);
-  if (classification.categories.includes("github_actions") && String(diff || "").includes("github.event")) {
-    scan.findings.push("workflow_command_injection");
-    scan.dangerous = true;
-  }
   const reasons = [];
   const required = [];
   let decision = "ALLOW";

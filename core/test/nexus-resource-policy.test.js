@@ -94,7 +94,7 @@ test("critical path requires explicit downstream checks", () => {
 });
 
 test("workflow event expression is detected in added command", () => {
-  const expression = "$" + "{ github.event.pull_request.title }}";
+  const expression = "$" + "{{ github.event.pull_request.title }}";
   const result = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
     resource: "github://repo/pull/5",
     files: [".github/workflows/build.yml"],
