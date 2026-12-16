@@ -32,6 +32,12 @@ The filename is mandatory. There is deliberately no default path and no server r
 
 The repository does not implement WebAuthn ceremony verification, OAuth/OIDC, password authentication, authorization middleware, account recovery, tenant provisioning, or session rotation. A caller must generate cryptographically random session secrets with at least 256 bits of entropy and send only the raw secret to the client once.
 
+Repository safety behavior:
+- Credential lookup requires both `tenantId` and `credentialId`; do not add unscoped lookup helpers.
+- Sessions are created only for active users and are not returned after a user is suspended or disabled.
+- `transaction(fn)` accepts synchronous callbacks only. Nested calls use SQLite savepoints. Do not pass async functions or return Promises from the callback.
+- Migrations are re-checked after acquiring the SQLite write lock, and databases with a schema version newer than this code are rejected.
+
 ## Security limitations
 
 - SQLite triggers protect against ordinary application-level UPDATE/DELETE, not a privileged operator who can alter the database file or schema.
