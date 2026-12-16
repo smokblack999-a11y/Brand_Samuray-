@@ -55,7 +55,7 @@ test("stores and revokes WebAuthn public credentials with tenant-scoped lookup",
   const store = openIdentityStore({ filename });
   t.after(() => store.close());
   const user = store.createUser({ tenantId: "tenant-a" });
-  store.addCredential({
+  const createdCredential = store.addCredential({
     credentialId: "credential-1",
     tenantId: "tenant-a",
     userId: user.id,
@@ -65,6 +65,8 @@ test("stores and revokes WebAuthn public credentials with tenant-scoped lookup",
     backupEligible: true
   });
 
+  assert.equal(createdCredential.credential_id, "credential-1");
+  assert.equal(createdCredential.tenant_id, "tenant-a");
   assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).user_id, user.id);
   assert.equal(store.getCredential({ tenantId: "tenant-b", credentialId: "credential-1" }), null);
   assert.deepEqual(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).transports, ["internal"]);
