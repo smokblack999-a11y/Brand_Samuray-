@@ -134,29 +134,29 @@ test("safe GitHub secret expression in workflow run is not blanket-blocked", () 
 });
 
 test("GitHub event interpolation outside run block is not treated as shell injection", () => {
-  const expression = "\${{ github.event.pull_request.title }}";
+  const expression = "$" + "{{ github.event.pull_request.title }}";
   const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
     resource: "github://repo/pull/9",
     files: [".github/workflows/build.yml"],
     diff: [
       "+      env:",
       "+        PR_TITLE: " + expression,
-      "+      run: echo \\"$PR_TITLE\\""
-    ].join("\\n")
+      "+      run: echo \"$PR_TITLE\""
+    ].join("\n")
   });
   assert.equal(r.decision, "ALLOW");
   assert.deepEqual(r.dangerousFindings, []);
 });
 
 test("multiline run block interpolation of untrusted event data is blocked", () => {
-  const expression = "\${{ github.event.pull_request.title }}";
+  const expression = "$" + "{{ github.event.pull_request.title }}";
   const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
     resource: "github://repo/pull/10",
     files: [".github/workflows/build.yml"],
     diff: [
       "+      run: |",
       "+        echo " + expression
-    ].join("\\n")
+    ].join("\n")
   });
   assert.equal(r.decision, "BLOCK");
   assert.ok(r.dangerousFindings.includes("workflow_command_injection"));
