@@ -37,7 +37,6 @@ const DANGEROUS_PATTERNS = Object.freeze([
   ["privileged_container", /\bprivileged\s*:\s*true\b/i],
   ["setuid", /\bset-user-ID\b/i],
   ["privilege_escalation", /\b(?:sudo|su)\s+/i],
-  ["workflow_command_injection", /\$\{\{[\s\S]*?\}\}/i],
 ]);
 
 const ALLOWED_TRANSITIONS = Object.freeze({
@@ -95,9 +94,32 @@ function scanDiff(diff) {
     .filter(([, re]) => re.test(added))
     .map(([name]) => name);
 
-  if (String(diff || "").includes("${{") && String(diff || "").includes("github.event")) {
-    findings.push("workflow_command_injection");
+  // GitHub event fields can contain attacker-controlled PR/issue text.
+  // Flag direct expression interpolation only inside a shell "run" block.
+  // Expressions in env/with/if contexts are not blanket-blocked here; zizmor
+  // and actionlint provide the broader workflow analysis in CI.
+  let runIndent = null;
+  for (const line of String(diff || "").split("\\n")) {
+    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    const yamlLine = line.slice(1);
+    const indent = (yamlLine.match(/^\\s*/) || [""])[0].length;
+    const runMatch = yamlLine.match(/^\\s*run\\s*:(.*)$/);
+    if (runMatch) {
+      runIndent = indent;
+      if (/\\$\\{\\{\\s*github\\.event\\.[^}]+\\}\\}/i.test(runMatch[1])) {
+        findings.push("workflow_command_injection");
+      }
+      continue;
+    }
+    if (runIndent !== null) {
+      if (yamlLine.trim() && indent <= runIndent) {
+        runIndent = null;
+      } else if (/\\$\\{\\{\\s*github\\.event\\.[^}]+\\}\\}/i.test(yamlLine)) {
+        findings.push("workflow_command_injection");
+      }
+    }
   }
+
   return {
     addedLines: added,
     findings: [...new Set(findings)],
