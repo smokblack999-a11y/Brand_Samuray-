@@ -5,6 +5,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MAX_BYTES = 20 * 1024 * 1024;
+const LOCK_WAIT_MS = 3000;
+const LOCK_POLL_MS = 15;
 
 function createEvidenceLedger(filePath) {
   const file = path.resolve(filePath);
@@ -12,22 +14,35 @@ function createEvidenceLedger(filePath) {
 
   function withLock(fn) {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const started = Date.now();
     let acquired = false;
+    while (!acquired) {
+      let created = false;
+      try {
+        fs.mkdirSync(lockDir, { mode: 0o700 });
+        created = true;
+        fs.writeFileSync(path.join(lockDir, "owner.json"), JSON.stringify({
+          pid: process.pid,
+          acquiredAt: new Date().toISOString()
+        }), { mode: 0o600, flag: "wx" });
+        acquired = true;
+      } catch (error) {
+        if (created) {
+          try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
+        }
+        if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
+        if (Date.now() - started >= LOCK_WAIT_MS) {
+          const blocked = new Error("EVIDENCE_LEDGER_LOCK_TIMEOUT");
+          blocked.code = "EVIDENCE_LEDGER_LOCK_TIMEOUT";
+          throw blocked;
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+      }
+    }
     try {
-      fs.mkdirSync(lockDir, { mode: 0o700 });
-      acquired = true;
       return fn();
-    } catch (error) {
-      if (error.code === "EEXIST") {
-        const blocked = new Error("EVIDENCE_LEDGER_LOCKED");
-        blocked.code = "EVIDENCE_LEDGER_LOCKED";
-        throw blocked;
-      }
-      throw error;
     } finally {
-      if (acquired) {
-        try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
-      }
+      try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
     }
   }
 
@@ -54,8 +69,12 @@ function createEvidenceLedger(filePath) {
   function verify() {
     const records = readRecords();
     let previousHash = "GENESIS";
-    for (const record of records) {
+    for (let index = 0; index < records.length; index += 1) {
+      const record = records[index];
       const { hash, ...body } = record;
+      if (body.schema !== "samurai-x10-evidence/v1" || body.sequence !== index + 1) {
+        return { ok: false, reason: "RECORD_SEQUENCE_INVALID", records: records.length };
+      }
       if (body.previousHash !== previousHash) return { ok: false, reason: "CHAIN_LINK_MISMATCH", records: records.length };
       const expected = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
       if (hash !== expected) return { ok: false, reason: "RECORD_HASH_MISMATCH", records: records.length };
