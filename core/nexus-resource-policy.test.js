@@ -120,3 +120,26 @@ test("missing identity blocks", () => {
   assert.equal(r.decision, "BLOCK");
   assert.ok(r.reasons.includes("resource_identity_missing"));
 });
+
+
+test("safe GitHub secret expression in workflow run is not blanket-blocked", () => {
+  const expression = "${{ secrets.OPENAI_API_KEY }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/8",
+    files: [".github/workflows/build.yml"],
+    diff: "+ run: test -n \"" + expression + "\""
+  });
+  assert.equal(r.decision, "ALLOW");
+  assert.deepEqual(r.dangerousFindings, []);
+});
+
+test("GitHub event interpolation outside run block is not treated as shell injection", () => {
+  const expression = "${{ github.event.pull_request.title }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/9",
+    files: [".github/workflows/build.yml"],
+    diff: "+      env:\\n+        PR_TITLE: " + expression + "\\n+      run: echo \"$PR_TITLE\""
+  });
+  assert.equal(r.decision, "ALLOW");
+  assert.deepEqual(r.dangerousFindings, []);
+});
