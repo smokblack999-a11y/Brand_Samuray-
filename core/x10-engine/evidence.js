@@ -8,9 +8,10 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const LOCK_WAIT_MS = 3000;
 const LOCK_POLL_MS = 15;
 
-function createEvidenceLedger(filePath) {
+function createEvidenceLedger(filePath, options = {}) {
   const file = path.resolve(filePath);
   const lockDir = file + ".lock";
+  const lockWaitMs = Math.max(10, Math.min(Number(options.lockWaitMs) || LOCK_WAIT_MS, 15000));
 
   function withLock(fn) {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -31,7 +32,7 @@ function createEvidenceLedger(filePath) {
           try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
         }
         if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
-        if (Date.now() - started >= LOCK_WAIT_MS) {
+        if (Date.now() - started >= lockWaitMs) {
           const blocked = new Error("EVIDENCE_LEDGER_LOCK_TIMEOUT");
           blocked.code = "EVIDENCE_LEDGER_LOCK_TIMEOUT";
           throw blocked;
