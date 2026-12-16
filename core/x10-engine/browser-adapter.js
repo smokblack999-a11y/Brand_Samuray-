@@ -68,7 +68,13 @@ function createBrowserAdapter(options = {}) {
   }
 
   async function run(input = {}, context = {}) {
-    const signal = context.signal || null;
+    const externalSignal = context.signal || null;
+    const runController = new AbortController();
+    const abortRun = () => runController.abort();
+    if (externalSignal?.aborted) runController.abort();
+    else externalSignal?.addEventListener("abort", abortRun, { once: true });
+    const deadlineTimer = setTimeout(abortRun, timeoutMs);
+    const signal = runController.signal;
     const url = String(input.url || "");
     let parsed;
     try { parsed = new URL(url); } catch { throw new Error("BROWSER_URL_INVALID"); }
@@ -146,10 +152,13 @@ function createBrowserAdapter(options = {}) {
     error.code = "BROWSER_AGENT_OUTCOME_UNKNOWN";
     throw error;
     } catch (error) {
-      if (id && signal?.aborted) {
+      if (id && (signal.aborted || error.code === "BROWSER_AGENT_OUTCOME_UNKNOWN")) {
         try { await request(baseUrl + "/v1/jobs/" + encodeURIComponent(id), { method: "DELETE" }); } catch {}
       }
       throw error;
+    } finally {
+      clearTimeout(deadlineTimer);
+      externalSignal?.removeEventListener("abort", abortRun);
     }
   }
 
