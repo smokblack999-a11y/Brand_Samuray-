@@ -57,3 +57,33 @@ test("browser adapter refuses non-loopback agent endpoint and wildcard hosts", (
   }), /BROWSER_AGENT_MUST_BE_LOOPBACK/);
   assert.throws(() => normalizeHosts(["*.example.com"]), /BROWSER_ALLOWED_HOST_INVALID/);
 });
+
+
+test("evidence ledger rejects invalid sequence numbers even when hash is recomputed", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "x10-evidence-sequence-"));
+  try {
+    const file = path.join(dir, "evidence.jsonl");
+    const ledger = createEvidenceLedger(file);
+    ledger.append({ type: "TASK_CREATED" });
+    const row = JSON.parse(fs.readFileSync(file, "utf8"));
+    const { hash, ...body } = row;
+    body.sequence = 7;
+    const crypto = require("node:crypto");
+    const recomputed = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
+    fs.writeFileSync(file, JSON.stringify({ ...body, hash: recomputed }) + "\\n");
+    assert.deepEqual(ledger.verify(), {
+      ok: false, reason: "RECORD_SEQUENCE_INVALID", records: 1
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("evidence ledger waits briefly for a writer and fails closed on a stale lock", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "x10-evidence-lock-"));
+  try {
+    const file = path.join(dir, "evidence.jsonl");
+    const ledger = createEvidenceLedger(file, { lockWaitMs: 20 });
+    fs.mkdirSync(file + ".lock");
+    assert.throws(() => ledger.append({ type: "SHOULD_NOT_APPEND" }), /EVIDENCE_LEDGER_LOCK_TIMEOUT/);
+    assert.equal(fs.existsSync(file), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
