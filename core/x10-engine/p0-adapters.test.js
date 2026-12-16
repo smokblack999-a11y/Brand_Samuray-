@@ -70,7 +70,7 @@ test("evidence ledger rejects invalid sequence numbers even when hash is recompu
     body.sequence = 7;
     const crypto = require("node:crypto");
     const recomputed = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
-    fs.writeFileSync(file, JSON.stringify({ ...body, hash: recomputed }) + "\\n");
+    fs.writeFileSync(file, JSON.stringify({ ...body, hash: recomputed }) + "\n");
     assert.deepEqual(ledger.verify(), {
       ok: false, reason: "RECORD_SEQUENCE_INVALID", records: 1
     });
