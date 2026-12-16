@@ -13,6 +13,8 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const { createEngine } = require("./x10-engine/engine");
+const { createBrowserAdapter } = require("./x10-engine/browser-adapter");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
@@ -23,6 +25,9 @@ const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
 const REQUEST_TIMEOUT_MS = Math.max(5000, Number(process.env.REQUEST_TIMEOUT_MS || 30000));
 const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LIMIT_WINDOW_MS || 60000));
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
+const browserHostsConfigured = String(process.env.X10_BROWSER_ALLOWED_HOSTS || "").trim();
+const x10BrowserAdapter = browserHostsConfigured ? createBrowserAdapter() : null;
+const x10Engine = createEngine({ browserAdapter: x10BrowserAdapter });
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -86,6 +91,40 @@ app.get("/ready", (req, res) => {
     return res.status(503).json(errorBody("NOT_READY", "Service is not ready", req.requestId));
   }
 });
+app.get("/api/x10/health", requireApiKey, (_req, res) => {
+  const health = x10Engine.health();
+  return res.status(health.evidence?.ok === false ? 503 : 200).json(health);
+});
+
+app.post("/api/x10/tasks", requireApiKey, leadRateLimit, (req, res) => {
+  try {
+    const task = x10Engine.createTask({ goal: req.body?.goal, metadata: { source: "core-api" } });
+    return res.status(201).json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    return res.status(400).json(errorBody(error.code || "X10_TASK_CREATE_FAILED", error.message, req.requestId));
+  }
+});
+
+app.get("/api/x10/tasks", requireApiKey, (req, res) => {
+  return res.json({ ok: true, tasks: x10Engine.listTasks(req.query.limit), requestId: req.requestId });
+});
+
+app.get("/api/x10/tasks/:id", requireApiKey, (req, res) => {
+  const task = x10Engine.getTask(req.params.id);
+  if (!task) return res.status(404).json(errorBody("X10_TASK_NOT_FOUND", "X10 task not found", req.requestId));
+  return res.json({ ok: true, task, requestId: req.requestId });
+});
+
+app.post("/api/x10/tasks/:id/run", requireApiKey, leadRateLimit, async (req, res) => {
+  try {
+    const task = await x10Engine.runTask(req.params.id);
+    return res.json({ ok: true, task, requestId: req.requestId });
+  } catch (error) {
+    const status = error.code === "TASK_NOT_FOUND" ? 404 : 409;
+    return res.status(status).json(errorBody(error.code || "X10_TASK_RUN_FAILED", error.message, req.requestId));
+  }
+});
+
 app.get("/health/openai", requireApiKey, async (req, res) => {
   if (!process.env.OPENAI_API_KEY) return res.status(503).json({ ...errorBody("OPENAI_NOT_CONFIGURED", "OpenAI is not configured", req.requestId), configured: false });
   try {
