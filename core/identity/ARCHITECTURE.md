@@ -112,3 +112,16 @@ Phase 5 — security validation: negative tests, dependency review, protocol con
 ## Scope decision
 
 The first implementation increment should be an isolated SQLite identity foundation and security tests, not a complete OAuth authorization server and not a NAVEX clone. Incident intake/case management should be a separate bounded context with its own access policy and audit model. No new routes are enabled by this document.
+
+
+## P0 source review — 2026-12-16
+
+The first source review found and patched the following repository-level correctness gaps:
+
+- Session creation now requires an existing active user; session lookup joins the user row and refuses sessions for suspended or disabled accounts.
+- WebAuthn credential lookup now requires tenant ID and credential ID together.
+- Transaction callbacks are explicitly synchronous; nested transactions use savepoints, and Promise-returning callbacks are rejected.
+- Migration state is re-checked after acquiring the SQLite write lock to avoid concurrent first-start migration races.
+- Startup rejects a database schema version newer than the code supports.
+
+These changes are CODE EXISTS only until tests execute in the target Node runtime. The repository still has no Identity routes, authorization middleware, WebAuthn ceremony, OAuth/OIDC, recovery, or session rotation. The existing Core package advertises Node >=20 while this isolated module requires Node >=22.13; this mismatch remains an integration gate, not a reason to raise the whole Core runtime requirement before deployment needs are known.
