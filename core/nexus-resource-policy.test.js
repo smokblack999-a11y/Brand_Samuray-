@@ -161,3 +161,16 @@ test("multiline run block interpolation of untrusted event data is blocked", () 
   assert.equal(r.decision, "BLOCK");
   assert.ok(r.dangerousFindings.includes("workflow_command_injection"));
 });
+test("new event interpolation is detected when run block comes from diff context", () => {
+  const expression = "$" + "{{ github.event.pull_request.title }}";
+  const r = nexus.transition("CI_FAILED", "REPAIR_PROPOSED", {
+    resource: "github://repo/pull/11",
+    files: [".github/workflows/build.yml"],
+    diff: [
+      "       run: |",
+      "+        echo " + expression
+    ].join("\n")
+  });
+  assert.equal(r.decision, "BLOCK");
+  assert.ok(r.dangerousFindings.includes("workflow_command_injection"));
+});
