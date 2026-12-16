@@ -69,12 +69,6 @@ function createBrowserAdapter(options = {}) {
 
   async function run(input = {}, context = {}) {
     const externalSignal = context.signal || null;
-    const runController = new AbortController();
-    const abortRun = () => runController.abort();
-    if (externalSignal?.aborted) runController.abort();
-    else externalSignal?.addEventListener("abort", abortRun, { once: true });
-    const deadlineTimer = setTimeout(abortRun, timeoutMs);
-    const signal = runController.signal;
     const url = String(input.url || "");
     let parsed;
     try { parsed = new URL(url); } catch { throw new Error("BROWSER_URL_INVALID"); }
@@ -98,6 +92,12 @@ function createBrowserAdapter(options = {}) {
       return { action: "read", target: step.target };
     });
 
+    const runController = new AbortController();
+    const abortRun = () => runController.abort();
+    if (externalSignal?.aborted) runController.abort();
+    else externalSignal?.addEventListener("abort", abortRun, { once: true });
+    const deadlineTimer = setTimeout(abortRun, timeoutMs);
+    const signal = runController.signal;
     let id = null;
     try {
     const submitted = await request(baseUrl + "/v1/jobs", {
