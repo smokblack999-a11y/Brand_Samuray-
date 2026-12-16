@@ -35,8 +35,11 @@ function createBrowserAdapter(options = {}) {
   if (!apiKey) throw new Error("BROWSER_AGENT_API_KEY_REQUIRED");
   if (typeof fetchImpl !== "function") throw new Error("FETCH_UNAVAILABLE");
 
-  async function request(url, init = {}) {
+  async function request(url, init = {}, externalSignal = null) {
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (externalSignal?.aborted) controller.abort();
+    else externalSignal?.addEventListener("abort", abort, { once: true });
     const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 10000));
     try {
       const response = await fetchImpl(url, {
@@ -60,10 +63,12 @@ function createBrowserAdapter(options = {}) {
       throw error;
     } finally {
       clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", abort);
     }
   }
 
-  async function run(input = {}) {
+  async function run(input = {}, context = {}) {
+    const signal = context.signal || null;
     const url = String(input.url || "");
     let parsed;
     try { parsed = new URL(url); } catch { throw new Error("BROWSER_URL_INVALID"); }
@@ -87,16 +92,19 @@ function createBrowserAdapter(options = {}) {
       return { action: "read", target: step.target };
     });
 
+    let id = null;
+    try {
     const submitted = await request(baseUrl + "/v1/jobs", {
       method: "POST",
       body: JSON.stringify({ url: parsed.toString(), steps: safeSteps, allowedHosts, intent: "SAMURAI X10 read-only browser observation" })
-    });
-    const id = submitted?.job?.id;
+    }, signal);
+    id = submitted?.job?.id;
     if (!id) throw new Error("BROWSER_JOB_ID_MISSING");
 
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const snapshot = await request(baseUrl + "/v1/jobs/" + encodeURIComponent(id), { method: "GET" });
+      if (signal?.aborted) throw Object.assign(new Error("BROWSER_AGENT_OUTCOME_UNKNOWN"), { code: "BROWSER_AGENT_OUTCOME_UNKNOWN" });
+      const snapshot = await request(baseUrl + "/v1/jobs/" + encodeURIComponent(id), { method: "GET" }, signal);
       const job = snapshot?.job;
       if (job?.status === "completed") {
         const result = job.result || {};
@@ -122,11 +130,22 @@ function createBrowserAdapter(options = {}) {
         throw error;
       }
       if (!["queued", "running"].includes(job?.status)) throw new Error("BROWSER_JOB_STATE_UNKNOWN");
-      await new Promise(resolve => setTimeout(resolve, pollMs));
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, pollMs);
+        const abort = () => { clearTimeout(timer); reject(Object.assign(new Error("BROWSER_AGENT_OUTCOME_UNKNOWN"), { code: "BROWSER_AGENT_OUTCOME_UNKNOWN" })); };
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      });
     }
     const error = new Error("BROWSER_AGENT_OUTCOME_UNKNOWN");
     error.code = "BROWSER_AGENT_OUTCOME_UNKNOWN";
     throw error;
+    } catch (error) {
+      if (id && signal?.aborted) {
+        try { await request(baseUrl + "/v1/jobs/" + encodeURIComponent(id), { method: "DELETE" }); } catch {}
+      }
+      throw error;
+    }
   }
 
   return { run, allowedHosts, baseUrl };
