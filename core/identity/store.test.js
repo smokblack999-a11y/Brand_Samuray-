@@ -50,7 +50,7 @@ test("stores session secret as a hash and supports expiry and revocation", t => 
   assert.equal(store.findSession(secret), null);
 });
 
-test("stores and revokes WebAuthn public credentials", t => {
+test("stores and revokes WebAuthn public credentials with tenant-scoped lookup", t => {
   const { filename } = fixture(t);
   const store = openIdentityStore({ filename });
   t.after(() => store.close());
@@ -65,11 +65,12 @@ test("stores and revokes WebAuthn public credentials", t => {
     backupEligible: true
   });
 
-  assert.equal(store.getCredential("credential-1").user_id, user.id);
-  assert.deepEqual(store.getCredential("credential-1").transports, ["internal"]);
+  assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).user_id, user.id);
+  assert.equal(store.getCredential({ tenantId: "tenant-b", credentialId: "credential-1" }), null);
+  assert.deepEqual(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }).transports, ["internal"]);
   assert.equal(store.revokeCredential({ tenantId: "tenant-b", userId: user.id, credentialId: "credential-1" }), false);
   assert.equal(store.revokeCredential({ tenantId: "tenant-a", userId: user.id, credentialId: "credential-1" }), true);
-  assert.equal(store.getCredential("credential-1"), null);
+  assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-1" }), null);
 });
 
 test("audit events are append-only through SQLite triggers", t => {
@@ -105,4 +106,70 @@ test("migrations are idempotent across reopen", t => {
   t.after(() => second.close());
   assert.equal(second.getUser({ tenantId: "tenant-a", userId: "persistent-user" }).id, "persistent-user");
   assert.equal(second.listAuditEvents({ tenantId: "tenant-a" }).length, 0);
+});
+
+
+test("suspended users cannot create or continue sessions", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  const secret = "x".repeat(64);
+  store.createSession({
+    tenantId: "tenant-a",
+    userId: user.id,
+    secret,
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+
+  const { DatabaseSync } = require("node:sqlite");
+  const raw = new DatabaseSync(filename);
+  try {
+    raw.prepare("UPDATE users SET status = 'suspended' WHERE tenant_id = ? AND id = ?").run("tenant-a", user.id);
+  } finally {
+    raw.close();
+  }
+
+  assert.equal(store.findSession(secret), null);
+  assert.throws(() => store.createSession({
+    tenantId: "tenant-a",
+    userId: user.id,
+    secret: "y".repeat(64),
+    expiresAt: new Date(Date.now() + 60_000)
+  }), /missing or inactive user/);
+});
+
+test("transactions support nested savepoints and reject asynchronous callbacks", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+
+  store.transaction(() => {
+    const user = store.createUser({ tenantId: "tenant-a" });
+    assert.throws(() => store.transaction(() => {
+      store.createRole({ tenantId: "tenant-a", name: "temporary" });
+      throw new Error("rollback nested unit");
+    }), /rollback nested unit/);
+    assert.deepEqual(store.listRoles({ tenantId: "tenant-a", userId: user.id }), []);
+  });
+
+  assert.throws(() => store.transaction(async () => {}), /synchronous callbacks/);
+  assert.throws(() => store.transaction(() => Promise.resolve()), /must not return a Promise/);
+  assert.ok(store.createUser({ tenantId: "tenant-a" }).id);
+});
+
+test("rejects databases with a schema version newer than this code supports", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  store.close();
+
+  const { DatabaseSync } = require("node:sqlite");
+  const raw = new DatabaseSync(filename);
+  try {
+    raw.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(999, new Date().toISOString());
+  } finally {
+    raw.close();
+  }
+
+  assert.throws(() => openIdentityStore({ filename }), /newer than this application supports/);
 });
