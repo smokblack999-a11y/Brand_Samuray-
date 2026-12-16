@@ -193,3 +193,52 @@ test("atomically claims a task across engine instances and avoids recovering a l
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("task store rejects stale compare-and-swap updates without overwriting newer state", () => {
+  const f = fixture();
+  try {
+    const created = f.engine.createTask({ goal: "status" });
+    const first = f.engine.getTask(created.id);
+    const stale = f.engine.getTask(created.id);
+    assert.equal(first.version, 1);
+    first.metadata = { writer: "first" };
+    f.engine.store.update(first);
+    assert.equal(first.version, 2);
+    stale.metadata = { writer: "stale" };
+    assert.throws(() => f.engine.store.update(stale), /X10_TASK_VERSION_CONFLICT/);
+    const persisted = f.engine.getTask(created.id);
+    assert.equal(persisted.version, 2);
+    assert.deepEqual(persisted.metadata, { writer: "first" });
+  } finally { f.cleanup(); }
+});
+
+test("task store migrates legacy records into versioned compare-and-swap state", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-legacy-cas-"));
+  try {
+    const file = path.join(dir, "x10-engine.json");
+    fs.writeFileSync(file, JSON.stringify({
+      schema: "samurai-x10-store/v1",
+      tasks: {
+        legacy: {
+          schema: "samurai-x10-task/v1",
+          id: "legacy",
+          goal: "status",
+          metadata: {},
+          state: "QUEUED",
+          steps: [],
+          events: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }
+      }
+    }));
+    const engine = createEngine({ storeFile: file, evidenceFile: path.join(dir, "evidence.jsonl") });
+    const legacy = engine.getTask("legacy");
+    assert.equal(legacy.version, 1);
+    legacy.metadata = { migrated: true };
+    engine.store.update(legacy);
+    assert.equal(legacy.version, 2);
+    assert.deepEqual(engine.getTask("legacy").metadata, { migrated: true });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
