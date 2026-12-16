@@ -268,7 +268,7 @@ function openIdentityStore({ filename } = {}) {
       if (!Number.isSafeInteger(signCount) || signCount < 0) throw new TypeError("signCount must be a non-negative safe integer");
       if (!Array.isArray(transports) || transports.some(x => typeof x !== "string")) throw new TypeError("transports must be an array of strings");
       statements.addCredential.run(credentialId, tenantId, userId, publicKey, signCount, JSON.stringify(transports), backupEligible ? 1 : 0, backupState ? 1 : 0, new Date().toISOString());
-      return statements.getCredential.get(credentialId);
+      return this.getCredential({ tenantId, credentialId });
     },
     getCredential({ tenantId, credentialId }) {
       if (!tenantId || !credentialId) throw new TypeError("tenantId and credentialId are required");
