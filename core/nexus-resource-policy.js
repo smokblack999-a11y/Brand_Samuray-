@@ -85,8 +85,8 @@ function classifyFiles(files) {
 
 // Scan only added diff lines. Removed lines must not make a proposed change look dangerous.
 function scanDiff(diff) {
-  const added = String(diff || "")
-    .split("\n")
+  const lines = String(diff || "").split(/\r?\n/);
+  const added = lines
     .filter(line => line.startsWith("+") && !line.startsWith("+++"))
     .join("\n");
 
@@ -94,19 +94,17 @@ function scanDiff(diff) {
     .filter(([, re]) => re.test(added))
     .map(([name]) => name);
 
-  // GitHub event fields can contain attacker-controlled PR/issue text.
-  // Flag direct expression interpolation only inside a shell "run" block.
-  // Expressions in env/with/if contexts are not blanket-blocked here; zizmor
-  // and actionlint provide the broader workflow analysis in CI.
+  // Direct interpolation of untrusted GitHub event fields into shell is unsafe.
+  // Other expression contexts are left to workflow-aware scanners.
   let runIndent = null;
-  for (const line of String(diff || "").split("\\n")) {
+  for (const line of lines) {
     if (!line.startsWith("+") || line.startsWith("+++")) continue;
     const yamlLine = line.slice(1);
-    const indent = (yamlLine.match(/^\\s*/) || [""])[0].length;
-    const runMatch = yamlLine.match(/^\\s*run\\s*:(.*)$/);
+    const indent = (yamlLine.match(/^\s*/) || [""])[0].length;
+    const runMatch = yamlLine.match(/^\s*run\s*:(.*)$/);
     if (runMatch) {
       runIndent = indent;
-      if (/\\$\\{\\{\\s*github\\.event\\.[^}]+\\}\\}/i.test(runMatch[1])) {
+      if (/\$\{\{\s*github\.event\.[^}]+\}\}/i.test(runMatch[1])) {
         findings.push("workflow_command_injection");
       }
       continue;
@@ -114,7 +112,7 @@ function scanDiff(diff) {
     if (runIndent !== null) {
       if (yamlLine.trim() && indent <= runIndent) {
         runIndent = null;
-      } else if (/\\$\\{\\{\\s*github\\.event\\.[^}]+\\}\\}/i.test(yamlLine)) {
+      } else if (/\$\{\{\s*github\.event\.[^}]+\}\}/i.test(yamlLine)) {
         findings.push("workflow_command_injection");
       }
     }
@@ -135,10 +133,6 @@ function evaluate({ resource, fromState, toState, files, diff, actor = "x10think
   const target = resource || "unknown";
   const classification = classifyFiles(files);
   const scan = scanDiff(diff);
-  if (classification.categories.includes("github_actions") && String(diff || "").includes("github.event")) {
-    scan.findings.push("workflow_command_injection");
-    scan.dangerous = true;
-  }
   const reasons = [];
   const required = [];
   let decision = "ALLOW";
