@@ -242,3 +242,34 @@ test("task store migrates legacy records into versioned compare-and-swap state",
     assert.deepEqual(engine.getTask("legacy").metadata, { migrated: true });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test("tool timeout aborts cooperative execution and records an unknown outcome", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x10-abort-"));
+  let observedSignal;
+  const tools = new Map([["slow.read", {
+    risk: "READ_ONLY",
+    enabled: true,
+    timeoutMs: 100,
+    run: async (_input, context) => {
+      observedSignal = context.signal;
+      return new Promise(() => {});
+    }
+  }]]);
+  const engine = createEngine({
+    dataDir: dir,
+    tools,
+    planner: async () => ({
+      accepted: true,
+      planner: "test-abort-planner",
+      steps: [{ tool: "slow.read", input: {} }]
+    })
+  });
+  try {
+    const task = engine.createTask({ goal: "test cooperative cancellation" });
+    const result = await engine.runTask(task.id);
+    assert.equal(result.state, "FAILED");
+    assert.equal(result.result.code, "TOOL_OUTCOME_UNKNOWN");
+    assert.equal(observedSignal.aborted, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
