@@ -82,6 +82,10 @@ function createStore(filePath, options = {}) {
       error.code = "X10_STORE_SCHEMA_INVALID";
       throw error;
     }
+    // Backward-compatible in-memory migration for tasks written before CAS versions existed.
+    for (const task of Object.values(data.tasks)) {
+      if (task && !Number.isInteger(task.version)) task.version = 1;
+    }
     return data;
   }
 
@@ -100,6 +104,7 @@ function createStore(filePath, options = {}) {
     return withLock(() => {
       const data = read();
       if (data.tasks[task.id]) throw new Error("X10_TASK_ALREADY_EXISTS");
+      task.version = 1;
       data.tasks[task.id] = task;
       write(data);
       return task;
@@ -113,7 +118,17 @@ function createStore(filePath, options = {}) {
   function update(task) {
     return withLock(() => {
       const data = read();
-      if (!data.tasks[task.id]) throw new Error("X10_TASK_NOT_FOUND");
+      const current = data.tasks[task.id];
+      if (!current) throw new Error("X10_TASK_NOT_FOUND");
+      const expectedVersion = Number.isInteger(task.version) ? task.version : null;
+      if (expectedVersion === null || expectedVersion !== current.version) {
+        const conflict = new Error("X10_TASK_VERSION_CONFLICT");
+        conflict.code = "X10_TASK_VERSION_CONFLICT";
+        conflict.expectedVersion = expectedVersion;
+        conflict.actualVersion = current.version;
+        throw conflict;
+      }
+      task.version = current.version + 1;
       data.tasks[task.id] = task;
       write(data);
       return task;
@@ -126,6 +141,7 @@ function createStore(filePath, options = {}) {
       const task = data.tasks[String(id)];
       if (!task || task.state !== expectedState) return null;
       task.state = "PLANNING";
+      task.version = (Number.isInteger(task.version) ? task.version : 1) + 1;
       task.claimOwner = owner;
       task.updatedAt = owner.claimedAt;
       write(data);
