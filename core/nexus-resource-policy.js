@@ -88,31 +88,37 @@ function scanDiff(diff) {
   const lines = String(diff || "").split(/\r?\n/);
   const added = lines
     .filter(line => line.startsWith("+") && !line.startsWith("+++"))
+    .map(line => line.slice(1))
     .join("\n");
 
   const findings = DANGEROUS_PATTERNS
     .filter(([, re]) => re.test(added))
     .map(([name]) => name);
 
-  // Direct interpolation of untrusted GitHub event fields into shell is unsafe.
-  // Other expression contexts are left to workflow-aware scanners.
+  // Keep context lines to understand an existing YAML run block, but only
+  // flag expressions introduced by this diff.
   let runIndent = null;
   for (const line of lines) {
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    if (line.startsWith("+++ ") || line.startsWith("--- ") || line.startsWith("@@")) continue;
+    const isAdded = line.startsWith("+");
+    const isContext = line.startsWith(" ");
+    if (!isAdded && !isContext) continue;
+
     const yamlLine = line.slice(1);
     const indent = (yamlLine.match(/^\s*/) || [""])[0].length;
     const runMatch = yamlLine.match(/^\s*run\s*:(.*)$/);
     if (runMatch) {
       runIndent = indent;
-      if (/\$\{\{\s*github\.event\.[^}]+\}\}/i.test(runMatch[1])) {
+      if (isAdded && /\$\{\{\s*github\.event\.[^}]+\}\}/i.test(runMatch[1])) {
         findings.push("workflow_command_injection");
       }
       continue;
     }
+
     if (runIndent !== null) {
       if (yamlLine.trim() && indent <= runIndent) {
         runIndent = null;
-      } else if (/\$\{\{\s*github\.event\.[^}]+\}\}/i.test(yamlLine)) {
+      } else if (isAdded && /\$\{\{\s*github\.event\.[^}]+\}\}/i.test(yamlLine)) {
         findings.push("workflow_command_injection");
       }
     }
