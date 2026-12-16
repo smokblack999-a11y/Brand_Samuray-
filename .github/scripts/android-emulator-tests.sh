@@ -199,6 +199,11 @@ fi
 adb devices -l > "$GITHUB_WORKSPACE/artifacts/diagnostics/adb-devices.txt" 2>&1 || true
 adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/artifacts/diagnostics/emulator-logcat.txt" 2>&1 || true
 adb shell dumpsys activity processes > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-processes.txt" 2>&1 || true
+adb shell dumpsys dropbox --print system_server_anr > "$GITHUB_WORKSPACE/artifacts/diagnostics/system-server-anr.txt" 2>&1 || true
+adb shell dumpsys activity lastanr > "$GITHUB_WORKSPACE/artifacts/diagnostics/activity-lastanr.txt" 2>&1 || true
+adb shell dumpsys cpuinfo > "$GITHUB_WORKSPACE/artifacts/diagnostics/cpuinfo.txt" 2>&1 || true
+adb shell cat /proc/pressure/cpu > "$GITHUB_WORKSPACE/artifacts/diagnostics/cpu-pressure.txt" 2>&1 || true
+adb shell cat /proc/pressure/io > "$GITHUB_WORKSPACE/artifacts/diagnostics/io-pressure.txt" 2>&1 || true
 adb shell dumpsys package com.samurai.whatsapp > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-whatsapp.txt" 2>&1 || true
 adb shell dumpsys package com.samurai.launcher > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher.txt" 2>&1 || true
 adb shell dumpsys package com.samurai.launcher.preview > "$GITHUB_WORKSPACE/artifacts/diagnostics/package-samurai-launcher-preview.txt" 2>&1 || true
