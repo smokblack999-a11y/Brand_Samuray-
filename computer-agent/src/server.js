@@ -14,6 +14,7 @@ const API_KEY = String(process.env.COMPUTER_AGENT_API_KEY || "");
 const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
 const jobs = new Map();
+const jobControllers = new Map();
 
 function auth(req, res, next) {
   const supplied = String(req.get("X-API-Key") || "");
@@ -32,13 +33,32 @@ app.post("/v1/jobs", auth, async (req,res) => {
   catch (error) { return res.status(400).json({ok:false,error:error.message}); }
   const id = crypto.randomUUID();
   const job = { id, status:"queued", createdAt:new Date().toISOString(), result:null };
+  const controller = new AbortController();
   jobs.set(id,job);
+  jobControllers.set(id,controller);
   res.status(202).json({ok:true,job});
-  runJob(job,task).catch(error => {
-    job.status = error.code === "PROMPT_INJECTION_SUSPECTED" || error.code === "HIGH_IMPACT_ACTION_REQUIRES_OWNER" || error.code === "SENSITIVE_FIELD_OWNER_ONLY" ? "blocked" : "failed";
-    job.result = { error: error.code || error.message, reason: error.message };
+  runJob(job,task,controller.signal).catch(error => {
+    if (controller.signal.aborted) {
+      job.status = "cancelled";
+      job.result = { error: "JOB_CANCELLED" };
+    } else {
+      job.status = error.code === "PROMPT_INJECTION_SUSPECTED" || error.code === "HIGH_IMPACT_ACTION_REQUIRES_OWNER" || error.code === "SENSITIVE_FIELD_OWNER_ONLY" ? "blocked" : "failed";
+      job.result = { error: error.code || error.message, reason: error.message };
+    }
     job.finishedAt = new Date().toISOString();
-  });
+  }).finally(() => jobControllers.delete(id));
+});
+
+app.delete("/v1/jobs/:id", auth, (req,res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
+  const controller = jobControllers.get(req.params.id);
+  if (controller && !controller.signal.aborted) {
+    controller.abort();
+    job.status = "cancelling";
+    return res.status(202).json({ok:true,job});
+  }
+  return res.json({ok:true,job});
 });
 
 app.get("/v1/jobs/:id", auth, (req,res) => {
@@ -53,11 +73,15 @@ function gateError(decision) {
   return error;
 }
 
-async function runJob(job,task) {
+async function runJob(job,task,signal = null) {
   job.status = "running";
   const browser = await chromium.launch({ headless:true });
+  const abortBrowser = () => { browser.close().catch(() => {}); };
+  if (signal?.aborted) abortBrowser();
+  else signal?.addEventListener("abort", abortBrowser, { once:true });
   let context;
   try {
+    if (signal?.aborted) throw new Error("JOB_CANCELLED");
     context = await browser.newContext({ acceptDownloads:false, serviceWorkers:"block" });
     // Check every browser request, including redirects, navigations and subresources.
     // This is defense in depth; production still requires network-level egress isolation
@@ -112,8 +136,9 @@ async function runJob(job,task) {
     job.finishedAt = new Date().toISOString();
     await context.close();
   } finally {
+    signal?.removeEventListener("abort", abortBrowser);
     if (context) await context.close().catch(() => {});
-    await browser.close();
+    await browser.close().catch(() => {});
   }
 }
 
