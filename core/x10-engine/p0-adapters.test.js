@@ -87,3 +87,34 @@ test("evidence ledger waits briefly for a writer and fails closed on a stale loc
     assert.equal(fs.existsSync(file), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test("browser adapter cancels an accepted worker job when task signal aborts", async () => {
+  let deleteCalled = false;
+  const adapter = createBrowserAdapter({
+    apiKey: "test-key",
+    allowedHosts: ["example.com"],
+    pollMs: 100,
+    fetch: async (url, init = {}) => {
+      if (init.method === "POST") return { ok: true, json: async () => ({ job: { id: "job-1" } }) };
+      if (init.method === "DELETE") {
+        deleteCalled = true;
+        return { ok: true, json: async () => ({ job: { id: "job-1", status: "cancelling" } }) };
+      }
+      return new Promise((resolve, reject) => {
+        const abort = () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        if (init.signal.aborted) abort();
+        else init.signal.addEventListener("abort", abort, { once: true });
+      });
+    }
+  });
+  const controller = new AbortController();
+  const pending = adapter.run({
+    url: "https://example.com",
+    steps: [{ action: "read", target: "body" }]
+  }, { signal: controller.signal });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  controller.abort();
+  await assert.rejects(pending, /BROWSER_AGENT_OUTCOME_UNKNOWN/);
+  assert.equal(deleteCalled, true);
+});
