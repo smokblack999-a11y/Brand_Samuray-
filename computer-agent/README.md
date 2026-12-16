@@ -8,6 +8,7 @@ A loopback-only Playwright worker used by the Core X10 Browser Adapter.
 - Requires `COMPUTER_AGENT_API_KEY` for job submission and retrieval.
 - Requires `COMPUTER_AGENT_ALLOWED_HOSTS`; requested hosts must be a subset of this owner-controlled list.
 - Accepts only `navigate` and `read` actions. Mutating actions are rejected.
+- Supports authenticated DELETE cancellation for a known running job; cancellation closes the Playwright browser process.
 - Uses HTTPS and checks resolved addresses before browser requests.
 - Does not accept credentials in URLs or automate passwords, OTPs, payments, account changes, or other mutating actions.
 
@@ -15,4 +16,4 @@ Set the same allowlist in Core's `X10_BROWSER_ALLOWED_HOSTS` and worker's `COMPU
 
 ## Important limitation
 
-Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation. Do not expose this service publicly or treat it as production-safe until container/OS network policy, DNS rebinding defenses, durable job storage, and end-to-end tests are in place.
+Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation. Do not expose this service publicly or treat it as production-safe until container/OS network policy, DNS rebinding defenses, durable job storage, crash recovery, and end-to-end tests are in place.
