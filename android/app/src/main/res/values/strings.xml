@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">SamuraiOS</string>
+    <string name="accessibility_service_label">SAMURAI Device Agent</string>
+    <string name="accessibility_service_description">SAMURAI reads visible interface structure and executes only explicitly approved, policy-limited commands when enabled by the device owner.</string>
 </resources>
