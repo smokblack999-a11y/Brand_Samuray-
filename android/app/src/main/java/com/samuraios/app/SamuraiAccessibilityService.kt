@@ -165,9 +165,9 @@ class SamuraiAccessibilityService : AccessibilityService() {
         if (exactText.isBlank()) return Triple("failed", false, "Empty text selector")
         val matches = root.findAccessibilityNodeInfosByText(exactText)
             .filter { it.isVisibleToUser && it.text?.toString()?.trim() == exactText.trim() }
-        val targets = matches.mapNotNull { clickableAncestor(it) }.distinctBy { it.viewIdResourceName to it.text?.toString() }
-        if (targets.size != 1) return Triple("failed", false, "Selector is missing or ambiguous")
-        val target = targets.single()
+        if (matches.size != 1) return Triple("failed", false, "Selector is missing or ambiguous")
+        val target = clickableAncestor(matches.single())
+            ?: return Triple("failed", false, "No clickable target for exact text")
         val label = target.text?.toString().orEmpty() + " " + target.contentDescription?.toString().orEmpty()
         if (isCritical(label)) return Triple("failed", false, "Local policy blocked critical control")
         val accepted = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -180,10 +180,11 @@ class SamuraiAccessibilityService : AccessibilityService() {
         val matches = root.findAccessibilityNodeInfosByViewId(viewId).filter { it.isVisibleToUser && it.isEnabled }
         if (matches.size != 1) return Triple("failed", false, "View ID is missing or ambiguous")
         val target = matches.single()
-        val label = target.text?.toString().orEmpty() + " " + target.contentDescription?.toString().orEmpty()
+        val clickTarget = if (target.isClickable) target else clickableAncestor(target)
+            ?: return Triple("failed", false, "No clickable target for view ID")
+        val label = clickTarget.text?.toString().orEmpty() + " " + clickTarget.contentDescription?.toString().orEmpty()
         if (isCritical(label)) return Triple("failed", false, "Local policy blocked critical control")
-        val accepted = (if (target.isClickable) target else clickableAncestor(target))
-            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        val accepted = clickTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         return if (accepted) Triple("dispatched_unverified", true, "Click dispatched; verify with a fresh observation")
         else Triple("failed", false, "Accessibility click was rejected")
     }
