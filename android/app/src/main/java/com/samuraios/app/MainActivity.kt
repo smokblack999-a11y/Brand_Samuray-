@@ -208,6 +208,12 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.LTGRAY)
             setPadding(0, 0, 0, 12)
         })
+        form.addView(TextView(this).apply {
+            text = "Device ID: " + current.deviceId
+            setTextColor(Color.LTGRAY)
+            setTextIsSelectable(true)
+            setPadding(0, 0, 0, 12)
+        })
         form.addView(urlInput)
         form.addView(tokenInput)
         form.addView(observeSwitch)
