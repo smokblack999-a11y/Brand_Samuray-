@@ -46,7 +46,9 @@ object DeviceAgentConfig {
     }
 
     fun save(context: Context, settings: DeviceAgentSettings) {
-        require(settings.baseUrl.startsWith("https://")) { "Engine URL must use HTTPS" }
+        val engineUri = java.net.URI(settings.baseUrl.trim())
+        require(engineUri.scheme == "https" && !engineUri.host.isNullOrBlank() && engineUri.userInfo == null &&
+            engineUri.query == null && engineUri.fragment == null) { "Engine URL must be a clean HTTPS origin or base path" }
         require(settings.token.length >= 24) { "Device token must contain at least 24 characters" }
         require(settings.deviceId.matches(Regex("[A-Za-z0-9_-]{8,80}"))) { "Invalid device ID" }
         val json = JSONObject().apply {
