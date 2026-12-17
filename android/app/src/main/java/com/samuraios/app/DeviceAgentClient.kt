@@ -15,7 +15,7 @@ class DeviceAgentClient(private val settings: DeviceAgentSettings) {
         connection.readTimeout = 8000
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("Authorization", "Bearer \${settings.token}")
+        connection.setRequestProperty("Authorization", "Bearer " + settings.token)
         connection.setRequestProperty("Cache-Control", "no-store")
         return connection
     }
@@ -36,7 +36,7 @@ class DeviceAgentClient(private val settings: DeviceAgentSettings) {
             put("outcome", outcome)
             put("detail", detail.take(500))
         }
-        request("/api/device/agent/commands/\${URLEncoder.encode(commandId, "UTF-8")}/result", "POST", body.toString())
+        request("/api/device/agent/commands/" + URLEncoder.encode(commandId, "UTF-8") + "/result", "POST", body.toString())
     }
 
     private fun request(path: String, method: String, body: String? = null): JSONObject {
