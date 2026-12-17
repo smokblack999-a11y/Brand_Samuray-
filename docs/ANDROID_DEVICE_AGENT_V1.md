@@ -18,7 +18,7 @@ This branch adds an Android AccessibilityService adapter to SamuraiOS. The devic
 2. Set SAMURAI_DEVICE_AGENT_TOKEN to a random secret with at least 24 characters in the Engine environment.
 3. Build and install the SamuraiOS APK from this branch.
 4. Open SamuraiOS → НАСТРОИТЬ SAMURAI DEVICE AGENT.
-5. Enter the HTTPS Engine base URL and the device-agent token.
+5. Enter the HTTPS Engine base URL and the device-agent token. Copy the displayed Device ID for command targeting.
 6. Enable screen observation and/or approved-command execution.
 7. Open Android Accessibility settings and enable SAMURAI Device Agent.
 
