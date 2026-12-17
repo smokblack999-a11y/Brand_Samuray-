@@ -1,19 +1,24 @@
 package com.samuraios.app
 
 import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
+import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -90,6 +95,14 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(Color.rgb(5, 8, 17)) }
         statusText = TextView(this).apply { text = "SamuraiOS: запуск..."; textSize = 20f; setTextColor(Color.rgb(0, 255, 136)); setPadding(0, 0, 0, 12) }
         root.addView(statusText)
+        root.addView(Button(this).apply {
+            text = "НАСТРОИТЬ SAMURAI DEVICE AGENT"
+            setOnClickListener { showDeviceAgentSettings() }
+        })
+        root.addView(Button(this).apply {
+            text = "ВКЛЮЧИТЬ ACCESSIBILITY SERVICE"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        })
         previewView = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         root.addView(previewView, LinearLayout.LayoutParams(-1, 520))
         root.addView(Button(this).apply { text = "СНЯТЬ ФОТО + GPS"; setOnClickListener { capturePhoto() } })
@@ -162,6 +175,59 @@ class MainActivity : ComponentActivity() {
             row.setOnClickListener { selectedPhoto = photo; outputText.text = "Выбрано: ${photo.name}" }
             galleryContainer.addView(row)
         }
+    }
+
+    private fun showDeviceAgentSettings() {
+        val current = DeviceAgentConfig.load(this)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 12, 36, 0)
+        }
+        val urlInput = EditText(this).apply {
+            hint = "https://your-engine.example"
+            setSingleLine(true)
+            setText(current.baseUrl)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val tokenInput = EditText(this).apply {
+            hint = "SAMURAI_DEVICE_AGENT_TOKEN"
+            setSingleLine(true)
+            setText(current.token)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val observeSwitch = Switch(this).apply {
+            text = "Передавать дерево доступности экрана"
+            isChecked = current.observationsEnabled
+        }
+        val executeSwitch = Switch(this).apply {
+            text = "Получать и выполнять подтверждённые команды"
+            isChecked = current.executionEnabled
+        }
+        form.addView(TextView(this).apply {
+            text = "Только HTTPS. Токен хранится в Android Keystore. Команды создаются на Engine и требуют отдельного подтверждения оператором."
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 0, 0, 12)
+        })
+        form.addView(urlInput)
+        form.addView(tokenInput)
+        form.addView(observeSwitch)
+        form.addView(executeSwitch)
+        AlertDialog.Builder(this)
+            .setTitle("SAMURAI Device Agent")
+            .setView(form)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val updated = current.copy(
+                    baseUrl = urlInput.text.toString().trim().trimEnd('/'),
+                    token = tokenInput.text.toString(),
+                    observationsEnabled = observeSwitch.isChecked,
+                    executionEnabled = executeSwitch.isChecked,
+                )
+                runCatching { DeviceAgentConfig.save(this, updated) }
+                    .onSuccess { showToast("Device Agent настройки сохранены") }
+                    .onFailure { showToast("Не сохранено: \${it.message}") }
+            }
+            .show()
     }
 
     private fun checkCoreStatus() = apiGet("/health") { result -> mainHandler.post { if (result.startsWith("ERROR:")) statusText.text = "Core: OFFLINE" else statusText.text = "Camera/Gallery + Core ONLINE"; outputText.text = result } }
