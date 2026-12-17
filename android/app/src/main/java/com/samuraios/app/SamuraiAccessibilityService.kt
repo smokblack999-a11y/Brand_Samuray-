@@ -80,7 +80,7 @@ class SamuraiAccessibilityService : AccessibilityService() {
         return JSONObject().apply {
             put("device_id", deviceId)
             put("package_name", event.packageName?.toString().orEmpty())
-            put("activity_name", root.className?.toString().orEmpty())
+            put("window_class", root.className?.toString().orEmpty())
             put("event_type", event.eventType.toString())
             put("observed_at", Instant.now().toString())
             put("nodes", nodes)
