@@ -16,6 +16,7 @@ class DeviceAgentClient(private val settings: DeviceAgentSettings) {
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("Authorization", "Bearer " + settings.token)
+        connection.setRequestProperty("X-Samurai-Device-ID", settings.deviceId)
         connection.setRequestProperty("Cache-Control", "no-store")
         return connection
     }
