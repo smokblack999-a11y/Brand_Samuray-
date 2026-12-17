@@ -127,12 +127,15 @@ class SamuraiAccessibilityService : AccessibilityService() {
     }
 
     private fun executeCommand(command: JSONObject, settings: DeviceAgentSettings) {
+        val currentSettings = DeviceAgentConfig.load(this)
         val commandId = command.optString("command_id")
         val action = command.optString("action")
         val selector = command.optString("selector")
         val value = command.optString("value")
         val root = rootInActiveWindow
-        val result = if (root == null) {
+        val result = if (!currentSettings.executionEnabled || currentSettings.deviceId != settings.deviceId) {
+            Triple("failed", false, "Execution disabled or device identity changed after command claim")
+        } else if (root == null) {
             Triple("failed", false, "No active accessibility window")
         } else {
             runCatching {
