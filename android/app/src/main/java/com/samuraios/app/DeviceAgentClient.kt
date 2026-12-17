@@ -10,6 +10,7 @@ class DeviceAgentClient(private val settings: DeviceAgentSettings) {
         require(settings.baseUrl.startsWith("https://")) { "HTTPS is required for the device bridge" }
         val connection = URL(settings.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection
         connection.requestMethod = method
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 5000
         connection.readTimeout = 8000
         connection.useCaches = false
