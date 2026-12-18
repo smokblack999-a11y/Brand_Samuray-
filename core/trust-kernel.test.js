@@ -80,3 +80,13 @@ test("rejects expired and future-issued attestations", () => {
   const future = fixture({ issuedAt: new Date(Date.now() + 120_000).toISOString(), expiresAt: new Date(Date.now() + 180_000).toISOString() });
   assert.throws(() => trust.verifyAttestation(future.envelope, options(future)), { code: "ATTESTATION_ISSUED_IN_FUTURE" });
 });
+
+test("does not consume a nonce for an invalid signature", () => {
+  const f = fixture();
+  let consumed = false;
+  f.envelope.signature = "AAAA";
+  assert.throws(() => trust.verifyAttestation(f.envelope, options(f, {
+    consumeNonce: () => { consumed = true; return true; }
+  })), { code: "ATTESTATION_SIGNATURE_INVALID" });
+  assert.equal(consumed, false);
+});
