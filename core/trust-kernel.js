@@ -68,10 +68,6 @@ function verifyAttestation(envelope, options = {}) {
   if (options.kind && payload.kind !== options.kind) fail("ATTESTATION_KIND_MISMATCH");
   if (options.issuer && payload.issuer !== options.issuer) fail("ATTESTATION_ISSUER_MISMATCH");
 
-  // Replay protection must be backed by a durable atomic nonce store supplied by the caller.
-  if (typeof options.consumeNonce !== "function") fail("ATTESTATION_REPLAY_STORE_REQUIRED");
-  if (options.consumeNonce(payload.issuer, payload.nonce, payload.expiresAt) !== true) fail("ATTESTATION_REPLAY_OR_NONCE_STORE_FAILURE");
-
   let key;
   try { key = crypto.createPublicKey(publicKey); } catch { fail("TRUST_PUBLIC_KEY_INVALID"); }
   let valid = false;
@@ -79,6 +75,10 @@ function verifyAttestation(envelope, options = {}) {
     valid = crypto.verify(null, Buffer.from(canonicalize(payload), "utf8"), key, Buffer.from(signature, "base64url"));
   } catch { valid = false; }
   if (!valid) fail("ATTESTATION_SIGNATURE_INVALID");
+
+  // Consume the nonce only after authenticity is established; storage must be durable and atomic.
+  if (typeof options.consumeNonce !== "function") fail("ATTESTATION_REPLAY_STORE_REQUIRED");
+  if (options.consumeNonce(payload.issuer, payload.nonce, payload.expiresAt) !== true) fail("ATTESTATION_REPLAY_OR_NONCE_STORE_FAILURE");
 
   return Object.freeze({
     verified: true,
