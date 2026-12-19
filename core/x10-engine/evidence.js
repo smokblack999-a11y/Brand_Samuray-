@@ -19,8 +19,16 @@ function createEvidenceLedger(filePath, options = {}) {
   const lockDir = file + ".lock";
   const lockWaitMs = Math.max(10, Math.min(Number(options.lockWaitMs) || LOCK_WAIT_MS, 15000));
   const privateKey = readKey(options.privateKey || process.env.X10_EVIDENCE_PRIVATE_KEY, crypto.createPrivateKey);
-  let publicKey = readKey(options.publicKey || process.env.X10_EVIDENCE_PUBLIC_KEY, crypto.createPublicKey);
-  if (!publicKey && privateKey) publicKey = crypto.createPublicKey(privateKey);
+  const configuredPublicKey = readKey(options.publicKey || process.env.X10_EVIDENCE_PUBLIC_KEY, crypto.createPublicKey);
+  const derivedPublicKey = privateKey ? crypto.createPublicKey(privateKey) : null;
+  const fingerprint = (key) => key
+    ? crypto.createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex").slice(0, 24)
+    : null;
+  if (configuredPublicKey && derivedPublicKey &&
+      fingerprint(configuredPublicKey) !== fingerprint(derivedPublicKey)) {
+    throw Object.assign(new Error("EVIDENCE_SIGNING_KEY_MISMATCH"), { code: "EVIDENCE_SIGNING_KEY_MISMATCH" });
+  }
+  const publicKey = configuredPublicKey || derivedPublicKey;
   const requireSignature = options.requireSignature === true ||
     String(process.env.X10_EVIDENCE_REQUIRE_SIGNATURE || "").toLowerCase() === "true";
   // A verifier needs only the pinned public key. The private key is required
