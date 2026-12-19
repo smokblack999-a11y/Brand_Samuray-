@@ -65,8 +65,9 @@ test("Ed25519 signature detects a rewritten record even if its hash chain is rec
 test("signature-required ledger fails closed without a private key", () => {
   const f = tempFile();
   try {
+    const ledger = createEvidenceLedger(f.file, { requireSignature: true });
     assert.throws(
-      () => createEvidenceLedger(f.file, { requireSignature: true }),
+      () => ledger.append({ type: "MUST_NOT_APPEND_UNSIGNED" }),
       /EVIDENCE_SIGNING_PRIVATE_KEY_REQUIRED/
     );
   } finally {
