@@ -23,9 +23,8 @@ function createEvidenceLedger(filePath, options = {}) {
   if (!publicKey && privateKey) publicKey = crypto.createPublicKey(privateKey);
   const requireSignature = options.requireSignature === true ||
     String(process.env.X10_EVIDENCE_REQUIRE_SIGNATURE || "").toLowerCase() === "true";
-  if (requireSignature && !privateKey) {
-    throw Object.assign(new Error("EVIDENCE_SIGNING_PRIVATE_KEY_REQUIRED"), { code: "EVIDENCE_SIGNING_PRIVATE_KEY_REQUIRED" });
-  }
+  // A verifier needs only the pinned public key. The private key is required
+  // only when appending a new signed record.
   const publicKeyFingerprint = publicKey
     ? crypto.createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex").slice(0, 24)
     : null;
