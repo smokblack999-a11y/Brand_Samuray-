@@ -94,3 +94,21 @@ test("browser.read forwards AbortSignal and task context to adapter", async () =
   assert.equal(received.context.taskId, "task-ctx");
   assert.equal(received.context.signal, controller.signal);
 });
+
+test("evidence ledger rejects a public key that does not match the signing private key", () => {
+  const signer = crypto.generateKeyPairSync("ed25519");
+  const unrelated = crypto.generateKeyPairSync("ed25519");
+  const f = tempFile();
+  try {
+    assert.throws(
+      () => createEvidenceLedger(f.file, {
+        privateKey: signer.privateKey.export({ type: "pkcs8", format: "pem" }),
+        publicKey: unrelated.publicKey.export({ type: "spki", format: "pem" }),
+        requireSignature: true
+      }),
+      /EVIDENCE_SIGNING_KEY_MISMATCH/
+    );
+  } finally {
+    f.cleanup();
+  }
+});
