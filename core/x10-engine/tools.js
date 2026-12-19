@@ -36,7 +36,8 @@ function createToolRegistry({ store, browserAdapter = null }) {
       enabled: true,
       idempotent: false,
       timeoutMs: 60000,
-      run: async (input) => browserAdapter.run(input)
+      // Preserve task context so cancellation and deadlines reach the browser adapter.
+      run: async (input, context = {}) => browserAdapter.run(input, context)
     });
   }
   return tools;
