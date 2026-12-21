@@ -78,7 +78,9 @@ function gateError(decision) {
 }
 
 async function runJob(job,task,signal = null) {
-  job.status = "running";\n  // Persist before opening the browser: a restart must not replay this job.\n  jobStore.update(job);
+  job.status = "running";
+  // Persist before opening the browser: a restart must not replay this job.
+  jobStore.update(job);
   const browser = await chromium.launch({ headless:true });
   const abortBrowser = () => { browser.close().catch(() => {}); };
   if (signal?.aborted) abortBrowser();
