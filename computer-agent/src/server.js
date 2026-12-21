@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const { chromium } = require("playwright");
 const { validateTask } = require("./policy");
 const { inspectAction, inspectResult, isAllowedHost } = require("./firewall");
+const { createJobStore } = require("./job-store");
 
 const app = express();
 app.disable("x-powered-by");
@@ -13,7 +14,8 @@ app.use(express.json({ limit: "64kb" }));
 const API_KEY = String(process.env.COMPUTER_AGENT_API_KEY || "");
 const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
-const jobs = new Map();
+const jobStore = createJobStore();
+jobStore.recoverInterrupted();
 const jobControllers = new Map();
 
 function auth(req, res, next) {
@@ -25,7 +27,7 @@ function auth(req, res, next) {
   next();
 }
 
-app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.3.0"}));
+app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.4.0", storage:jobStore.health()}));
 
 app.post("/v1/jobs", auth, async (req,res) => {
   let task;
@@ -34,7 +36,7 @@ app.post("/v1/jobs", auth, async (req,res) => {
   const id = crypto.randomUUID();
   const job = { id, status:"queued", createdAt:new Date().toISOString(), result:null };
   const controller = new AbortController();
-  jobs.set(id,job);
+  try { jobStore.create(job); } catch (error) { return res.status(503).json({ok:false,error:error.code || "JOB_STORE_UNAVAILABLE"}); }
   jobControllers.set(id,controller);
   res.status(202).json({ok:true,job});
   runJob(job,task,controller.signal).catch(error => {
@@ -46,23 +48,25 @@ app.post("/v1/jobs", auth, async (req,res) => {
       job.result = { error: error.code || error.message, reason: error.message };
     }
     job.finishedAt = new Date().toISOString();
+    jobStore.update(job);
   }).finally(() => jobControllers.delete(id));
 });
 
 app.delete("/v1/jobs/:id", auth, (req,res) => {
-  const job = jobs.get(req.params.id);
+  const job = jobStore.get(req.params.id);
   if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
   const controller = jobControllers.get(req.params.id);
   if (controller && !controller.signal.aborted && !["completed","failed","blocked","cancelled"].includes(job.status)) {
     controller.abort();
     job.status = "cancelling";
+    jobStore.update(job);
     return res.status(202).json({ok:true,job});
   }
   return res.json({ok:true,job});
 });
 
 app.get("/v1/jobs/:id", auth, (req,res) => {
-  const job = jobs.get(req.params.id);
+  const job = jobStore.get(req.params.id);
   if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
   res.json({ok:true,job});
 });
@@ -75,6 +79,8 @@ function gateError(decision) {
 
 async function runJob(job,task,signal = null) {
   job.status = "running";
+  // Persist before opening the browser: a restart must not replay this job.
+  jobStore.update(job);
   const browser = await chromium.launch({ headless:true });
   const abortBrowser = () => { browser.close().catch(() => {}); };
   if (signal?.aborted) abortBrowser();
@@ -134,6 +140,7 @@ async function runJob(job,task,signal = null) {
     job.status = "completed";
     job.result = { finalUrl:safeUrl.value, title:safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
+    jobStore.update(job);
     await context.close();
   } finally {
     signal?.removeEventListener("abort", abortBrowser);
@@ -146,4 +153,4 @@ if (require.main === module) {
   if (!API_KEY && process.env.NODE_ENV === "production") throw new Error("COMPUTER_AGENT_API_KEY_REQUIRED");
   app.listen(PORT,HOST,() => console.log(JSON.stringify({event:"computer_agent_listening",host:HOST,port:PORT})));
 }
-module.exports = { app, validateTask, runJob };
+module.exports = { app, validateTask, runJob, jobStore };

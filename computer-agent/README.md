@@ -14,6 +14,12 @@ A loopback-only Playwright worker used by the Core X10 Browser Adapter.
 
 Set the same allowlist in Core's `X10_BROWSER_ALLOWED_HOSTS` and worker's `COMPUTER_AGENT_ALLOWED_HOSTS`.
 
+## Durable job records
+
+Job metadata and results are persisted in `COMPUTER_AGENT_JOB_STORE` (default `computer-agent/data/jobs.json`). On worker restart, queued/running/cancelling jobs become `outcome_unknown` and are not automatically replayed. This adapter is single-process only; run one worker per store file. Corrupt store files fail closed.
+
 ## Important limitation
 
 Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation. Do not expose this service publicly or treat it as production-safe until container/OS network policy, DNS rebinding defenses, durable job storage, crash recovery, and end-to-end tests are in place.
+
+The store is local-only and must not be shared by multiple worker processes.
