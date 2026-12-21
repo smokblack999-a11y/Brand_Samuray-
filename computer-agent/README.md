@@ -21,3 +21,5 @@ Job metadata and results are persisted in `COMPUTER_AGENT_JOB_STORE` (default `c
 ## Important limitation
 
 Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation. Do not expose this service publicly or treat it as production-safe until container/OS network policy, DNS rebinding defenses, durable job storage, crash recovery, and end-to-end tests are in place.
+
+The store is local-only and must not be shared by multiple worker processes.
