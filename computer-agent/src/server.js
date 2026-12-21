@@ -27,7 +27,7 @@ function auth(req, res, next) {
   next();
 }
 
-app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.3.0"}));
+app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.4.0", storage:jobStore.health()}));
 
 app.post("/v1/jobs", auth, async (req,res) => {
   let task;
@@ -48,6 +48,7 @@ app.post("/v1/jobs", auth, async (req,res) => {
       job.result = { error: error.code || error.message, reason: error.message };
     }
     job.finishedAt = new Date().toISOString();
+    jobStore.update(job);
   }).finally(() => jobControllers.delete(id));
 });
 
@@ -58,6 +59,7 @@ app.delete("/v1/jobs/:id", auth, (req,res) => {
   if (controller && !controller.signal.aborted && !["completed","failed","blocked","cancelled"].includes(job.status)) {
     controller.abort();
     job.status = "cancelling";
+    jobStore.update(job);
     return res.status(202).json({ok:true,job});
   }
   return res.json({ok:true,job});
@@ -136,6 +138,7 @@ async function runJob(job,task,signal = null) {
     job.status = "completed";
     job.result = { finalUrl:safeUrl.value, title:safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
+    jobStore.update(job);
     await context.close();
   } finally {
     signal?.removeEventListener("abort", abortBrowser);
