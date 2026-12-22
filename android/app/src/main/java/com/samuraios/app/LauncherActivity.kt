@@ -28,7 +28,7 @@ class LauncherActivity : ComponentActivity() {
     private var page = "HOME"
     private var health = JSONObject()
     private var tasks = JSONArray()
-    private var healthText = s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED")
+    private var healthText = "ENGINE NOT CHECKED"
 
     private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
     private fun c(): C = when (getSharedPreferences("samurai_launcher",0).getString("theme","OBSIDIAN")) {
@@ -41,7 +41,7 @@ class LauncherActivity : ComponentActivity() {
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD)}
     private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render();refresh()}
+    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onDestroy(){io.shutdownNow();super.onDestroy()}
 
     private fun render(){
