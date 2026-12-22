@@ -34,10 +34,19 @@ object EngineConnectionConfig {
         }.getOrElse { EngineConnection() }
     }
 
+    fun isAllowedBaseUrl(baseUrl: String): Boolean = runCatching {
+        val uri = java.net.URI(baseUrl.trim())
+        val secureHttps = uri.scheme == "https" && !uri.host.isNullOrBlank()
+        val localLoopback = uri.scheme == "http" && uri.host == "127.0.0.1" &&
+            uri.port == 8088 && (uri.path.isNullOrEmpty() || uri.path == "/")
+        (secureHttps || localLoopback) && uri.userInfo == null &&
+            uri.query == null && uri.fragment == null
+    }.getOrDefault(false)
+
     fun save(context: Context, config: EngineConnection) {
-        val uri = java.net.URI(config.baseUrl.trim())
-        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
-            uri.query == null && uri.fragment == null) { "Нужен HTTPS URL без логина, query и fragment" }
+        require(isAllowedBaseUrl(config.baseUrl)) {
+            "Разрешён HTTPS URL или только локальный http://127.0.0.1:8088"
+        }
         require(config.apiToken.length >= 24) { "Engine API token должен содержать не менее 24 символов" }
         val bytes = JSONObject().put("base_url", config.baseUrl.trim().trimEnd('/'))
             .put("api_token", config.apiToken).toString().toByteArray(Charsets.UTF_8)
