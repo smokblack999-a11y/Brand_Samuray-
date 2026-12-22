@@ -2,7 +2,7 @@ name: Build SamuraiOS APK
 
 on:
   push:
-    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3" ]
+    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit" ]
   pull_request:
   workflow_dispatch:
 
@@ -54,6 +54,9 @@ jobs:
           set -euo pipefail
           test -f app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "package: name=|versionCode=|versionName="
+          unzip -t app/build/outputs/apk/debug/app-debug.apk | tail -n 2
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
