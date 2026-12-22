@@ -28,7 +28,7 @@ class LauncherActivity : ComponentActivity() {
     private var page = "HOME"
     private var health = JSONObject()
     private var tasks = JSONArray()
-    private var healthText = "ENGINE NOT CHECKED"
+    private var healthText = s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED")
 
     private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
     private fun c(): C = when (getSharedPreferences("samurai_launcher",0).getString("theme","OBSIDIAN")) {
@@ -52,6 +52,7 @@ class LauncherActivity : ComponentActivity() {
         brand.addView(txt("SAMURAI",24f,p.text,true));brand.addView(txt("X10  /  COMMAND DECK",10f,p.accent,true))
         head.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         headerStatus=txt(healthText,9f,p.muted,true);head.addView(headerStatus)
+        head.addView(button(getSharedPreferences("samurai_launcher",0).getString("language","RU")!!){val prefs=getSharedPreferences("samurai_launcher",0);prefs.edit().putString("language",if(prefs.getString("language","RU")=="RU")"EN" else "RU").apply();render()},LinearLayout.LayoutParams(dp(48),dp(40)).apply{marginStart=dp(8)})
         root.addView(head)
         root.addView(View(this).apply{setBackgroundColor(p.raised)},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(14);bottomMargin=dp(14)})
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -72,7 +73,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
     }
     private fun homePage(){
-        val p=c();heading("AUTONOMOUS OPERATING SYSTEM","COMMAND\nCENTER","Управление движком, Android и рабочими модулями.")
+        val p=c();heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
         val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(17));background=bg(p.raised,p.accent)}
         hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt(s("Думай. Проверяй. Выполняй.","Think. Verify. Execute."),22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
         hero.addView(txt(s("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.","Statuses come from Engine API. The interface does not fake server state."),12f,p.muted))
@@ -94,7 +95,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
         if(cfg.apiToken.isBlank())content.addView(txt(s("Сохрани основной API token, чтобы загрузить задачи.","Save the main API token to load tasks."),13f,p.muted))
         else if(tasks.length()==0)content.addView(txt(s("Задачи не загружены или список пуст.","Tasks are not loaded or the list is empty."),13f,p.muted))
-        else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\nStatus: "+t.optString("status"),t.optString("status","?").uppercase())}
+        else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\n"+s("Статус: ","Status: ")+t.optString("status"),t.optString("status","?").uppercase())}
     }
     private fun devicePage(){
         val p=c();val d=DeviceAgentConfig.load(this)
@@ -127,7 +128,7 @@ class LauncherActivity : ComponentActivity() {
         val observe=Switch(this).apply{text=s("Отправлять дерево интерфейса","Send accessibility tree");isChecked=old.observationsEnabled}
         val execute=Switch(this).apply{text=s("Получать команды устройства","Receive device commands");isChecked=old.executionEnabled}
         form.addView(txt(s("Токен устройства отдельный от основного API-токена.","Device token is separate from the main API token."),12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
-        AlertDialog.Builder(this).setTitle(s("Агент устройства","Device Agent")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{DeviceAgentConfig.save(this,old.copy(baseUrl=url.text.toString().trim().trimEnd('/'),token=token.text.toString(),observationsEnabled=observe.isChecked,executionEnabled=execute.isChecked))}.onSuccess{toast(s("Настройки устройства сохранены","Device settings saved"));page="DEVICE";render()}.onFailure{toast("Error: "+it.message)}}.show()
+        AlertDialog.Builder(this).setTitle(s("Агент устройства","Device Agent")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{DeviceAgentConfig.save(this,old.copy(baseUrl=url.text.toString().trim().trimEnd('/'),token=token.text.toString(),observationsEnabled=observe.isChecked,executionEnabled=execute.isChecked))}.onSuccess{toast(s("Настройки устройства сохранены","Device settings saved"));page="DEVICE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
     }
     private fun refresh(){
         val cfg=EngineConnectionConfig.load(this)
