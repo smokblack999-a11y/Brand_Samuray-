@@ -17,12 +17,56 @@
             android:name=".LauncherActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/SamuraiSplashTheme">
+            android:theme="@style/SamuraiSplashTheme" />
+
+        <activity-alias
+            android:name=".LauncherIconNeon"
+            android:targetActivity=".LauncherActivity"
+            android:icon="@drawable/ic_launcher_neon"
+            android:label="@string/app_name"
+            android:enabled="true"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherIconMinimal"
+            android:targetActivity=".LauncherActivity"
+            android:icon="@drawable/ic_launcher_minimal"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherIconSamurai"
+            android:targetActivity=".LauncherActivity"
+            android:icon="@drawable/ic_launcher_samurai"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherIconMono"
+            android:targetActivity=".LauncherActivity"
+            android:icon="@drawable/ic_launcher_mono"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity android:name=".EngineTaskConsoleActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="portrait" />
