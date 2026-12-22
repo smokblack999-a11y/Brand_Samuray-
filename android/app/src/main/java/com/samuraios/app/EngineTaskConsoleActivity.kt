@@ -47,10 +47,20 @@ class EngineTaskConsoleActivity : ComponentActivity() {
         val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         fun field(hintText:String, value:String="", multi:Boolean=false):EditText {
             return EditText(this).apply {
-                hint=hintText; setText(value); textSize=14f; setTextColor(0xFFF1F5FF.toInt())
+                hint=hintText
+                val prefKey="form:"+hintText
+                setText(prefs.getString(prefKey,value) ?: value)
+                textSize=14f; setTextColor(0xFFF1F5FF.toInt())
                 setHintTextColor(0xFF8C9BB5.toInt())
                 setPadding(dp(12),dp(10),dp(12),dp(10))
                 setBackgroundColor(0xFF17243A.toInt())
+                addTextChangedListener(object: android.text.TextWatcher {
+                    override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+                        prefs.edit().putString(prefKey,s?.toString().orEmpty()).apply()
+                    }
+                    override fun afterTextChanged(s:android.text.Editable?) {}
+                })
                 if(multi){minLines=3; maxLines=6}
                 else {isSingleLine=true}
                 body.addView(this,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
@@ -63,7 +73,11 @@ class EngineTaskConsoleActivity : ComponentActivity() {
         failureText=field("Неудача: точный текст или фрагмент URL", "TASK_FAILED")
         consent=CheckBox(this).apply {
             text="Разрешаю передавать структуру открытой страницы AI-модели для планирования и выполнения"
+            isChecked=prefs.getBoolean("allow_page_context_to_llm",false)
             setTextColor(0xFFFFD18B.toInt()); textSize=12f
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("allow_page_context_to_llm",checked).apply()
+            }
         }
         body.addView(consent)
         body.addView(TextView(this).apply {
