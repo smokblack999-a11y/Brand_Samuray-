@@ -1,5 +1,4 @@
 <resources>
-
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>
@@ -8,4 +7,10 @@
         <item name="android:windowBackground">@color/samurai_black</item>
     </style>
 
+    <style name="SamuraiSplashTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/samurai_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/samurai_splash_mark</item>
+        <item name="windowSplashScreenAnimationDuration">650</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
 </resources>
