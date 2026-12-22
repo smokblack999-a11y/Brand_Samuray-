@@ -2,6 +2,7 @@ package com.samuraios.app
 
 import android.app.AlertDialog
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -67,7 +68,19 @@ class EngineTaskConsoleActivity : ComponentActivity() {
             }
         }
         name=field("Название задачи", "Новая задача")
-        goal=field("Цель обычным языком (не менее 10 символов)", "", true)
+        goal=field("Цель обычным языком (не менее 10 символов)", getSharedPreferences("samurai_launcher",0).getString("voice_draft","") ?: "", true)
+        body.addView(Button(this).apply {
+            text="🎙 ГОЛОСОВОЙ ВВОД ЦЕЛИ"; isAllCaps=false
+            setOnClickListener {
+                val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT,"Продиктуйте цель задачи")
+                }
+                try { startActivityForResult(intent,7201) }
+                catch(_:Exception) { Toast.makeText(this@EngineTaskConsoleActivity,"Нет доступного сервиса распознавания речи",Toast.LENGTH_LONG).show() }
+            }
+        })
         startUrl=field("Начальный HTTPS URL")
         successText=field("Успех: точный текст или фрагмент URL", "TASK_DONE")
         failureText=field("Неудача: точный текст или фрагмент URL", "TASK_FAILED")
@@ -192,6 +205,17 @@ class EngineTaskConsoleActivity : ComponentActivity() {
             val task=JSONObject(call("GET","/api/tasks/$id"))
             val events=call("GET","/api/tasks/$id/events")
             "TASK\n"+task.toString(2)+"\n\nEVENTS\n"+events
+        }
+    }
+    @Deprecated("Deprecated by Android; retained for speech recognition result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==7201 && resultCode==RESULT_OK) {
+            val spoken=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if(spoken.isNotBlank()) {
+                goal.setText(spoken)
+                getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",spoken).apply()
+            }
         }
     }
     override fun onDestroy(){io.shutdownNow();super.onDestroy()}
