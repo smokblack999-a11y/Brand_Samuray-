@@ -67,7 +67,7 @@ class LauncherActivity : ComponentActivity() {
         }
         val uri=data?.data ?: return
         runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        val key=if(requestCode==7101)"wallpaper_uri" else "logo_uri"
+        val key=when(requestCode){7101->"wallpaper_uri";7104->"home_cover_uri";else->"logo_uri"}
         getSharedPreferences("samurai_launcher",0).edit().putString(key,uri.toString()).apply()
         render()
     }
@@ -159,7 +159,7 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME" to s("ГЛАВНАЯ","HOME"),"ENGINE" to s("ДВИЖОК","ENGINE"),"DEVICE" to s("УСТРОЙСТВО","DEVICE"),"STYLE" to s("СТИЛЬ","STYLE")).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE")),"STYLE" to (glyph("style")+"  "+s("СТИЛЬ","STYLE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
@@ -169,12 +169,14 @@ class LauncherActivity : ComponentActivity() {
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
         val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);if(fn!=null)setOnClickListener{fn()}}
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        row.addView(txt(title,16f,p.text,true),LinearLayout.LayoutParams(0,-2,1f));row.addView(txt(tag,9f,p.accent,true));box.addView(row)
+        row.addView(txt(glyph("card")+"  "+title,16f,p.text,true),LinearLayout.LayoutParams(0,-2,1f));row.addView(txt(tag,9f,p.accent,true));box.addView(row)
         box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0)})
         content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
     }
     private fun homePage(){
-        val p=c();heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
+        val p=c()
+        homeSplash()
+        heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
         val voiceTitle=txt(s("ГОЛОСОВОЙ ВВОД","VOICE INPUT"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(7))}
         content.addView(voiceTitle)
         val voiceInput=EditText(this).apply {
@@ -241,7 +243,9 @@ class LauncherActivity : ComponentActivity() {
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
         content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ШРИФТЫ · ВЫБРАТЬ СТИЛЬ","FONTS · CHOOSE STYLE")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ШРИФТЫ · ПРЕДПРОСМОТР","FONTS · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON SET · CHOOSE")){iconDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ОБЛОЖКА ГЛАВНОГО ЭКРАНА","HOME SCREEN COVER")){pickImage(7104)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
