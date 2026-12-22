@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -54,6 +55,15 @@ class LauncherActivity : ComponentActivity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if(resultCode!=RESULT_OK) return
+        if(requestCode==7103) {
+            val spoken=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if(spoken.isNotBlank()) {
+                getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",spoken).apply()
+                toast(s("Распознано и сохранено в черновик","Recognized and saved to draft"))
+                if(page=="HOME") render()
+            } else toast(s("Речь не распознана","Speech was not recognized"))
+            return
+        }
         val uri=data?.data ?: return
         runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val key=if(requestCode==7101)"wallpaper_uri" else "logo_uri"
@@ -71,7 +81,20 @@ class LauncherActivity : ComponentActivity() {
     private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
-    private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD)}
+    private fun selectedTypeface():Typeface {
+        val family=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
+        return when(family) {
+            "SANS" -> Typeface.create("sans-serif",Typeface.NORMAL)
+            "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
+            "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
+            "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
+            "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
+            "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
+            else -> Typeface.DEFAULT
+        }
+    }
+    private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
     private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onDestroy(){io.shutdownNow();super.onDestroy()}
@@ -109,6 +132,31 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun homePage(){
         val p=c();heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
+        val voiceTitle=txt(s("ГОЛОСОВОЙ ВВОД","VOICE INPUT"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(7))}
+        content.addView(voiceTitle)
+        val voiceInput=EditText(this).apply {
+            hint=s("Скажите или введите команду...","Speak or type a command...")
+            setText(getSharedPreferences("samurai_launcher",0).getString("voice_draft",""))
+            setTextColor(p.text);setHintTextColor(p.muted);textSize=14f;minLines=2;maxLines=4
+            setPadding(dp(12),dp(10),dp(12),dp(10));background=bg(p.panel,p.raised)
+            addTextChangedListener(object:android.text.TextWatcher {
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",s?.toString().orEmpty()).apply() }
+                override fun afterTextChanged(s:android.text.Editable?) {}
+            })
+        }
+        content.addView(voiceInput,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        val voiceActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        voiceActions.addView(button(s("🎙 ГОВОРИТЬ","🎙 SPEAK")) {
+            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")"ru-RU" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_PROMPT,s("Скажите команду","Speak your command"))
+            }
+            try { startActivityForResult(intent,7103) } catch(_:Exception) { toast(s("На устройстве нет доступного сервиса распознавания речи","No speech recognition service is available")) }
+        },LinearLayout.LayoutParams(0,dp(45),1f).apply{marginEnd=dp(6)})
+        voiceActions.addView(button(s("ОЧИСТИТЬ","CLEAR")) { voiceInput.setText("");getSharedPreferences("samurai_launcher",0).edit().remove("voice_draft").apply() },LinearLayout.LayoutParams(0,dp(45),1f))
+        content.addView(voiceActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
         val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(17));background=bg(p.raised,p.accent)}
         hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt(s("Думай. Проверяй. Выполняй.","Think. Verify. Execute."),22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
         hero.addView(txt(s("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.","Statuses come from Engine API. The interface does not fake server state."),12f,p.muted))
@@ -150,6 +198,7 @@ class LauncherActivity : ComponentActivity() {
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
         content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ШРИФТЫ · ВЫБРАТЬ СТИЛЬ","FONTS · CHOOSE STYLE")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
         content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
@@ -159,6 +208,25 @@ class LauncherActivity : ComponentActivity() {
     private fun nicknameDialog(){
         val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
         AlertDialog.Builder(this).setTitle(s("Имя лаунчера","Launcher name")).setView(input).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->getSharedPreferences("samurai_launcher",0).edit().putString("nickname",input.text.toString().trim().take(24).ifBlank{"SAMURAI"}).apply();render()}.show()
+    }
+    private fun fontDialog(){
+        val choices=listOf(
+            "DEFAULT" to s("Стандартный · нейтральный","Default · neutral"),
+            "SANS" to s("Современный · Sans","Modern · Sans"),
+            "SANS_MEDIUM" to s("Плотный · Medium","Strong · Medium"),
+            "CONDENSED" to s("Компактный · Condensed","Compact · Condensed"),
+            "SERIF" to s("Классический · Serif","Classic · Serif"),
+            "MONOSPACE" to s("Технический · Mono","Technical · Mono"),
+            "CASUAL" to s("Неформальный · Casual","Casual · Casual"),
+            "CURSIVE" to s("Рукописный · Cursive","Handwritten · Cursive")
+        )
+        val current=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
+        val labels=choices.map{it.second}.toTypedArray()
+        val selected=choices.indexOfFirst{it.first==current}.coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(s("Выбрать шрифт","Choose font")).setSingleChoiceItems(labels,selected){dialog,which->
+            getSharedPreferences("samurai_launcher",0).edit().putString("font_family",choices[which].first).apply()
+            dialog.dismiss();render()
+        }.setNegativeButton(s("Закрыть","Close"),null).show()
     }
     private fun paletteDialog(){
         val prefs=getSharedPreferences("samurai_launcher",0)
