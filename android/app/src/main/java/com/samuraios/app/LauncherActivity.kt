@@ -90,6 +90,7 @@ class LauncherActivity : ComponentActivity() {
         card("CONNECTION",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
         content.addView(button(s("НАСТРОИТЬ URL И API TOKEN","CONFIGURE ENGINE URL + API TOKEN")){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
         content.addView(button(s("ОБНОВИТЬ ДВИЖОК И ЗАДАЧИ","REFRESH ENGINE + TASKS")){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
+        content.addView(button(s("КОНСОЛЬ ЗАДАЧ · СОЗДАТЬ / ПЛАН / ЗАПУСК","TASK CONSOLE · CREATE / PLAN / RUN")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(49)).apply{bottomMargin=dp(12)})
         card(s("СОСТОЯНИЕ","HEALTH"),healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
         if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))s("Настроен","Configured") else s("Не настроен","Not configured"),"LIVE");card("BROWSER",health.optString("browser",s("Нет данных","Not reported")),"LIVE")}
         content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
