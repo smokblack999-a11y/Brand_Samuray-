@@ -99,7 +99,9 @@ class EngineTaskConsoleActivity : ComponentActivity() {
     }
     private fun config():EngineConnection {
         val c=EngineConnectionConfig.load(this)
-        require(c.baseUrl.startsWith("https://") && c.apiToken.length>=24) { "Сначала настрой HTTPS URL и API token на вкладке ENGINE." }
+        require(EngineConnectionConfig.isAllowedBaseUrl(c.baseUrl) && c.apiToken.length>=24) {
+            "Сначала настрой HTTPS URL или локальный Engine URL и API token на вкладке ENGINE."
+        }
         return c
     }
     private fun call(method:String,path:String,body:JSONObject?=null):String {
