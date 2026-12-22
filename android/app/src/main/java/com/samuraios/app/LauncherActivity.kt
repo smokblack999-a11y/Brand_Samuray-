@@ -294,6 +294,23 @@ class LauncherActivity : ComponentActivity() {
         dialog.show()
     }
 
+    private fun applySystemIcon(pack:String) {
+        val aliases=listOf(
+            "NEON" to "LauncherIconNeon",
+            "MINIMAL" to "LauncherIconMinimal",
+            "SAMURAI" to "LauncherIconSamurai",
+            "MONO" to "LauncherIconMono"
+        )
+        aliases.forEach { (id,className) ->
+            packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(this,"$packageName.$className"),
+                if(id==pack) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
+        }
+    }
+
     private fun iconDialog(){
         val packs=listOf(
             "NEON" to s("NEON · техно-символы","NEON · techno symbols"),
@@ -306,7 +323,13 @@ class LauncherActivity : ComponentActivity() {
         val labels=packs.map{it.second}.toTypedArray()
         AlertDialog.Builder(this).setTitle(s("Набор иконок лаунчера","Launcher icon set"))
             .setSingleChoiceItems(labels,packs.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
-                prefs.edit().putString("icon_pack",packs[which].first).apply()
+                val selected=packs[which].first
+                runCatching {
+                    applySystemIcon(selected)
+                    prefs.edit().putString("icon_pack",selected).apply()
+                }.onFailure {
+                    toast(s("Не удалось сменить системную иконку: ","Could not change app icon: ")+(it.message ?: ""))
+                }
                 dialog.dismiss();render()
             }.setNegativeButton(s("Закрыть","Close"),null).show()
     }
