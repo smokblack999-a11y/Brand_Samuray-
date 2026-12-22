@@ -72,7 +72,15 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun imageDrawable(key:String):BitmapDrawable? = runCatching {
         val raw=getSharedPreferences("samurai_launcher",0).getString(key,null) ?: return null
-        contentResolver.openInputStream(Uri.parse(raw))?.use { BitmapDrawable(resources,BitmapFactory.decodeStream(it)) }
+        val uri=Uri.parse(raw)
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,bounds)}
+        require(bounds.outWidth>0 && bounds.outHeight>0) { "Invalid image" }
+        var sample=1
+        while(bounds.outWidth/sample>2048 || bounds.outHeight/sample>2048) sample*=2
+        val options=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=android.graphics.Bitmap.Config.RGB_565}
+        val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,options)} ?: return null
+        BitmapDrawable(resources,bitmap)
     }.getOrNull()
     private fun wallpaperBackground():LayerDrawable? {
         val image=imageDrawable("wallpaper_uri") ?: return null
@@ -95,7 +103,7 @@ class LauncherActivity : ComponentActivity() {
         }
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
-    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
+    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onDestroy(){io.shutdownNow();super.onDestroy()}
 
@@ -137,7 +145,7 @@ class LauncherActivity : ComponentActivity() {
         val voiceInput=EditText(this).apply {
             hint=s("Скажите или введите команду...","Speak or type a command...")
             setText(getSharedPreferences("samurai_launcher",0).getString("voice_draft",""))
-            setTextColor(p.text);setHintTextColor(p.muted);textSize=14f;minLines=2;maxLines=4
+            setTextColor(p.text);setHintTextColor(p.muted);textSize=14f;typeface=selectedTypeface();minLines=2;maxLines=4
             setPadding(dp(12),dp(10),dp(12),dp(10));background=bg(p.panel,p.raised)
             addTextChangedListener(object:android.text.TextWatcher {
                 override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
