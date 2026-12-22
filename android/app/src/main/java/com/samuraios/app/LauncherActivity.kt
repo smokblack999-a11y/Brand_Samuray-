@@ -90,18 +90,52 @@ class LauncherActivity : ComponentActivity() {
     private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
-    private fun selectedTypeface():Typeface {
-        val family=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
-        return when(family) {
-            "SANS" -> Typeface.create("sans-serif",Typeface.NORMAL)
-            "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
-            "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
-            "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
-            "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
-            "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
-            "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
-            else -> Typeface.DEFAULT
+    private fun typefaceFor(family:String):Typeface = when(family) {
+        "SANS" -> Typeface.create("sans-serif",Typeface.NORMAL)
+        "SANS_ROUNDED" -> Typeface.create("sans-serif-rounded",Typeface.NORMAL)
+        "SANS_BLACK" -> Typeface.create("sans-serif-black",Typeface.NORMAL)
+        "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
+        "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
+        "SERIF_BOLD" -> Typeface.create("serif",Typeface.BOLD)
+        "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
+        "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
+        "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
+        else -> Typeface.create("sans-serif",Typeface.NORMAL)
+    }
+    private fun selectedTypeface():Typeface =
+        typefaceFor(getSharedPreferences("samurai_launcher",0).getString("font_family","SANS") ?: "SANS")
+
+    private fun glyph(name:String):String {
+        val pack=getSharedPreferences("samurai_launcher",0).getString("icon_pack","NEON")
+        return when(pack) {
+            "MINIMAL" -> when(name){"home"->"⌂";"engine"->"⌘";"device"->"▣";"style"->"◈";else->"◆"}
+            "SAMURAI" -> when(name){"home"->"刀";"engine"->"武";"device"->"忍";"style"->"紋";else->"卍"}
+            "MONO" -> when(name){"home"->"[H]";"engine"->"[E]";"device"->"[D]";"style"->"[S]";else->"[+]"}
+            else -> when(name){"home"->"⌂";"engine"->"⚙";"device"->"▣";"style"->"✦";else->"◆"}
         }
+    }
+
+    private fun homeSplash() {
+        val p=c()
+        val frame=FrameLayout(this).apply { background=bg(p.raised,p.accent); clipToOutline=true }
+        imageDrawable("home_cover_uri")?.let { drawable ->
+            frame.addView(ImageView(this).apply {
+                setImageDrawable(drawable)
+                scaleType=ImageView.ScaleType.CENTER_CROP
+            },FrameLayout.LayoutParams(-1,-1))
+        }
+        frame.addView(View(this).apply { background=ColorDrawable(0x99050A16.toInt()) },FrameLayout.LayoutParams(-1,-1))
+        val overlay=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(18),dp(12),dp(18),dp(12))
+        }
+        overlay.addView(txt(glyph("card")+"  SAMURAI X10",12f,p.accent,true))
+        overlay.addView(txt("COMMAND DECK",25f,p.text,true).apply { setShadowLayer(8f,0f,2f,Color.BLACK) })
+        overlay.addView(txt(s("ДУМАЙ · ПРОВЕРЯЙ · ВЫПОЛНЯЙ","THINK · VERIFY · EXECUTE"),10f,p.text,true))
+        frame.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+        content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
     private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
