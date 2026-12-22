@@ -36,6 +36,7 @@ class LauncherActivity : ComponentActivity() {
         "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
         else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
     }
+    private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD)}
@@ -56,7 +57,7 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME","ENGINE","DEVICE","STYLE").forEach{tab->nav.addView(button(tab){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        listOf("HOME" to s("ГЛАВНАЯ","HOME"),"ENGINE" to s("ДВИЖОК","ENGINE"),"DEVICE" to s("УСТРОЙСТВО","DEVICE"),"STYLE" to s("СТИЛЬ","STYLE")).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
@@ -73,41 +74,41 @@ class LauncherActivity : ComponentActivity() {
     private fun homePage(){
         val p=c();heading("AUTONOMOUS OPERATING SYSTEM","COMMAND\nCENTER","Управление движком, Android и рабочими модулями.")
         val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(17));background=bg(p.raised,p.accent)}
-        hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt("Think. Verify. Execute.",22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
-        hero.addView(txt("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.",12f,p.muted))
-        hero.addView(button("OPEN ENGINE  →"){page="ENGINE";render()},LinearLayout.LayoutParams(-2,dp(45)).apply{topMargin=dp(14)})
+        hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt(s("Думай. Проверяй. Выполняй.","Think. Verify. Execute."),22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
+        hero.addView(txt(s("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.","Statuses come from Engine API. The interface does not fake server state."),12f,p.muted))
+        hero.addView(button(s("ОТКРЫТЬ ДВИЖОК  →","OPEN ENGINE  →")){page="ENGINE";render()},LinearLayout.LayoutParams(-2,dp(45)).apply{topMargin=dp(14)})
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
-        card("AUTONOMOUS ENGINE",healthText,if(health.optBoolean("ok"))"HTTP CHECK" else "UNKNOWN"){page="ENGINE";render()}
+        card(s("АВТОНОМНЫЙ ДВИЖОК","AUTONOMOUS ENGINE"),healthText,if(health.optBoolean("ok"))"HTTP CHECK" else "UNKNOWN"){page="ENGINE";render()}
         val d=DeviceAgentConfig.load(this)
-        card("ANDROID DEVICE AGENT","Endpoint: "+if(d.baseUrl.isBlank())"not configured" else "configured"+" · observe "+if(d.observationsEnabled)"ON" else "OFF"+" · execute "+if(d.executionEnabled)"ON" else "OFF","DEVICE"){page="DEVICE";render()}
-        card("LEGACY TOOLS","Камера, локальная галерея и Telegram из прежнего экрана.","OPEN"){startActivity(Intent(this,MainActivity::class.java))}
+        card(s("АГЕНТ ANDROID","ANDROID DEVICE AGENT"),s("Адрес: ","Endpoint: ")+if(d.baseUrl.isBlank())s("не настроен","not configured") else s("настроен","configured")+ " · "+s("наблюдение ","observe ")+if(d.observationsEnabled)"ON" else "OFF"+" · "+s("команды ","commands ")+if(d.executionEnabled)"ON" else "OFF",s("УСТРОЙСТВО","DEVICE")){page="DEVICE";render()}
+        card(s("СТАРЫЕ ИНСТРУМЕНТЫ","LEGACY TOOLS"),s("Камера, локальная галерея и Telegram из прежнего экрана.","Camera, local gallery and Telegram from the previous screen."),s("ОТКРЫТЬ","OPEN")){startActivity(Intent(this,MainActivity::class.java))}
     }
     private fun enginePage(){
         val p=c();val cfg=EngineConnectionConfig.load(this)
-        heading("RUNTIME / API","ENGINE","Подключение к реальному SAMURAI Autonomous Engine.")
-        card("CONNECTION",if(cfg.baseUrl.isBlank())"HTTPS endpoint не настроен." else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
-        content.addView(button("CONFIGURE ENGINE URL + API TOKEN"){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button("REFRESH ENGINE + TASKS"){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
-        card("HEALTH",healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
-        if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))"Configured" else "Not configured","LIVE");card("BROWSER",health.optString("browser","Not reported"),"LIVE")}
-        content.addView(txt("TASK QUEUE",10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
-        if(cfg.apiToken.isBlank())content.addView(txt("Сохрани основной API token, чтобы загрузить задачи.",13f,p.muted))
-        else if(tasks.length()==0)content.addView(txt("Задачи не загружены или список пуст.",13f,p.muted))
+        heading("RUNTIME / API","ENGINE",s("Подключение к реальному SAMURAI Autonomous Engine.","Connect to the live SAMURAI Autonomous Engine."))
+        card("CONNECTION",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
+        content.addView(button(s("НАСТРОИТЬ URL И API TOKEN","CONFIGURE ENGINE URL + API TOKEN")){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ОБНОВИТЬ ДВИЖОК И ЗАДАЧИ","REFRESH ENGINE + TASKS")){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
+        card(s("СОСТОЯНИЕ","HEALTH"),healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
+        if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))s("Настроен","Configured") else s("Не настроен","Not configured"),"LIVE");card("BROWSER",health.optString("browser",s("Нет данных","Not reported")),"LIVE")}
+        content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
+        if(cfg.apiToken.isBlank())content.addView(txt(s("Сохрани основной API token, чтобы загрузить задачи.","Save the main API token to load tasks."),13f,p.muted))
+        else if(tasks.length()==0)content.addView(txt(s("Задачи не загружены или список пуст.","Tasks are not loaded or the list is empty."),13f,p.muted))
         else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\nStatus: "+t.optString("status"),t.optString("status","?").uppercase())}
     }
     private fun devicePage(){
         val p=c();val d=DeviceAgentConfig.load(this)
-        heading("ANDROID / ACCESSIBILITY","DEVICE AGENT","Отдельный канал устройства. Наблюдение и выполнение независимы.")
-        card("DEVICE ID",d.deviceId,"LOCAL");card("ENGINE",if(d.baseUrl.isBlank())"HTTPS endpoint not configured" else d.baseUrl,"HTTPS")
-        card("OBSERVATION",if(d.observationsEnabled)"Enabled" else "Disabled",if(d.observationsEnabled)"ON" else "OFF")
-        card("COMMAND EXECUTION",if(d.executionEnabled)"Enabled" else "Disabled",if(d.executionEnabled)"ON" else "OFF")
-        content.addView(button("CONFIGURE DEVICE AGENT"){deviceDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button("ANDROID ACCESSIBILITY SETTINGS"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(47)))
-        content.addView(txt("Для первого запуска оставь оба переключателя OFF.",12f,p.muted).apply{setPadding(0,dp(12),0,0)})
+        heading("ANDROID / ACCESSIBILITY",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал устройства. Наблюдение и выполнение независимы.","Separate device channel. Observation and execution are independent."))
+        card("DEVICE ID",d.deviceId,"LOCAL");card("ENGINE",if(d.baseUrl.isBlank())s("HTTPS-адрес не настроен","HTTPS endpoint not configured") else d.baseUrl,"HTTPS")
+        card(s("НАБЛЮДЕНИЕ","OBSERVATION"),if(d.observationsEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.observationsEnabled)"ON" else "OFF")
+        card(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),if(d.executionEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.executionEnabled)"ON" else "OFF")
+        content.addView(button(s("НАСТРОИТЬ АГЕНТ УСТРОЙСТВА","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ","ANDROID ACCESSIBILITY SETTINGS")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(47)))
+        content.addView(txt(s("Для первого запуска оставь оба переключателя OFF.","Keep both switches OFF for the first launch."),12f,p.muted).apply{setPadding(0,dp(12),0,0)})
     }
     private fun stylePage(){
-        val p=c();heading("PERSONALIZATION","VISUAL MODE","Три глубокие цветовые схемы. Выбор сохраняется локально.")
-        listOf("OBSIDIAN" to "Graphite / electric blue","VIOLET" to "Deep violet / cyan","CRIMSON" to "Dark burgundy / red").forEach{(id,desc)->
+        val p=c();heading("PERSONALIZATION",s("ВНЕШНИЙ ВИД","VISUAL MODE"),s("Три глубокие цветовые схемы. Выбор сохраняется локально.","Three deep color themes. Your choice is saved locally."))
+        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red")).forEach{(id,desc)->
             val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
@@ -117,24 +118,24 @@ class LauncherActivity : ComponentActivity() {
         val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
         val token=EditText(this).apply{hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
         form.addView(url);form.addView(token)
-        AlertDialog.Builder(this).setTitle("Engine connection").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->runCatching{EngineConnectionConfig.save(this,EngineConnection(url.text.toString().trim(),token.text.toString()))}.onSuccess{toast("Engine settings saved");refresh();page="ENGINE";render()}.onFailure{toast("Error: "+it.message)}}.show()
+        AlertDialog.Builder(this).setTitle(s("Подключение движка","Engine connection")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{EngineConnectionConfig.save(this,EngineConnection(url.text.toString().trim(),token.text.toString()))}.onSuccess{toast(s("Настройки движка сохранены","Engine settings saved"));refresh();page="ENGINE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
     }
     private fun deviceDialog(){
         val old=DeviceAgentConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
         val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
         val token=EditText(this).apply{hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
-        val observe=Switch(this).apply{text="Send accessibility tree";isChecked=old.observationsEnabled}
-        val execute=Switch(this).apply{text="Receive device commands";isChecked=old.executionEnabled}
-        form.addView(txt("Device token is separate from the main API token.",12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
-        AlertDialog.Builder(this).setTitle("Device Agent").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->runCatching{DeviceAgentConfig.save(this,old.copy(baseUrl=url.text.toString().trim().trimEnd('/'),token=token.text.toString(),observationsEnabled=observe.isChecked,executionEnabled=execute.isChecked))}.onSuccess{toast("Device settings saved");page="DEVICE";render()}.onFailure{toast("Error: "+it.message)}}.show()
+        val observe=Switch(this).apply{text=s("Отправлять дерево интерфейса","Send accessibility tree");isChecked=old.observationsEnabled}
+        val execute=Switch(this).apply{text=s("Получать команды устройства","Receive device commands");isChecked=old.executionEnabled}
+        form.addView(txt(s("Токен устройства отдельный от основного API-токена.","Device token is separate from the main API token."),12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
+        AlertDialog.Builder(this).setTitle(s("Агент устройства","Device Agent")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{DeviceAgentConfig.save(this,old.copy(baseUrl=url.text.toString().trim().trimEnd('/'),token=token.text.toString(),observationsEnabled=observe.isChecked,executionEnabled=execute.isChecked))}.onSuccess{toast(s("Настройки устройства сохранены","Device settings saved"));page="DEVICE";render()}.onFailure{toast("Error: "+it.message)}}.show()
     }
     private fun refresh(){
         val cfg=EngineConnectionConfig.load(this)
-        if(cfg.baseUrl.isBlank()){healthText="ENGINE URL NOT SET";health=JSONObject();tasks=JSONArray();if(::headerStatus.isInitialized)headerStatus.text=healthText;return}
-        healthText="CHECKING ENGINE";if(::headerStatus.isInitialized)headerStatus.text=healthText
+        if(cfg.baseUrl.isBlank()){healthText=s("URL ДВИЖКА НЕ ЗАДАН","ENGINE URL NOT SET");health=JSONObject();tasks=JSONArray();if(::headerStatus.isInitialized)headerStatus.text=healthText;return}
+        healthText=s("ПРОВЕРКА ДВИЖКА","CHECKING ENGINE");if(::headerStatus.isInitialized)headerStatus.text=healthText
         io.execute{
-            var h=JSONObject();var list=JSONArray();var msg="ENGINE UNREACHABLE"
-            try{h=JSONObject(request(cfg.baseUrl,"/api/health",null));msg=if(h.optBoolean("ok"))"ENGINE HTTP OK · v"+h.optString("version","?") else "HEALTH INVALID";if(cfg.apiToken.isNotBlank())list=JSONArray(request(cfg.baseUrl,"/api/tasks",cfg.apiToken))else msg+=" · API TOKEN MISSING"}catch(e:Exception){msg="ENGINE ERROR · "+(e.message?:e.javaClass.simpleName)}
+            var h=JSONObject();var list=JSONArray();var msg=s("ДВИЖОК НЕДОСТУПЕН","ENGINE UNREACHABLE")
+            try{h=JSONObject(request(cfg.baseUrl,"/api/health",null));msg=if(h.optBoolean("ok"))s("ДВИЖОК HTTP OK · v","ENGINE HTTP OK · v")+h.optString("version","?") else s("ОШИБКА СОСТОЯНИЯ","HEALTH INVALID");if(cfg.apiToken.isNotBlank())list=JSONArray(request(cfg.baseUrl,"/api/tasks",cfg.apiToken))else msg+=" · "+s("НЕТ API TOKEN","API TOKEN MISSING")}catch(e:Exception){msg=s("ОШИБКА ДВИЖКА · ","ENGINE ERROR · ")+(e.message?:e.javaClass.simpleName)}
             val fh=h;val fl=list;val fm=msg;main.post{health=fh;tasks=fl;healthText=fm;if(::headerStatus.isInitialized)render()}
         }
     }
