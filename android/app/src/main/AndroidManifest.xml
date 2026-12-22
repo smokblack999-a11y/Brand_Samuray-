@@ -23,7 +23,7 @@
             </intent-filter>
         </activity>
 
-        <activity
+                <activity android:name=".EngineTaskConsoleActivity" android:exported="false" />\n\n        <activity
             android:name=".MainActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
