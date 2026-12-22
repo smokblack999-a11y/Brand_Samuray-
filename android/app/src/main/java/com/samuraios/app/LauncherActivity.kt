@@ -258,23 +258,59 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun fontDialog(){
         val choices=listOf(
-            "DEFAULT" to s("Стандартный · нейтральный","Default · neutral"),
             "SANS" to s("Современный · Sans","Modern · Sans"),
-            "SANS_MEDIUM" to s("Плотный · Medium","Strong · Medium"),
-            "CONDENSED" to s("Компактный · Condensed","Compact · Condensed"),
+            "SANS_ROUNDED" to s("Округлый · Rounded","Rounded · Rounded"),
+            "SANS_BLACK" to s("Массивный · Black","Heavy · Black"),
+            "SANS_MEDIUM" to s("Плотный · Medium","Medium · Medium"),
+            "CONDENSED" to s("Узкий · Condensed","Narrow · Condensed"),
             "SERIF" to s("Классический · Serif","Classic · Serif"),
+            "SERIF_BOLD" to s("Контрастный · Serif Bold","Contrast · Serif Bold"),
             "MONOSPACE" to s("Технический · Mono","Technical · Mono"),
             "CASUAL" to s("Неформальный · Casual","Casual · Casual"),
             "CURSIVE" to s("Рукописный · Cursive","Handwritten · Cursive")
         )
-        val current=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
-        val labels=choices.map{it.second}.toTypedArray()
-        val selected=choices.indexOfFirst{it.first==current}.coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(s("Выбрать шрифт","Choose font")).setSingleChoiceItems(labels,selected){dialog,which->
-            getSharedPreferences("samurai_launcher",0).edit().putString("font_family",choices[which].first).apply()
-            dialog.dismiss();render()
-        }.setNegativeButton(s("Закрыть","Close"),null).show()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val current=prefs.getString("font_family","SANS")
+        val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(6),dp(16),dp(6))}
+        val scroll=ScrollView(this).apply{addView(list)}
+        val dialog=AlertDialog.Builder(this).setTitle(s("Шрифт · живой предпросмотр","Font · live preview")).setView(scroll).setNegativeButton(s("Закрыть","Close"),null).create()
+        choices.forEach { (id,label) ->
+            val item=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+                background=bg(if(id==current)c().raised else c().panel,if(id==current)c().accent else c().raised)
+                setOnClickListener{prefs.edit().putString("font_family",id).apply();dialog.dismiss();render()}
+            }
+            item.addView(txt(label,11f,c().muted,true))
+            item.addView(TextView(this).apply{
+                text="SAMURAI X10  ·  AaБб  012345"
+                textSize=20f
+                setTextColor(c().text)
+                typeface=typefaceFor(id)
+                setPadding(0,dp(5),0,0)
+            })
+            list.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        }
+        dialog.show()
     }
+
+    private fun iconDialog(){
+        val packs=listOf(
+            "NEON" to s("NEON · техно-символы","NEON · techno symbols"),
+            "MINIMAL" to s("MINIMAL · геометрия","MINIMAL · geometry"),
+            "SAMURAI" to s("SAMURAI · японский стиль","SAMURAI · Japanese style"),
+            "MONO" to s("MONO · буквенные метки","MONO · text marks")
+        )
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val current=prefs.getString("icon_pack","NEON")
+        val labels=packs.map{it.second}.toTypedArray()
+        AlertDialog.Builder(this).setTitle(s("Набор иконок лаунчера","Launcher icon set"))
+            .setSingleChoiceItems(labels,packs.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
+                prefs.edit().putString("icon_pack",packs[which].first).apply()
+                dialog.dismiss();render()
+            }.setNegativeButton(s("Закрыть","Close"),null).show()
+    }
+
     private fun paletteDialog(){
         val prefs=getSharedPreferences("samurai_launcher",0)
         val fields=listOf(
