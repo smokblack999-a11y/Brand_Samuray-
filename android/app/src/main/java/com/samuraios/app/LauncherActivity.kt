@@ -314,26 +314,64 @@ class LauncherActivity : ComponentActivity() {
     private fun paletteDialog(){
         val prefs=getSharedPreferences("samurai_launcher",0)
         val fields=listOf(
-            Triple("custom_bg",s("Фон · HEX","Background · HEX"),"#060B17"),
-            Triple("custom_panel",s("Панели · HEX","Panels · HEX"),"#0D1527"),
-            Triple("custom_raised",s("Поднятые элементы · HEX","Raised elements · HEX"),"#141F36"),
-            Triple("custom_accent",s("Акцент · HEX","Accent · HEX"),"#41BEFF"),
-            Triple("custom_text",s("Основной текст · HEX","Primary text · HEX"),"#F0F6FF"),
-            Triple("custom_muted",s("Вторичный текст · HEX","Muted text · HEX"),"#8B9DB8")
+            Triple("custom_bg",s("Фон","Background"),"#060B17"),
+            Triple("custom_panel",s("Панели","Panels"),"#0D1527"),
+            Triple("custom_raised",s("Поднятые элементы","Raised elements"),"#141F36"),
+            Triple("custom_accent",s("Акцент","Accent"),"#41BEFF"),
+            Triple("custom_text",s("Основной текст","Primary text"),"#F0F6FF"),
+            Triple("custom_muted",s("Вторичный текст","Secondary text"),"#8B9DB8")
         )
-        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(4),dp(20),0)}
-        val inputs=fields.map{(key,label,default)->
-            val edit=EditText(this).apply{hint=label;setSingleLine(true);setText(prefs.getString(key,default));inputType=InputType.TYPE_CLASS_TEXT}
-            form.addView(edit);edit
+        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(4),dp(16),0)}
+        val inputs=fields.map{(key,label,fallback)->
+            val color=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(5),0,dp(5))}
+            row.addView(txt(label,11f,c().text,true),LinearLayout.LayoutParams(dp(105),-2))
+            val values=listOf(Color.red(color),Color.green(color),Color.blue(color))
+            val edits=values.mapIndexed{index,value->
+                val edit=EditText(this).apply{
+                    setSingleLine(true)
+                    inputType=InputType.TYPE_CLASS_NUMBER
+                    textSize=14f
+                    gravity=Gravity.CENTER
+                    setText(value.toString())
+                    hint=listOf("R","G","B")[index]
+                    setTextColor(c().text)
+                    setHintTextColor(c().muted)
+                    background=bg(c().raised,c().accent)
+                    setPadding(dp(3),dp(7),dp(3),dp(7))
+                }
+                row.addView(edit,LinearLayout.LayoutParams(0,dp(43),1f).apply{marginStart=dp(4)})
+                edit
+            }
+            form.addView(row)
+            key to edits
         }
         val scroll=ScrollView(this).apply{addView(form)}
-        AlertDialog.Builder(this).setTitle(s("Пользовательская палитра","Custom palette")).setView(scroll).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Применить","Apply")){_,_->
-            runCatching{
-                fields.forEachIndexed{index,item->val value=inputs[index].text.toString().trim();require(value.matches(Regex("#[0-9A-Fa-f]{6}")));Color.parseColor(value);prefs.edit().putString(item.first,value).apply()}
-                prefs.edit().putString("theme","CUSTOM").apply();render()
-            }.onFailure{toast(s("Неверный HEX-код. Формат: #RRGGBB","Invalid HEX. Format: #RRGGBB"))}
-        }.show()
+        val dialog=AlertDialog.Builder(this)
+            .setTitle(s("Палитра · точные значения RGB","Palette · exact RGB values"))
+            .setMessage(s("Введи числа от 0 до 255 для каналов R, G и B. Без ползунков.","Enter values from 0 to 255 for R, G and B channels. No sliders."))
+            .setView(scroll).setNegativeButton(s("Отмена","Cancel"),null)
+            .setPositiveButton(s("Применить","Apply"),null).create()
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                runCatching{
+                    val editor=prefs.edit()
+                    inputs.forEach{(key,edits)->
+                        val rgb=edits.map{it.text.toString().trim().toInt()}
+                        require(rgb.all{it in 0..255})
+                        val color=Color.rgb(rgb[0],rgb[1],rgb[2])
+                        editor.putString(key,String.format("#%06X",0xFFFFFF and color))
+                    }
+                    editor.putString("theme","CUSTOM").apply()
+                    dialog.dismiss();render()
+                }.onFailure{
+                    toast(s("Ошибка: каждое RGB-значение должно быть числом от 0 до 255.","Each RGB value must be a number from 0 to 255."))
+                }
+            }
+        }
+        dialog.show()
     }
+
     private fun engineDialog(){
         val old=EngineConnectionConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
         val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
