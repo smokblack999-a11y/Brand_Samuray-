@@ -28,6 +28,20 @@ class EngineTaskConsoleActivity : ComponentActivity() {
     private lateinit var runButton: Button
     private val prefs by lazy { getSharedPreferences("samurai_task_console", 0) }
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+    private fun selectedTypeface():android.graphics.Typeface {
+        val family=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
+        val base=when(family) {
+            "SANS" -> android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL)
+            "SANS_MEDIUM" -> android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
+            "CONDENSED" -> android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.NORMAL)
+            "SERIF" -> android.graphics.Typeface.create("serif",android.graphics.Typeface.NORMAL)
+            "MONOSPACE" -> android.graphics.Typeface.create("monospace",android.graphics.Typeface.NORMAL)
+            "CASUAL" -> android.graphics.Typeface.create("casual",android.graphics.Typeface.NORMAL)
+            "CURSIVE" -> android.graphics.Typeface.create("cursive",android.graphics.Typeface.NORMAL)
+            else -> android.graphics.Typeface.DEFAULT
+        }
+        return base
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +66,7 @@ class EngineTaskConsoleActivity : ComponentActivity() {
                 hint=hintText
                 val prefKey="form:"+hintText
                 setText(prefs.getString(prefKey,value) ?: value)
-                textSize=14f; setTextColor(0xFFF1F5FF.toInt())
+                textSize=14f; typeface=selectedTypeface(); setTextColor(0xFFF1F5FF.toInt())
                 setHintTextColor(0xFF8C9BB5.toInt())
                 setPadding(dp(12),dp(10),dp(12),dp(10))
                 setBackgroundColor(0xFF17243A.toInt())
@@ -71,7 +85,7 @@ class EngineTaskConsoleActivity : ComponentActivity() {
         name=field("Название задачи", "Новая задача")
         goal=field("Цель обычным языком (не менее 10 символов)", getSharedPreferences("samurai_launcher",0).getString("voice_draft","") ?: "", true)
         body.addView(Button(this).apply {
-            text="🎙 ГОЛОСОВОЙ ВВОД ЦЕЛИ"; isAllCaps=false
+            text="🎙 ГОЛОСОВОЙ ВВОД ЦЕЛИ"; typeface=selectedTypeface(); isAllCaps=false
             setOnClickListener {
                 val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -98,12 +112,12 @@ class EngineTaskConsoleActivity : ComponentActivity() {
             text="По умолчанию будет создан dry-run. Для реального браузерного выполнения нужно отдельное явное согласие. Пароли и токены в текст задачи не вставлять."
             setTextColor(0xFF9EABC1.toInt()); textSize=11f; setPadding(0,dp(5),0,dp(12))
         })
-        createButton=Button(this).apply { text="1 · СОЗДАТЬ ЗАДАЧУ И ПОСТРОИТЬ ПЛАН"; isAllCaps=false }
-        planButton=Button(this).apply { text="2 · ПОВТОРИТЬ ПОСТРОЕНИЕ ПЛАНА"; isAllCaps=false }
-        runButton=Button(this).apply { text="3 · ЗАПУСТИТЬ ВЫПОЛНЕНИЕ"; isAllCaps=false }
+        createButton=Button(this).apply { text="1 · СОЗДАТЬ ЗАДАЧУ И ПОСТРОИТЬ ПЛАН"; typeface=selectedTypeface(); isAllCaps=false }
+        planButton=Button(this).apply { text="2 · ПОВТОРИТЬ ПОСТРОЕНИЕ ПЛАНА"; typeface=selectedTypeface(); isAllCaps=false }
+        runButton=Button(this).apply { text="3 · ЗАПУСТИТЬ ВЫПОЛНЕНИЕ"; typeface=selectedTypeface(); isAllCaps=false }
         body.addView(createButton); body.addView(planButton); body.addView(runButton)
         taskId=field("Task ID (заполняется после создания)",prefs.getString("task_id","") ?: "")
-        body.addView(Button(this).apply { text="ОБНОВИТЬ СТАТУС / СОБЫТИЯ"; isAllCaps=false
+        body.addView(Button(this).apply { text="ОБНОВИТЬ СТАТУС / СОБЫТИЯ"; typeface=selectedTypeface(); isAllCaps=false
             setOnClickListener { inspectTask() } })
         output=TextView(this).apply {
             text="Результаты API появятся здесь."; textSize=12f; setTextColor(0xFFD8E2F3.toInt())
