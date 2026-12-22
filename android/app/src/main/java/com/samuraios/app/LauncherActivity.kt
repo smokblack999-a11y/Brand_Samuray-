@@ -1,0 +1,293 @@
+package com.samuraios.app
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import androidx.activity.ComponentActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+class LauncherActivity : ComponentActivity() {
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var content: LinearLayout
+    private lateinit var headerStatus: TextView
+    private var page = "HOME"
+    private var health = JSONObject()
+    private var tasks = JSONArray()
+    private var healthText = "ENGINE NOT CHECKED"
+
+    private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
+    private fun c(): C {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        return when (prefs.getString("theme","OBSIDIAN")) {
+            "VIOLET" -> C(Color.rgb(12,8,25),Color.rgb(25,16,43),Color.rgb(39,24,62),Color.rgb(180,125,255),Color.rgb(247,242,255),Color.rgb(160,147,181))
+            "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
+            "CUSTOM" -> C(colorPref("custom_bg","#060B17"),colorPref("custom_panel","#0D1527"),colorPref("custom_raised","#141F36"),colorPref("custom_accent","#41BEFF"),colorPref("custom_text","#F0F6FF"),colorPref("custom_muted","#8B9DB8"))
+            else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
+        }
+    }
+    private fun colorPref(key:String,fallback:String):Int = runCatching { Color.parseColor(getSharedPreferences("samurai_launcher",0).getString(key,fallback)) }.getOrDefault(Color.parseColor(fallback))
+    private fun pickImage(request:Int) {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="image/*"; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }
+        startActivityForResult(intent,request)
+    }
+    @Deprecated("Deprecated by Android; retained for broad API compatibility")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK) return
+        if(requestCode==7103) {
+            val spoken=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if(spoken.isNotBlank()) {
+                getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",spoken).apply()
+                toast(s("Распознано и сохранено в черновик","Recognized and saved to draft"))
+                if(page=="HOME") render()
+            } else toast(s("Речь не распознана","Speech was not recognized"))
+            return
+        }
+        val uri=data?.data ?: return
+        runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val key=if(requestCode==7101)"wallpaper_uri" else "logo_uri"
+        getSharedPreferences("samurai_launcher",0).edit().putString(key,uri.toString()).apply()
+        render()
+    }
+    private fun imageDrawable(key:String):BitmapDrawable? = runCatching {
+        val raw=getSharedPreferences("samurai_launcher",0).getString(key,null) ?: return null
+        val uri=Uri.parse(raw)
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,bounds)}
+        require(bounds.outWidth>0 && bounds.outHeight>0) { "Invalid image" }
+        var sample=1
+        while(bounds.outWidth/sample>2048 || bounds.outHeight/sample>2048) sample*=2
+        val options=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=android.graphics.Bitmap.Config.RGB_565}
+        val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it,null,options)} ?: return null
+        BitmapDrawable(resources,bitmap)
+    }.getOrNull()
+    private fun wallpaperBackground():LayerDrawable? {
+        val image=imageDrawable("wallpaper_uri") ?: return null
+        return LayerDrawable(arrayOf(image,ColorDrawable(0xB8080E1B.toInt())))
+    }
+    private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
+    private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
+    private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
+    private fun selectedTypeface():Typeface {
+        val family=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
+        return when(family) {
+            "SANS" -> Typeface.create("sans-serif",Typeface.NORMAL)
+            "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
+            "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
+            "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
+            "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
+            "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
+            else -> Typeface.DEFAULT
+        }
+    }
+    private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
+    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
+    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
+    override fun onDestroy(){io.shutdownNow();super.onDestroy()}
+
+    private fun render(){
+        val p=c()
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(9));setBackground(wallpaperBackground() ?: ColorDrawable(p.bg))}
+        val head=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val logo=imageDrawable("logo_uri")
+        if(logo!=null) head.addView(ImageView(this).apply{setImageDrawable(logo);scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(p.raised,p.accent);clipToOutline=true},LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(10)})
+        val brand=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        val nick=getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI").orEmpty().ifBlank{"SAMURAI"}
+        brand.addView(txt(nick,22f,p.text,true));brand.addView(txt("X10  /  COMMAND DECK",10f,p.accent,true))
+        head.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
+        headerStatus=txt(healthText,9f,p.muted,true);head.addView(headerStatus)
+        head.addView(button(getSharedPreferences("samurai_launcher",0).getString("language","RU")!!){val prefs=getSharedPreferences("samurai_launcher",0);prefs.edit().putString("language",if(prefs.getString("language","RU")=="RU")"EN" else "RU").apply();render()},LinearLayout.LayoutParams(dp(48),dp(40)).apply{marginStart=dp(8)})
+        root.addView(head)
+        root.addView(View(this).apply{setBackgroundColor(p.raised)},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(14);bottomMargin=dp(14)})
+        content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
+        val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        listOf("HOME" to s("ГЛАВНАЯ","HOME"),"ENGINE" to s("ДВИЖОК","ENGINE"),"DEVICE" to s("УСТРОЙСТВО","DEVICE"),"STYLE" to s("СТИЛЬ","STYLE")).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        root.addView(nav);setContentView(root)
+        when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
+    }
+    private fun heading(k:String,t:String,d:String){
+        val p=c();content.addView(txt(k,10f,p.accent,true));content.addView(txt(t,31f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))});content.addView(txt(d,13f,p.muted).apply{setPadding(0,0,0,dp(17))})
+    }
+    private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
+        val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);if(fn!=null)setOnClickListener{fn()}}
+        val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        row.addView(txt(title,16f,p.text,true),LinearLayout.LayoutParams(0,-2,1f));row.addView(txt(tag,9f,p.accent,true));box.addView(row)
+        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0)})
+        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+    }
+    private fun homePage(){
+        val p=c();heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
+        val voiceTitle=txt(s("ГОЛОСОВОЙ ВВОД","VOICE INPUT"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(7))}
+        content.addView(voiceTitle)
+        val voiceInput=EditText(this).apply {
+            hint=s("Скажите или введите команду...","Speak or type a command...")
+            setText(getSharedPreferences("samurai_launcher",0).getString("voice_draft",""))
+            setTextColor(p.text);setHintTextColor(p.muted);textSize=14f;typeface=selectedTypeface();minLines=2;maxLines=4
+            setPadding(dp(12),dp(10),dp(12),dp(10));background=bg(p.panel,p.raised)
+            addTextChangedListener(object:android.text.TextWatcher {
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",s?.toString().orEmpty()).apply() }
+                override fun afterTextChanged(s:android.text.Editable?) {}
+            })
+        }
+        content.addView(voiceInput,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        val voiceActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        voiceActions.addView(button(s("🎙 ГОВОРИТЬ","🎙 SPEAK")) {
+            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")"ru-RU" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_PROMPT,s("Скажите команду","Speak your command"))
+            }
+            try { startActivityForResult(intent,7103) } catch(_:Exception) { toast(s("На устройстве нет доступного сервиса распознавания речи","No speech recognition service is available")) }
+        },LinearLayout.LayoutParams(0,dp(45),1f).apply{marginEnd=dp(6)})
+        voiceActions.addView(button(s("ОЧИСТИТЬ","CLEAR")) { voiceInput.setText("");getSharedPreferences("samurai_launcher",0).edit().remove("voice_draft").apply() },LinearLayout.LayoutParams(0,dp(45),1f))
+        content.addView(voiceActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+        val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(17));background=bg(p.raised,p.accent)}
+        hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt(s("Думай. Проверяй. Выполняй.","Think. Verify. Execute."),22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
+        hero.addView(txt(s("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.","Statuses come from Engine API. The interface does not fake server state."),12f,p.muted))
+        hero.addView(button(s("ОТКРЫТЬ ДВИЖОК  →","OPEN ENGINE  →")){page="ENGINE";render()},LinearLayout.LayoutParams(-2,dp(45)).apply{topMargin=dp(14)})
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+        card(s("АВТОНОМНЫЙ ДВИЖОК","AUTONOMOUS ENGINE"),healthText,if(health.optBoolean("ok"))"HTTP CHECK" else "UNKNOWN"){page="ENGINE";render()}
+        val d=DeviceAgentConfig.load(this)
+        card(s("АГЕНТ ANDROID","ANDROID DEVICE AGENT"),s("Адрес: ","Endpoint: ")+if(d.baseUrl.isBlank())s("не настроен","not configured") else s("настроен","configured")+ " · "+s("наблюдение ","observe ")+if(d.observationsEnabled)"ON" else "OFF"+" · "+s("команды ","commands ")+if(d.executionEnabled)"ON" else "OFF",s("УСТРОЙСТВО","DEVICE")){page="DEVICE";render()}
+        card(s("СТАРЫЕ ИНСТРУМЕНТЫ","LEGACY TOOLS"),s("Камера, локальная галерея и Telegram из прежнего экрана.","Camera, local gallery and Telegram from the previous screen."),s("ОТКРЫТЬ","OPEN")){startActivity(Intent(this,MainActivity::class.java))}
+    }
+    private fun enginePage(){
+        val p=c();val cfg=EngineConnectionConfig.load(this)
+        heading("RUNTIME / API","ENGINE",s("Подключение к реальному SAMURAI Autonomous Engine.","Connect to the live SAMURAI Autonomous Engine."))
+        card("CONNECTION",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
+        content.addView(button(s("НАСТРОИТЬ URL И API TOKEN","CONFIGURE ENGINE URL + API TOKEN")){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ОБНОВИТЬ ДВИЖОК И ЗАДАЧИ","REFRESH ENGINE + TASKS")){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
+        content.addView(button(s("КОНСОЛЬ ЗАДАЧ · СОЗДАТЬ / ПЛАН / ЗАПУСК","TASK CONSOLE · CREATE / PLAN / RUN")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(49)).apply{bottomMargin=dp(12)})
+        card(s("СОСТОЯНИЕ","HEALTH"),healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
+        if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))s("Настроен","Configured") else s("Не настроен","Not configured"),"LIVE");card("BROWSER",health.optString("browser",s("Нет данных","Not reported")),"LIVE")}
+        content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
+        if(cfg.apiToken.isBlank())content.addView(txt(s("Сохрани основной API token, чтобы загрузить задачи.","Save the main API token to load tasks."),13f,p.muted))
+        else if(tasks.length()==0)content.addView(txt(s("Задачи не загружены или список пуст.","Tasks are not loaded or the list is empty."),13f,p.muted))
+        else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\n"+s("Статус: ","Status: ")+t.optString("status"),t.optString("status","?").uppercase())}
+    }
+    private fun devicePage(){
+        val p=c();val d=DeviceAgentConfig.load(this)
+        heading("ANDROID / ACCESSIBILITY",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал устройства. Наблюдение и выполнение независимы.","Separate device channel. Observation and execution are independent."))
+        card("DEVICE ID",d.deviceId,"LOCAL");card("ENGINE",if(d.baseUrl.isBlank())s("HTTPS-адрес не настроен","HTTPS endpoint not configured") else d.baseUrl,"HTTPS")
+        card(s("НАБЛЮДЕНИЕ","OBSERVATION"),if(d.observationsEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.observationsEnabled)"ON" else "OFF")
+        card(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),if(d.executionEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.executionEnabled)"ON" else "OFF")
+        content.addView(button(s("НАСТРОИТЬ АГЕНТ УСТРОЙСТВА","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ","ANDROID ACCESSIBILITY SETTINGS")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(47)))
+        content.addView(txt(s("Для первого запуска оставь оба переключателя OFF.","Keep both switches OFF for the first launch."),12f,p.muted).apply{setPadding(0,dp(12),0,0)})
+    }
+    private fun stylePage(){
+        val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
+        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red")).forEach{(id,desc)->
+            val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
+            box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        }
+        content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ШРИФТЫ · ВЫБРАТЬ СТИЛЬ","FONTS · CHOOSE STYLE")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->getSharedPreferences("samurai_launcher",0).edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(46)))
+    }
+    private fun nicknameDialog(){
+        val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
+        AlertDialog.Builder(this).setTitle(s("Имя лаунчера","Launcher name")).setView(input).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->getSharedPreferences("samurai_launcher",0).edit().putString("nickname",input.text.toString().trim().take(24).ifBlank{"SAMURAI"}).apply();render()}.show()
+    }
+    private fun fontDialog(){
+        val choices=listOf(
+            "DEFAULT" to s("Стандартный · нейтральный","Default · neutral"),
+            "SANS" to s("Современный · Sans","Modern · Sans"),
+            "SANS_MEDIUM" to s("Плотный · Medium","Strong · Medium"),
+            "CONDENSED" to s("Компактный · Condensed","Compact · Condensed"),
+            "SERIF" to s("Классический · Serif","Classic · Serif"),
+            "MONOSPACE" to s("Технический · Mono","Technical · Mono"),
+            "CASUAL" to s("Неформальный · Casual","Casual · Casual"),
+            "CURSIVE" to s("Рукописный · Cursive","Handwritten · Cursive")
+        )
+        val current=getSharedPreferences("samurai_launcher",0).getString("font_family","DEFAULT")
+        val labels=choices.map{it.second}.toTypedArray()
+        val selected=choices.indexOfFirst{it.first==current}.coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(s("Выбрать шрифт","Choose font")).setSingleChoiceItems(labels,selected){dialog,which->
+            getSharedPreferences("samurai_launcher",0).edit().putString("font_family",choices[which].first).apply()
+            dialog.dismiss();render()
+        }.setNegativeButton(s("Закрыть","Close"),null).show()
+    }
+    private fun paletteDialog(){
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val fields=listOf(
+            Triple("custom_bg",s("Фон · HEX","Background · HEX"),"#060B17"),
+            Triple("custom_panel",s("Панели · HEX","Panels · HEX"),"#0D1527"),
+            Triple("custom_raised",s("Поднятые элементы · HEX","Raised elements · HEX"),"#141F36"),
+            Triple("custom_accent",s("Акцент · HEX","Accent · HEX"),"#41BEFF"),
+            Triple("custom_text",s("Основной текст · HEX","Primary text · HEX"),"#F0F6FF"),
+            Triple("custom_muted",s("Вторичный текст · HEX","Muted text · HEX"),"#8B9DB8")
+        )
+        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(4),dp(20),0)}
+        val inputs=fields.map{(key,label,default)->
+            val edit=EditText(this).apply{hint=label;setSingleLine(true);setText(prefs.getString(key,default));inputType=InputType.TYPE_CLASS_TEXT}
+            form.addView(edit);edit
+        }
+        val scroll=ScrollView(this).apply{addView(form)}
+        AlertDialog.Builder(this).setTitle(s("Пользовательская палитра","Custom palette")).setView(scroll).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Применить","Apply")){_,_->
+            runCatching{
+                fields.forEachIndexed{index,item->val value=inputs[index].text.toString().trim();require(value.matches(Regex("#[0-9A-Fa-f]{6}")));Color.parseColor(value);prefs.edit().putString(item.first,value).apply()}
+                prefs.edit().putString("theme","CUSTOM").apply();render()
+            }.onFailure{toast(s("Неверный HEX-код. Формат: #RRGGBB","Invalid HEX. Format: #RRGGBB"))}
+        }.show()
+    }
+    private fun engineDialog(){
+        val old=EngineConnectionConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
+        val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+        val token=EditText(this).apply{hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        form.addView(url);form.addView(token)
+        AlertDialog.Builder(this).setTitle(s("Подключение движка","Engine connection")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{EngineConnectionConfig.save(this,EngineConnection(url.text.toString().trim(),token.text.toString()))}.onSuccess{toast(s("Настройки движка сохранены","Engine settings saved"));refresh();page="ENGINE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
+    }
+    private fun deviceDialog(){
+        val old=DeviceAgentConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
+        val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+        val token=EditText(this).apply{hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val observe=Switch(this).apply{text=s("Отправлять дерево интерфейса","Send accessibility tree");isChecked=old.observationsEnabled}
+        val execute=Switch(this).apply{text=s("Получать команды устройства","Receive device commands");isChecked=old.executionEnabled}
+        form.addView(txt(s("Токен устройства отдельный от основного API-токена.","Device token is separate from the main API token."),12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
+        AlertDialog.Builder(this).setTitle(s("Агент устройства","Device Agent")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{DeviceAgentConfig.save(this,old.copy(baseUrl=url.text.toString().trim().trimEnd('/'),token=token.text.toString(),observationsEnabled=observe.isChecked,executionEnabled=execute.isChecked))}.onSuccess{toast(s("Настройки устройства сохранены","Device settings saved"));page="DEVICE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
+    }
+    private fun refresh(){
+        val cfg=EngineConnectionConfig.load(this)
+        if(cfg.baseUrl.isBlank()){healthText=s("URL ДВИЖКА НЕ ЗАДАН","ENGINE URL NOT SET");health=JSONObject();tasks=JSONArray();if(::headerStatus.isInitialized)headerStatus.text=healthText;return}
+        healthText=s("ПРОВЕРКА ДВИЖКА","CHECKING ENGINE");if(::headerStatus.isInitialized)headerStatus.text=healthText
+        io.execute{
+            var h=JSONObject();var list=JSONArray();var msg=s("ДВИЖОК НЕДОСТУПЕН","ENGINE UNREACHABLE")
+            try{h=JSONObject(request(cfg.baseUrl,"/api/health",null));msg=if(h.optBoolean("ok"))s("ДВИЖОК HTTP OK · v","ENGINE HTTP OK · v")+h.optString("version","?") else s("ОШИБКА СОСТОЯНИЯ","HEALTH INVALID");if(cfg.apiToken.isNotBlank())list=JSONArray(request(cfg.baseUrl,"/api/tasks",cfg.apiToken))else msg+=" · "+s("НЕТ API TOKEN","API TOKEN MISSING")}catch(e:Exception){msg=s("ОШИБКА ДВИЖКА · ","ENGINE ERROR · ")+(e.message?:e.javaClass.simpleName)}
+            val fh=h;val fl=list;val fm=msg;main.post{health=fh;tasks=fl;healthText=fm;if(::headerStatus.isInitialized)render()}
+        }
+    }
+    private fun request(base:String,path:String,token:String?):String{
+        val con=(URL(base.trimEnd('/')+path).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=5000;readTimeout=8000;instanceFollowRedirects=false;useCaches=false;setRequestProperty("Accept","application/json");setRequestProperty("Cache-Control","no-store");if(!token.isNullOrBlank())setRequestProperty("Authorization","Bearer "+token)}
+        try{val code=con.responseCode;if(code !in 200..299)throw IllegalStateException("HTTP "+code);return con.inputStream.bufferedReader().use{it.readText()}}finally{con.disconnect()}
+    }
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+}
