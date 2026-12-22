@@ -4,7 +4,12 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,10 +36,37 @@ class LauncherActivity : ComponentActivity() {
     private var healthText = "ENGINE NOT CHECKED"
 
     private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
-    private fun c(): C = when (getSharedPreferences("samurai_launcher",0).getString("theme","OBSIDIAN")) {
-        "VIOLET" -> C(Color.rgb(12,8,25),Color.rgb(25,16,43),Color.rgb(39,24,62),Color.rgb(180,125,255),Color.rgb(247,242,255),Color.rgb(160,147,181))
-        "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
-        else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
+    private fun c(): C {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        return when (prefs.getString("theme","OBSIDIAN")) {
+            "VIOLET" -> C(Color.rgb(12,8,25),Color.rgb(25,16,43),Color.rgb(39,24,62),Color.rgb(180,125,255),Color.rgb(247,242,255),Color.rgb(160,147,181))
+            "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
+            "CUSTOM" -> C(colorPref("custom_bg","#060B17"),colorPref("custom_panel","#0D1527"),colorPref("custom_raised","#141F36"),colorPref("custom_accent","#41BEFF"),colorPref("custom_text","#F0F6FF"),colorPref("custom_muted","#8B9DB8"))
+            else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
+        }
+    }
+    private fun colorPref(key:String,fallback:String):Int = runCatching { Color.parseColor(getSharedPreferences("samurai_launcher",0).getString(key,fallback)) }.getOrDefault(Color.parseColor(fallback))
+    private fun pickImage(request:Int) {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="image/*"; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }
+        startActivityForResult(intent,request)
+    }
+    @Deprecated("Deprecated by Android; retained for broad API compatibility")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK) return
+        val uri=data?.data ?: return
+        runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val key=if(requestCode==7101)"wallpaper_uri" else "logo_uri"
+        getSharedPreferences("samurai_launcher",0).edit().putString(key,uri.toString()).apply()
+        render()
+    }
+    private fun imageDrawable(key:String):BitmapDrawable? = runCatching {
+        val raw=getSharedPreferences("samurai_launcher",0).getString(key,null) ?: return null
+        contentResolver.openInputStream(Uri.parse(raw))?.use { BitmapDrawable(resources,BitmapFactory.decodeStream(it)) }
+    }.getOrNull()
+    private fun wallpaperBackground():LayerDrawable? {
+        val image=imageDrawable("wallpaper_uri") ?: return null
+        return LayerDrawable(arrayOf(image,ColorDrawable(0xB8080E1B.toInt())))
     }
     private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
@@ -46,10 +78,13 @@ class LauncherActivity : ComponentActivity() {
 
     private fun render(){
         val p=c()
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(9));setBackgroundColor(p.bg)}
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(9));setBackground(wallpaperBackground() ?: ColorDrawable(p.bg))}
         val head=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val logo=imageDrawable("logo_uri")
+        if(logo!=null) head.addView(ImageView(this).apply{setImageDrawable(logo);scaleType=ImageView.ScaleType.CENTER_CROP;background=bg(p.raised,p.accent);clipToOutline=true},LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(10)})
         val brand=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        brand.addView(txt("SAMURAI",24f,p.text,true));brand.addView(txt("X10  /  COMMAND DECK",10f,p.accent,true))
+        val nick=getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI").orEmpty().ifBlank{"SAMURAI"}
+        brand.addView(txt(nick,22f,p.text,true));brand.addView(txt("X10  /  COMMAND DECK",10f,p.accent,true))
         head.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
         headerStatus=txt(healthText,9f,p.muted,true);head.addView(headerStatus)
         head.addView(button(getSharedPreferences("samurai_launcher",0).getString("language","RU")!!){val prefs=getSharedPreferences("samurai_launcher",0);prefs.edit().putString("language",if(prefs.getString("language","RU")=="RU")"EN" else "RU").apply();render()},LinearLayout.LayoutParams(dp(48),dp(40)).apply{marginStart=dp(8)})
@@ -109,11 +144,44 @@ class LauncherActivity : ComponentActivity() {
         content.addView(txt(s("Для первого запуска оставь оба переключателя OFF.","Keep both switches OFF for the first launch."),12f,p.muted).apply{setPadding(0,dp(12),0,0)})
     }
     private fun stylePage(){
-        val p=c();heading("PERSONALIZATION",s("ВНЕШНИЙ ВИД","VISUAL MODE"),s("Три глубокие цветовые схемы. Выбор сохраняется локально.","Three deep color themes. Your choice is saved locally."))
+        val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
         listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red")).forEach{(id,desc)->
             val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
+        content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->getSharedPreferences("samurai_launcher",0).edit().clear().apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(46)))
+    }
+    private fun nicknameDialog(){
+        val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
+        AlertDialog.Builder(this).setTitle(s("Имя лаунчера","Launcher name")).setView(input).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->getSharedPreferences("samurai_launcher",0).edit().putString("nickname",input.text.toString().trim().take(24).ifBlank{"SAMURAI"}).apply();render()}.show()
+    }
+    private fun paletteDialog(){
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val fields=listOf(
+            Triple("custom_bg",s("Фон · HEX","Background · HEX"),"#060B17"),
+            Triple("custom_panel",s("Панели · HEX","Panels · HEX"),"#0D1527"),
+            Triple("custom_raised",s("Поднятые элементы · HEX","Raised elements · HEX"),"#141F36"),
+            Triple("custom_accent",s("Акцент · HEX","Accent · HEX"),"#41BEFF"),
+            Triple("custom_text",s("Основной текст · HEX","Primary text · HEX"),"#F0F6FF"),
+            Triple("custom_muted",s("Вторичный текст · HEX","Muted text · HEX"),"#8B9DB8")
+        )
+        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(4),dp(20),0)}
+        val inputs=fields.map{(key,label,default)->
+            val edit=EditText(this).apply{hint=label;setSingleLine(true);setText(prefs.getString(key,default));inputType=InputType.TYPE_CLASS_TEXT}
+            form.addView(edit);edit
+        }
+        val scroll=ScrollView(this).apply{addView(form)}
+        AlertDialog.Builder(this).setTitle(s("Пользовательская палитра","Custom palette")).setView(scroll).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Применить","Apply")){_,_->
+            runCatching{
+                fields.forEachIndexed{index,item->val value=inputs[index].text.toString().trim();require(value.matches(Regex("#[0-9A-Fa-f]{6}")));Color.parseColor(value);prefs.edit().putString(item.first,value).apply()}
+                prefs.edit().putString("theme","CUSTOM").apply();render()
+            }.onFailure{toast(s("Неверный HEX-код. Формат: #RRGGBB","Invalid HEX. Format: #RRGGBB"))}
+        }.show()
     }
     private fun engineDialog(){
         val old=EngineConnectionConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
