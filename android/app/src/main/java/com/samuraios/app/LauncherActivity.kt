@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -104,7 +105,7 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
     private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
+    override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onDestroy(){io.shutdownNow();super.onDestroy()}
 
     private fun render(){
