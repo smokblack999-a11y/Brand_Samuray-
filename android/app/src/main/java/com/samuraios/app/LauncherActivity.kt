@@ -109,10 +109,10 @@ class LauncherActivity : ComponentActivity() {
     private fun glyph(name:String):String {
         val pack=getSharedPreferences("samurai_launcher",0).getString("icon_pack","NEON")
         return when(pack) {
-            "MINIMAL" -> when(name){"home"->"⌂";"engine"->"⌘";"device"->"▣";"style"->"◈";else->"◆"}
-            "SAMURAI" -> when(name){"home"->"刀";"engine"->"武";"device"->"忍";"style"->"紋";else->"卍"}
-            "MONO" -> when(name){"home"->"[H]";"engine"->"[E]";"device"->"[D]";"style"->"[S]";else->"[+]"}
-            else -> when(name){"home"->"⌂";"engine"->"⚙";"device"->"▣";"style"->"✦";else->"◆"}
+            "MINIMAL" -> when(name){"home"->"⌂";"engine"->"⚙";"device"->"▢";"style"->"◇";else->"○"}
+            "SAMURAI" -> when(name){"home"->"⚔";"engine"->"◆";"device"->"◈";"style"->"✥";else->"✦"}
+            "MONO" -> when(name){"home"->"H";"engine"->"E";"device"->"D";"style"->"S";else->"+"}
+            else -> when(name){"home"->"⌂";"engine"->"⛭";"device"->"▣";"style"->"✧";else->"⬡"}
         }
     }
 
@@ -295,104 +295,98 @@ class LauncherActivity : ComponentActivity() {
     }
 
     private fun applySystemIcon(pack:String) {
-        val aliases=listOf(
-            "NEON" to "LauncherIconNeon",
-            "MINIMAL" to "LauncherIconMinimal",
-            "SAMURAI" to "LauncherIconSamurai",
-            "MONO" to "LauncherIconMono"
-        )
-        aliases.forEach { (id,className) ->
-            packageManager.setComponentEnabledSetting(
-                android.content.ComponentName(this,"$packageName.$className"),
-                if(id==pack) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                android.content.pm.PackageManager.DONT_KILL_APP
-            )
+        val aliases=listOf("NEON" to "LauncherIconNeon","MINIMAL" to "LauncherIconMinimal","SAMURAI" to "LauncherIconSamurai","MONO" to "LauncherIconMono")
+        val target=aliases.firstOrNull{it.first==pack} ?: error("Unknown icon pack")
+        val pm=packageManager
+        // Enable target first, then disable other entries.
+        pm.setComponentEnabledSetting(android.content.ComponentName(this,"$packageName.${target.second}"),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP)
+        aliases.filter{it.first!=pack}.forEach { (_,className) ->
+            pm.setComponentEnabledSetting(android.content.ComponentName(this,"$packageName.$className"),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP)
         }
     }
 
     private fun iconDialog(){
-        val packs=listOf(
-            "NEON" to s("NEON · техно-символы","NEON · techno symbols"),
-            "MINIMAL" to s("MINIMAL · геометрия","MINIMAL · geometry"),
-            "SAMURAI" to s("SAMURAI · японский стиль","SAMURAI · Japanese style"),
-            "MONO" to s("MONO · буквенные метки","MONO · text marks")
-        )
+        val packs=listOf("NEON" to "NEON · техно","MINIMAL" to "MINIMAL · геометрия","SAMURAI" to "SAMURAI · боевой знак","MONO" to "MONO · буквы")
         val prefs=getSharedPreferences("samurai_launcher",0)
-        val current=prefs.getString("icon_pack","NEON")
+        val current=prefs.getString("icon_pack","NEON") ?: "NEON"
         val labels=packs.map{it.second}.toTypedArray()
-        AlertDialog.Builder(this).setTitle(s("Набор иконок лаунчера","Launcher icon set"))
+        AlertDialog.Builder(this).setTitle(s("НАБОР ИКОНОК · ВЫБОР","ICON SET · SELECT"))
             .setSingleChoiceItems(labels,packs.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
                 val selected=packs[which].first
-                runCatching {
-                    applySystemIcon(selected)
-                    prefs.edit().putString("icon_pack",selected).apply()
-                }.onFailure {
-                    toast(s("Не удалось сменить системную иконку: ","Could not change app icon: ")+(it.message ?: ""))
+                // Save internal glyph selection independently from launcher icon cache behavior.
+                prefs.edit().putString("icon_pack",selected).apply()
+                runCatching{applySystemIcon(selected)}.onFailure{
+                    toast(s("Внутренние иконки изменены; значок Android не обновился: ","Interface icons changed; Android icon did not refresh: ")+(it.message ?: ""))
                 }
                 dialog.dismiss();render()
-            }.setNegativeButton(s("Закрыть","Close"),null).show()
+            }.setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).show()
     }
 
     private fun paletteDialog(){
-        val prefs=getSharedPreferences("samurai_launcher",0)
         val fields=listOf(
             Triple("custom_bg",s("Фон","Background"),"#060B17"),
             Triple("custom_panel",s("Панели","Panels"),"#0D1527"),
-            Triple("custom_raised",s("Поднятые элементы","Raised elements"),"#141F36"),
+            Triple("custom_raised",s("Карточки и кнопки","Cards and buttons"),"#141F36"),
             Triple("custom_accent",s("Акцент","Accent"),"#41BEFF"),
             Triple("custom_text",s("Основной текст","Primary text"),"#F0F6FF"),
             Triple("custom_muted",s("Вторичный текст","Secondary text"),"#8B9DB8")
         )
-        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(4),dp(16),0)}
-        val inputs=fields.map{(key,label,fallback)->
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        fields.forEach{(key,label,fallback)->
             val color=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
-            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(5),0,dp(5))}
-            row.addView(txt(label,11f,c().text,true),LinearLayout.LayoutParams(dp(105),-2))
-            val values=listOf(Color.red(color),Color.green(color),Color.blue(color))
-            val edits=values.mapIndexed{index,value->
-                val edit=EditText(this).apply{
-                    setSingleLine(true)
-                    inputType=InputType.TYPE_CLASS_NUMBER
-                    textSize=14f
-                    gravity=Gravity.CENTER
-                    setText(value.toString())
-                    hint=listOf("R","G","B")[index]
-                    setTextColor(c().text)
-                    setHintTextColor(c().muted)
-                    background=bg(c().raised,c().accent)
-                    setPadding(dp(3),dp(7),dp(3),dp(7))
-                }
-                row.addView(edit,LinearLayout.LayoutParams(0,dp(43),1f).apply{marginStart=dp(4)})
-                edit
-            }
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(7),0,dp(7))}
+            val swatch=View(this).apply{background=GradientDrawable().apply{shape=GradientDrawable.RECTANGLE;cornerRadius=dp(9).toFloat();setColor(color);setStroke(dp(1),c().muted)}}
+            row.addView(swatch,LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(12)})
+            val names=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            names.addView(txt(label,13f,c().text,true))
+            names.addView(txt(String.format("#%06X",0xFFFFFF and color),10f,c().muted))
+            row.addView(names,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(button(s("ВЫБРАТЬ","PICK")){showColorPicker(key,label,fallback)})
+            row.setOnClickListener{showColorPicker(key,label,fallback)}
             form.addView(row)
-            key to edits
+            form.addView(View(this).apply{setBackgroundColor(c().raised)},LinearLayout.LayoutParams(-1,dp(1)))
         }
-        val scroll=ScrollView(this).apply{addView(form)}
-        val dialog=AlertDialog.Builder(this)
-            .setTitle(s("Палитра · точные значения RGB","Palette · exact RGB values"))
-            .setMessage(s("Введи числа от 0 до 255 для каналов R, G и B. Без ползунков.","Enter values from 0 to 255 for R, G and B channels. No sliders."))
-            .setView(scroll).setNegativeButton(s("Отмена","Cancel"),null)
-            .setPositiveButton(s("Применить","Apply"),null).create()
-        dialog.setOnShowListener{
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                runCatching{
-                    val editor=prefs.edit()
-                    inputs.forEach{(key,edits)->
-                        val rgb=edits.map{it.text.toString().trim().toInt()}
-                        require(rgb.all{it in 0..255})
-                        val color=Color.rgb(rgb[0],rgb[1],rgb[2])
-                        editor.putString(key,String.format("#%06X",0xFFFFFF and color))
-                    }
-                    editor.putString("theme","CUSTOM").apply()
-                    dialog.dismiss();render()
-                }.onFailure{
-                    toast(s("Ошибка: каждое RGB-значение должно быть числом от 0 до 255.","Each RGB value must be a number from 0 to 255."))
-                }
-            }
+        AlertDialog.Builder(this).setTitle(s("ЦВЕТОВАЯ ПАЛИТРА · ПРЕДПРОСМОТР","COLOR PALETTE · LIVE PREVIEW"))
+            .setMessage(s("Выбери цвет визуально. Каждый оттенок можно настроить отдельно.","Choose each color visually and adjust it independently."))
+            .setView(ScrollView(this).apply{addView(form)}).setPositiveButton(s("ГОТОВО","DONE"),null).show()
+    }
+
+    private fun showColorPicker(key:String,label:String,fallback:String){
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val initial=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
+        val hsv=FloatArray(3);Color.colorToHSV(initial,hsv)
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
+        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
+        val hex=txt("",12f,c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(8),0,dp(8))}
+        fun update(){
+            val color=Color.HSVToColor(hsv)
+            preview.background=GradientDrawable().apply{cornerRadius=dp(12).toFloat();setColor(color);setStroke(dp(1),Color.WHITE)}
+            hex.text=String.format("#%06X   RGB %d, %d, %d",0xFFFFFF and color,Color.red(color),Color.green(color),Color.blue(color))
         }
-        dialog.show()
+        panel.addView(preview,LinearLayout.LayoutParams(-1,dp(76)));panel.addView(hex)
+        panel.addView(View(this).apply{background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED)).apply{cornerRadius=dp(5).toFloat()}},LinearLayout.LayoutParams(-1,dp(13)).apply{bottomMargin=dp(3)})
+        fun slider(title:String,maxValue:Int,progress:Int,change:(Int)->Unit){
+            panel.addView(txt(title,11f,c().text,true))
+            val seek=SeekBar(this).apply{max=maxValue;this.progress=progress}
+            seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){change(value);update()}
+                override fun onStartTrackingTouch(bar:SeekBar?){}
+                override fun onStopTrackingTouch(bar:SeekBar?){}
+            })
+            panel.addView(seek,LinearLayout.LayoutParams(-1,dp(38)))
+        }
+        slider(s("ОТТЕНОК · ЦВЕТОВАЯ ШКАЛА","HUE · COLOR SPECTRUM"),360,hsv[0].toInt()){hsv[0]=it.toFloat()}
+        slider(s("НАСЫЩЕННОСТЬ","SATURATION"),100,(hsv[1]*100).toInt()){hsv[1]=it/100f}
+        slider(s("ЯРКОСТЬ","BRIGHTNESS"),100,(hsv[2]*100).toInt()){hsv[2]=it/100f}
+        update()
+        AlertDialog.Builder(this).setTitle(label).setView(ScrollView(this).apply{addView(panel)})
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+            .setPositiveButton(s("ПРИМЕНИТЬ","APPLY")){_,_->
+                val color=Color.HSVToColor(hsv)
+                prefs.edit().putString(key,String.format("#%06X",0xFFFFFF and color)).putString("theme","CUSTOM").apply()
+                render()
+            }.show()
     }
 
     private fun engineDialog(){
