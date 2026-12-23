@@ -107,6 +107,14 @@ test("job, operation and target scope are cryptographically bound", t => {
   assert.equal(gate.inspect().headSequence, 0);
 });
 
+test("approval is bound to the exact optimistic job version", t => {
+  const { gate, makeApproval } = fixture(t);
+  const changed = { ...job, version: job.version + 1 };
+  assert.throws(() => gate.consume({ job: changed, approval: makeApproval() }),
+    { code: "RETRY_APPROVAL_SCOPE_MISMATCH" });
+  assert.equal(gate.inspect().headSequence, 0);
+});
+
 test("only latest confirmed_not_applied decision can be approved", t => {
   const { gate, makeApproval } = fixture(t);
   const changed = { ...job, recoveryDecisions: [{
