@@ -185,7 +185,15 @@ class LauncherActivity : ComponentActivity() {
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
-        val p=c();content.addView(txt(k,10f,p.accent,true));content.addView(txt(t,31f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))});content.addView(txt(d,13f,p.muted).apply{setPadding(0,0,0,dp(17))})
+        val p=c()
+        val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(5),0,dp(17))}
+        val eyebrow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        eyebrow.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(3).toFloat();setColor(p.accent)}},LinearLayout.LayoutParams(dp(3),dp(14)).apply{marginEnd=dp(8)})
+        eyebrow.addView(txt(k.uppercase(),9f,p.accent,true))
+        wrap.addView(eyebrow)
+        wrap.addView(txt(t,29f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))})
+        wrap.addView(txt(d,12f,p.muted))
+        content.addView(wrap)
     }
     private fun semanticIconKind(title:String):DeckDepthIconView.Kind {
         val t=title.uppercase()
@@ -201,17 +209,25 @@ class LauncherActivity : ComponentActivity() {
         }
     }
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
-        val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.accent)};if(fn!=null)setOnClickListener{fn()}}
+        val p=c()
+        val box=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(13),dp(14),dp(13))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{
+                cornerRadius=dp(19).toFloat()
+                setStroke(dp(1),0x334A7180)
+            }
+            if(fn!=null)setOnClickListener{fn()}
+        }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val art=DeckDepthIconView(this,semanticIconKind(title))
-        row.addView(art,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(10)})
+        row.addView(DeckDepthIconView(this,semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        labels.addView(txt(title,16f,p.text,true))
-        labels.addView(txt(tag,9f,p.accent,true).apply{setPadding(0,dp(3),0,0)})
+        labels.addView(txt(title,15f,p.text,true))
+        labels.addView(txt(tag.uppercase(),8f,p.accent,true).apply{setPadding(0,dp(4),0,0)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         box.addView(row)
-        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0);typeface=selectedTypeface()})
-        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
+        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
     }
     private fun homePage(){
         val p=c()
