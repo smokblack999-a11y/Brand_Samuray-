@@ -94,3 +94,83 @@ test("fails closed when an abandoned lock is present", (t) => {
   assert.equal(fs.existsSync(f.file), false);
   assert.equal(fs.existsSync(f.file + ".lock"), true);
 });
+
+test("admits an immutable recovery fingerprint and binds it before running", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  const admissionContext = {
+    schema: "samurai-x10-recovery-admission/v1",
+    admittedAt: "2026-12-23T12:00:00.000Z",
+    operationFingerprint: "sha256:" + "1".repeat(64),
+    targetFingerprint: "sha256:" + "2".repeat(64)
+  };
+  const queued = store.create({ id: "bound", status: "queued", admissionContext });
+  const recoveryContext = {
+    schema: "samurai-x10-recovery-attempt/v1",
+    admittedAt: admissionContext.admittedAt,
+    attemptedAt: "2026-12-23T12:00:01.000Z",
+    operationFingerprint: admissionContext.operationFingerprint,
+    targetFingerprint: admissionContext.targetFingerprint
+  };
+  const running = store.update({ ...queued, status: "running", recoveryContext });
+  assert.equal(running.recoveryContext.operationFingerprint, admissionContext.operationFingerprint);
+  assert.throws(() => store.update({
+    ...running,
+    recoveryContext: { ...recoveryContext, operationFingerprint: "sha256:" + "3".repeat(64) }
+  }), { code: "JOB_RECOVERY_CONTEXT_IMMUTABLE" });
+  assert.throws(() => store.update({
+    ...running,
+    admissionContext: { ...admissionContext, targetFingerprint: "sha256:" + "4".repeat(64) }
+  }), { code: "JOB_ADMISSION_CONTEXT_IMMUTABLE" });
+});
+
+test("rejects post-admission context injection and mismatched attempt fingerprints", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  const queued = store.create({ id: "unbound", status: "queued" });
+  assert.throws(() => store.update({
+    ...queued,
+    status: "running",
+    admissionContext: {
+      schema: "samurai-x10-recovery-admission/v1",
+      admittedAt: "2026-12-23T12:00:00.000Z",
+      operationFingerprint: "sha256:" + "1".repeat(64),
+      targetFingerprint: "sha256:" + "2".repeat(64)
+    }
+  }), { code: "JOB_ADMISSION_CONTEXT_CANNOT_BE_ADDED_AFTER_ADMISSION" });
+
+  const admissionContext = {
+    schema: "samurai-x10-recovery-admission/v1",
+    admittedAt: "2026-12-23T12:00:00.000Z",
+    operationFingerprint: "sha256:" + "1".repeat(64),
+    targetFingerprint: "sha256:" + "2".repeat(64)
+  };
+  const admitted = store.create({ id: "mismatch", status: "queued", admissionContext });
+  assert.throws(() => store.update({
+    ...admitted,
+    status: "running",
+    recoveryContext: {
+      schema: "samurai-x10-recovery-attempt/v1",
+      admittedAt: admissionContext.admittedAt,
+      attemptedAt: "2026-12-23T12:00:01.000Z",
+      operationFingerprint: "sha256:" + "3".repeat(64),
+      targetFingerprint: admissionContext.targetFingerprint
+    }
+  }), { code: "JOB_RECOVERY_CONTEXT_INVALID" });
+});
+
+test("rejects recovery context supplied at initial job creation", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  assert.throws(() => store.create({
+    id: "forged-attempt",
+    status: "queued",
+    recoveryContext: {
+      schema: "samurai-x10-recovery-attempt/v1",
+      admittedAt: "2026-12-23T12:00:00.000Z",
+      attemptedAt: "2026-12-23T12:00:01.000Z",
+      operationFingerprint: "sha256:" + "1".repeat(64),
+      targetFingerprint: "sha256:" + "2".repeat(64)
+    }
+  }), { code: "JOB_RECOVERY_CONTEXT_MUST_BE_CREATED_AT_START" });
+});

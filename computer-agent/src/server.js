@@ -2,21 +2,41 @@
 
 const express = require("express");
 const crypto = require("node:crypto");
+const path = require("node:path");
 const { chromium } = require("playwright");
 const { validateTask } = require("./policy");
 const { inspectAction, inspectResult, isAllowedHost } = require("./firewall");
 const { createJobStore } = require("./job-store");
+const { createAdmissionContext, createAttemptContext, verifyAdmissionContext } = require("./recovery-context");
+const { createEvidenceTrustStore } = require("./evidence-trust-store");
+const { evaluateRecovery } = require("./recovery-governor");
 
 const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb" }));
 
 const API_KEY = String(process.env.COMPUTER_AGENT_API_KEY || "");
+const RECOVERY_OWNER_KEY = String(process.env.COMPUTER_AGENT_RECOVERY_OWNER_KEY || "");
 const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
 const jobStore = createJobStore();
 jobStore.recoverInterrupted();
 const jobControllers = new Map();
+
+function createConfiguredEvidenceTrustStore() {
+  const rawRegistry = String(process.env.COMPUTER_AGENT_EVIDENCE_VERIFIER_REGISTRY || "");
+  if (!rawRegistry) return null;
+  let registry;
+  try { registry = JSON.parse(rawRegistry); }
+  catch { throw Object.assign(new Error("EVIDENCE_VERIFIER_REGISTRY_JSON_INVALID"), { code: "EVIDENCE_VERIFIER_REGISTRY_JSON_INVALID" }); }
+  return createEvidenceTrustStore({
+    registry,
+    ledgerPath: process.env.COMPUTER_AGENT_EVIDENCE_LEDGER ||
+      path.join(__dirname, "..", "data", "evidence-ledger.jsonl")
+  });
+}
+
+const evidenceTrustStore = createConfiguredEvidenceTrustStore();
 
 function persistJob(job) {
   const current = jobStore.get(job.id);
@@ -43,30 +63,84 @@ function persistJob(job) {
 function auth(req, res, next) {
   const supplied = String(req.get("X-API-Key") || "");
   const a = Buffer.from(API_KEY), b = Buffer.from(supplied);
-  if (!API_KEY || a.length !== b.length || !crypto.timingSafeEqual(a,b)) {
-    return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
+  if (!API_KEY || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
   }
   next();
 }
 
-app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.4.0", storage:jobStore.health()}));
+function recoveryOwnerAuth(req, res, next) {
+  if (!RECOVERY_OWNER_KEY) {
+    return res.status(503).json({ ok: false, error: "RECOVERY_OWNER_AUTH_NOT_CONFIGURED" });
+  }
+  const supplied = String(req.get("X-Recovery-Owner-Key") || "");
+  const a = Buffer.from(RECOVERY_OWNER_KEY), b = Buffer.from(supplied);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ ok: false, error: "RECOVERY_OWNER_UNAUTHORIZED" });
+  }
+  next();
+}
 
-app.post("/v1/jobs", auth, async (req,res) => {
+app.get("/health", (_req, res) => res.json({
+  ok: true,
+  service: "SAMURAI Computer Agent",
+  version: "0.5.0",
+  storage: jobStore.health(),
+  recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), retryEnabled: false }
+}));
+
+app.post("/v1/jobs", auth, async (req, res) => {
   let task;
-  try { task = validateTask(req.body); }
-  catch (error) { return res.status(400).json({ok:false,error:error.message}); }
+  let admissionContext;
+  try {
+    task = validateTask(req.body);
+    admissionContext = createAdmissionContext(task);
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error.code || error.message });
+  }
   const id = crypto.randomUUID();
-  const job = { id, status:"queued", createdAt:new Date().toISOString(), result:null };
+  const job = {
+    id,
+    status: "queued",
+    createdAt: admissionContext.admittedAt,
+    admissionContext,
+    result: null
+  };
   const controller = new AbortController();
-  try { Object.assign(job, jobStore.create(job)); } catch (error) { return res.status(503).json({ok:false,error:error.code || "JOB_STORE_UNAVAILABLE"}); }
-  jobControllers.set(id,controller);
-  res.status(202).json({ok:true,job});
-  runJob(job,task,controller.signal).catch(error => {
+  try { Object.assign(job, jobStore.create(job)); }
+  catch (error) { return res.status(503).json({ ok: false, error: error.code || "JOB_STORE_UNAVAILABLE" }); }
+  jobControllers.set(id, controller);
+  res.status(202).json({ ok: true, job });
+  runJob(job, task, controller.signal).catch(error => {
     if (controller.signal.aborted) {
-      job.status = "cancelled";
-      job.result = { error: "JOB_CANCELLED" };
+      if (job.recoveryContext) {
+        job.status = "outcome_unknown";
+        job.result = {
+          error: "JOB_CANCELLED_DURING_ATTEMPT",
+          automaticRetry: false,
+          recovery: "SIGNED_EXTERNAL_EVIDENCE_REQUIRED"
+        };
+      } else {
+        job.status = "cancelled";
+        job.result = { error: "JOB_CANCELLED_BEFORE_ATTEMPT" };
+      }
+    } else if (["PROMPT_INJECTION_SUSPECTED", "HIGH_IMPACT_ACTION_REQUIRES_OWNER",
+      "SENSITIVE_FIELD_OWNER_ONLY", "NAVIGATION_OUTSIDE_ALLOWED_HOSTS"].includes(error.code)) {
+      job.status = "blocked";
+      job.result = { error: error.code, reason: error.message };
+    } else if (job.recoveryContext) {
+      // Once the attempt is durable, an unclassified runtime failure may have
+      // happened after an external request. Preserve uncertainty; never label
+      // it safely failed or retryable.
+      job.status = "outcome_unknown";
+      job.result = {
+        error: error.code || "ATTEMPT_RUNTIME_OUTCOME_UNKNOWN",
+        reason: error.message,
+        automaticRetry: false,
+        recovery: "SIGNED_EXTERNAL_EVIDENCE_REQUIRED"
+      };
     } else {
-      job.status = error.code === "PROMPT_INJECTION_SUSPECTED" || error.code === "HIGH_IMPACT_ACTION_REQUIRES_OWNER" || error.code === "SENSITIVE_FIELD_OWNER_ONLY" ? "blocked" : "failed";
+      job.status = "failed";
       job.result = { error: error.code || error.message, reason: error.message };
     }
     job.finishedAt = new Date().toISOString();
@@ -74,23 +148,77 @@ app.post("/v1/jobs", auth, async (req,res) => {
   }).finally(() => jobControllers.delete(id));
 });
 
-app.delete("/v1/jobs/:id", auth, (req,res) => {
+app.delete("/v1/jobs/:id", auth, (req, res) => {
   const job = jobStore.get(req.params.id);
-  if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
+  if (!job) return res.status(404).json({ ok: false, error: "JOB_NOT_FOUND" });
   const controller = jobControllers.get(req.params.id);
-  if (controller && !controller.signal.aborted && !["completed","failed","blocked","cancelled"].includes(job.status)) {
+  if (controller && !controller.signal.aborted &&
+      !["completed", "failed", "blocked", "cancelled"].includes(job.status)) {
     controller.abort();
     job.status = "cancelling";
     persistJob(job);
-    return res.status(202).json({ok:true,job});
+    return res.status(202).json({ ok: true, job });
   }
-  return res.json({ok:true,job});
+  return res.json({ ok: true, job });
 });
 
-app.get("/v1/jobs/:id", auth, (req,res) => {
+app.get("/v1/jobs/:id", auth, (req, res) => {
   const job = jobStore.get(req.params.id);
-  if (!job) return res.status(404).json({ok:false,error:"JOB_NOT_FOUND"});
-  res.json({ok:true,job});
+  if (!job) return res.status(404).json({ ok: false, error: "JOB_NOT_FOUND" });
+  res.json({ ok: true, job });
+});
+
+/**
+ * Owner-authenticated, decision-only reconciliation endpoint.
+ * The request supplies signed envelopes only; verifier registry and ledger
+ * location are loaded from process configuration, never from request data.
+ */
+app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
+  if (!evidenceTrustStore) {
+    return res.status(503).json({ ok: false, error: "RECOVERY_TRUST_STORE_NOT_CONFIGURED" });
+  }
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
+      Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, "envelopes") ||
+      !Array.isArray(req.body.envelopes)) {
+    return res.status(400).json({ ok: false, error: "RECOVERY_REQUEST_SCHEMA_INVALID" });
+  }
+  const job = jobStore.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "JOB_NOT_FOUND" });
+  let decision;
+  try {
+    decision = evaluateRecovery({
+      job,
+      envelopes: req.body.envelopes,
+      trustStore: evidenceTrustStore
+    });
+  } catch (error) {
+    const status = error.code === "RECOVERY_CONTEXT_MISSING" ||
+      error.code === "RECOVERY_JOB_NOT_OUTCOME_UNKNOWN" ? 409 :
+      error.code && error.code.startsWith("EVIDENCE_LEDGER") ? 503 : 422;
+    return res.status(status).json({ ok: false, error: error.code || "RECOVERY_EVALUATION_FAILED" });
+  }
+
+  try {
+    const history = Array.isArray(job.recoveryDecisions) ? job.recoveryDecisions : [];
+    const updated = jobStore.update({
+      ...job,
+      recoveryDecisions: [...history, decision].slice(-20),
+      recoveryEvaluatedAt: new Date().toISOString()
+    }, { expectedVersion: job.version });
+    return res.json({
+      ok: true,
+      decision,
+      job: {
+        id: updated.id,
+        status: updated.status,
+        version: updated.version,
+        recoveryDecisions: updated.recoveryDecisions
+      }
+    });
+  } catch (error) {
+    const status = error.code === "JOB_VERSION_CONFLICT" ? 409 : 503;
+    return res.status(status).json({ ok: false, error: error.code || "RECOVERY_DECISION_PERSIST_FAILED" });
+  }
 });
 
 function gateError(decision) {
@@ -99,68 +227,77 @@ function gateError(decision) {
   return error;
 }
 
-async function runJob(job,task,signal = null) {
+async function runJob(job, task, signal = null) {
+  if (!job.admissionContext) {
+    throw Object.assign(new Error("RECOVERY_ADMISSION_CONTEXT_REQUIRED"), { code: "RECOVERY_ADMISSION_CONTEXT_REQUIRED" });
+  }
+  verifyAdmissionContext(task, job.admissionContext);
   job.status = "running";
-  // Persist before opening the browser: a restart must not replay this job.
+  job.recoveryContext = createAttemptContext(job.admissionContext);
+  // The attempt context is durably stored before browser launch or any network request.
   persistJob(job);
-  const browser = await chromium.launch({ headless:true });
+
+  const browser = await chromium.launch({ headless: true });
   const abortBrowser = () => { browser.close().catch(() => {}); };
   if (signal?.aborted) abortBrowser();
-  else signal?.addEventListener("abort", abortBrowser, { once:true });
+  else signal?.addEventListener("abort", abortBrowser, { once: true });
   let context;
   try {
     if (signal?.aborted) throw new Error("JOB_CANCELLED");
-    context = await browser.newContext({ acceptDownloads:false, serviceWorkers:"block" });
+    context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
     // Check every browser request, including redirects, navigations and subresources.
-    // This is defense in depth; production still requires network-level egress isolation
-    // to close DNS-rebinding and non-HTTP browser-channel gaps.
-    await context.route("**/*", async (route) => {
+    // Production still requires network-level egress isolation to close DNS-rebinding
+    // and non-HTTP browser-channel gaps.
+    await context.route("**/*", async route => {
       const allowed = await isAllowedHost(route.request().url(), task.allowedHosts);
       if (!allowed) return route.abort("blockedbyclient");
       return route.continue();
     });
     const page = await context.newPage();
     const journal = [];
-    await page.goto(task.url,{waitUntil:"domcontentloaded",timeout:30000});
+    await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 30000 });
     const initialUrl = inspectResult(page.url());
     if (!initialUrl.allowed) throw gateError(initialUrl);
-    journal.push({action:"navigate",url:initialUrl.value,at:new Date().toISOString()});
+    journal.push({ action: "navigate", url: initialUrl.value, at: new Date().toISOString() });
     for (const step of task.steps) {
       if (step.action === "navigate") {
         const next = new URL(step.value, page.url());
-        if (!(await isAllowedHost(next.toString(),task.allowedHosts))) throw new Error("NAVIGATION_OUTSIDE_ALLOWED_HOSTS");
-        await page.goto(next.toString(),{waitUntil:"domcontentloaded",timeout:30000});
+        if (!(await isAllowedHost(next.toString(), task.allowedHosts))) throw new Error("NAVIGATION_OUTSIDE_ALLOWED_HOSTS");
+        await page.goto(next.toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
       } else {
         const locator = page.locator(step.target).first();
-        const element = await locator.evaluate((el) => ({
-          text:(el.innerText || el.textContent || "").slice(0,1000),
-          label:el.getAttribute("aria-label") || "",
-          title:el.getAttribute("title") || "",
-          href:el.getAttribute("href") || "",
-          name:el.getAttribute("name") || "",
-          type:el.getAttribute("type") || ""
+        const element = await locator.evaluate(el => ({
+          text: (el.innerText || el.textContent || "").slice(0, 1000),
+          label: el.getAttribute("aria-label") || "",
+          title: el.getAttribute("title") || "",
+          href: el.getAttribute("href") || "",
+          name: el.getAttribute("name") || "",
+          type: el.getAttribute("type") || ""
         }));
-        const decision = inspectAction({action:step.action,target:step.target,element,taskIntent:task.intent});
+        const decision = inspectAction({ action: step.action, target: step.target, element, taskIntent: task.intent });
         if (!decision.allowed) throw gateError(decision);
         if (step.action === "fill") {
           await locator.fill(String(step.value ?? ""));
         } else if (step.action === "click") {
-          await locator.click({timeout:10000});
+          await locator.click({ timeout: 10000 });
         } else if (step.action === "read") {
-          const raw = await locator.innerText({timeout:10000});
+          const raw = await locator.innerText({ timeout: 10000 });
           const result = inspectResult(raw);
           if (!result.allowed) throw gateError(result);
-          journal.push({action:"read",target:step.target,value:result.value,redactions:result.redactions,at:new Date().toISOString()});
+          journal.push({
+            action: "read", target: step.target, value: result.value,
+            redactions: result.redactions, at: new Date().toISOString()
+          });
         }
       }
-      journal.push({action:step.action,target:step.target || null,at:new Date().toISOString()});
+      journal.push({ action: step.action, target: step.target || null, at: new Date().toISOString() });
     }
     const safeUrl = inspectResult(page.url());
     const safeTitle = inspectResult(await page.title());
     if (!safeUrl.allowed) throw gateError(safeUrl);
     if (!safeTitle.allowed) throw gateError(safeTitle);
     job.status = "completed";
-    job.result = { finalUrl:safeUrl.value, title:safeTitle.value, journal };
+    job.result = { finalUrl: safeUrl.value, title: safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
     persistJob(job);
     await context.close();
@@ -173,6 +310,20 @@ async function runJob(job,task,signal = null) {
 
 if (require.main === module) {
   if (!API_KEY && process.env.NODE_ENV === "production") throw new Error("COMPUTER_AGENT_API_KEY_REQUIRED");
-  app.listen(PORT,HOST,() => console.log(JSON.stringify({event:"computer_agent_listening",host:HOST,port:PORT})));
+  app.listen(PORT, HOST, () => console.log(JSON.stringify({
+    event: "computer_agent_listening",
+    host: HOST,
+    port: PORT,
+    recoveryTrustConfigured: Boolean(evidenceTrustStore)
+  })));
 }
-module.exports = { app, validateTask, runJob, jobStore };
+
+module.exports = {
+  app,
+  validateTask,
+  runJob,
+  jobStore,
+  createAdmissionContext,
+  createAttemptContext,
+  verifyAdmissionContext
+};
