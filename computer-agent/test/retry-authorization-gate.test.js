@@ -140,7 +140,7 @@ test("invalid idempotency basis for write is rejected", t => {
 test("tampered approval signature is rejected before ledger mutation", t => {
   const { gate, makeApproval } = fixture(t);
   const approval = makeApproval();
-  approval.actionClass = "read_only";
+  approval.approvalId = "tampered-approval-id";
   assert.throws(() => gate.consume({ job, approval }), { code: "RETRY_APPROVAL_SIGNATURE_INVALID" });
   assert.equal(gate.inspect().headSequence, 0);
 });
