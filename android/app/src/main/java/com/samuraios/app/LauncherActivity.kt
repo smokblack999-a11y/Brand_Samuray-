@@ -245,6 +245,17 @@ class LauncherActivity : ComponentActivity() {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(25).toFloat();setStroke(dp(1),p.accent)}
             clipToOutline=true
         }
+        // The selected home cover must be rendered on the HOME hero, not only in Appearance Studio.
+        imageDrawable("home_cover_uri")?.let { cover ->
+            hero.addView(ImageView(this).apply {
+                setImageDrawable(cover)
+                scaleType=ImageView.ScaleType.CENTER_CROP
+                contentDescription=s("Обложка главного экрана","Home screen cover")
+            },FrameLayout.LayoutParams(-1,-1))
+            hero.addView(View(this).apply {
+                background=ColorDrawable(0xA9000814.toInt())
+            },FrameLayout.LayoutParams(-1,-1))
+        }
         val glow=View(this).apply{
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0x553ED9CE,0x00101828,0x00000000)).apply{cornerRadius=dp(100).toFloat()}
         }
