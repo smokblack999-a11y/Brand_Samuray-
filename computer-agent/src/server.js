@@ -16,6 +16,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb" }));
 
 const API_KEY = String(process.env.COMPUTER_AGENT_API_KEY || "");
+const RECOVERY_OWNER_KEY = String(process.env.COMPUTER_AGENT_RECOVERY_OWNER_KEY || "");
 const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
 const jobStore = createJobStore();
@@ -68,6 +69,18 @@ function auth(req, res, next) {
   next();
 }
 
+function recoveryOwnerAuth(req, res, next) {
+  if (!RECOVERY_OWNER_KEY) {
+    return res.status(503).json({ ok: false, error: "RECOVERY_OWNER_AUTH_NOT_CONFIGURED" });
+  }
+  const supplied = String(req.get("X-Recovery-Owner-Key") || "");
+  const a = Buffer.from(RECOVERY_OWNER_KEY), b = Buffer.from(supplied);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ ok: false, error: "RECOVERY_OWNER_UNAUTHORIZED" });
+  }
+  next();
+}
+
 app.get("/health", (_req, res) => res.json({
   ok: true,
   service: "SAMURAI Computer Agent",
@@ -111,10 +124,23 @@ app.post("/v1/jobs", auth, async (req, res) => {
         job.status = "cancelled";
         job.result = { error: "JOB_CANCELLED_BEFORE_ATTEMPT" };
       }
+    } else if (["PROMPT_INJECTION_SUSPECTED", "HIGH_IMPACT_ACTION_REQUIRES_OWNER",
+      "SENSITIVE_FIELD_OWNER_ONLY", "NAVIGATION_OUTSIDE_ALLOWED_HOSTS"].includes(error.code)) {
+      job.status = "blocked";
+      job.result = { error: error.code, reason: error.message };
+    } else if (job.recoveryContext) {
+      // Once the attempt is durable, an unclassified runtime failure may have
+      // happened after an external request. Preserve uncertainty; never label
+      // it safely failed or retryable.
+      job.status = "outcome_unknown";
+      job.result = {
+        error: error.code || "ATTEMPT_RUNTIME_OUTCOME_UNKNOWN",
+        reason: error.message,
+        automaticRetry: false,
+        recovery: "SIGNED_EXTERNAL_EVIDENCE_REQUIRED"
+      };
     } else {
-      job.status = error.code === "PROMPT_INJECTION_SUSPECTED" ||
-        error.code === "HIGH_IMPACT_ACTION_REQUIRES_OWNER" ||
-        error.code === "SENSITIVE_FIELD_OWNER_ONLY" ? "blocked" : "failed";
+      job.status = "failed";
       job.result = { error: error.code || error.message, reason: error.message };
     }
     job.finishedAt = new Date().toISOString();
@@ -147,7 +173,7 @@ app.get("/v1/jobs/:id", auth, (req, res) => {
  * The request supplies signed envelopes only; verifier registry and ledger
  * location are loaded from process configuration, never from request data.
  */
-app.post("/v1/jobs/:id/reconcile", auth, (req, res) => {
+app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
   if (!evidenceTrustStore) {
     return res.status(503).json({ ok: false, error: "RECOVERY_TRUST_STORE_NOT_CONFIGURED" });
   }
