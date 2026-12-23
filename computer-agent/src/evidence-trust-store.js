@@ -137,7 +137,9 @@ function validateRegistry(registry) {
     text(verifierId, 128, "EVIDENCE_REGISTRY_INVALID");
     if (!config || typeof config !== "object" || Array.isArray(config)) fail("EVIDENCE_REGISTRY_INVALID");
     const keyId = text(config.keyId, 128, "EVIDENCE_REGISTRY_INVALID");
-    const publicKeyPem = text(config.publicKeyPem, 8192, "EVIDENCE_REGISTRY_INVALID");
+    if (typeof config.publicKeyPem !== "string" || !config.publicKeyPem.trim() ||
+        config.publicKeyPem.length > 8192) fail("EVIDENCE_REGISTRY_INVALID");
+    const publicKeyPem = config.publicKeyPem.trim();
     const allowedMethods = config.allowedMethods;
     if (!Array.isArray(allowedMethods) || allowedMethods.length === 0 ||
         allowedMethods.some(method => typeof method !== "string" || !method.trim() || method.length > 80)) {
