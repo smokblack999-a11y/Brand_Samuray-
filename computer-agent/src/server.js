@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const { validateTask } = require("./policy");
 const { inspectAction, inspectResult, isAllowedHost } = require("./firewall");
 const { createJobStore } = require("./job-store");
-const { createAdmissionContext, createAttemptContext } = require("./recovery-context");
+const { createAdmissionContext, createAttemptContext, verifyAdmissionContext } = require("./recovery-context");
 const { createEvidenceTrustStore } = require("./evidence-trust-store");
 const { evaluateRecovery } = require("./recovery-governor");
 
@@ -231,6 +231,7 @@ async function runJob(job, task, signal = null) {
   if (!job.admissionContext) {
     throw Object.assign(new Error("RECOVERY_ADMISSION_CONTEXT_REQUIRED"), { code: "RECOVERY_ADMISSION_CONTEXT_REQUIRED" });
   }
+  verifyAdmissionContext(task, job.admissionContext);
   job.status = "running";
   job.recoveryContext = createAttemptContext(job.admissionContext);
   // The attempt context is durably stored before browser launch or any network request.
@@ -323,5 +324,6 @@ module.exports = {
   runJob,
   jobStore,
   createAdmissionContext,
-  createAttemptContext
+  createAttemptContext,
+  verifyAdmissionContext
 };
