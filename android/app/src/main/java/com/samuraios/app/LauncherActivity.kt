@@ -312,6 +312,7 @@ class LauncherActivity : ComponentActivity() {
         voiceHeader.addView(txt("VOICE / TEXT",8f,p.muted,true))
         voicePanel.addView(voiceHeader)
         val voiceInput=EditText(this).apply{
+            typeface=selectedTypeface()
             hint=s("Введите команду или используйте голос…","Enter a command or use voice…")
             setText(prefs.getString("voice_draft",""))
             setTextColor(p.text);setHintTextColor(p.muted);textSize=13f;typeface=selectedTypeface();minLines=1;maxLines=3
@@ -559,7 +560,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->prefs.edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("home_cover_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").remove("font_family").remove("icon_pack").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(44)))
     }
     private fun nicknameDialog(){
-        val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
+        val input=EditText(this).apply{typeface=selectedTypeface();setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
         AlertDialog.Builder(this).setTitle(s("Имя лаунчера","Launcher name")).setView(input).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->getSharedPreferences("samurai_launcher",0).edit().putString("nickname",input.text.toString().trim().take(24).ifBlank{"SAMURAI"}).apply();render()}.show()
     }
     private fun fontDialog(){
@@ -659,7 +660,7 @@ class LauncherActivity : ComponentActivity() {
         val initial=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
         val hsv=FloatArray(3);Color.colorToHSV(initial,hsv)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
-        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
+        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");typeface=selectedTypeface();textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
         val hex=txt("",12f,c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(8),0,dp(8))}
         fun update(){
             val color=Color.HSVToColor(hsv)
@@ -693,15 +694,15 @@ class LauncherActivity : ComponentActivity() {
 
     private fun engineDialog(){
         val old=EngineConnectionConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
-        val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
-        val token=EditText(this).apply{hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val url=EditText(this).apply{typeface=selectedTypeface();hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+        val token=EditText(this).apply{typeface=selectedTypeface();hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
         form.addView(url);form.addView(token)
         AlertDialog.Builder(this).setTitle(s("Подключение движка","Engine connection")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{EngineConnectionConfig.save(this,EngineConnection(url.text.toString().trim(),token.text.toString()))}.onSuccess{toast(s("Настройки движка сохранены","Engine settings saved"));refresh();page="ENGINE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
     }
     private fun deviceDialog(){
         val old=DeviceAgentConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
         val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
-        val token=EditText(this).apply{hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val token=EditText(this).apply{typeface=selectedTypeface();hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
         val observe=Switch(this).apply{text=s("Отправлять дерево интерфейса","Send accessibility tree");isChecked=old.observationsEnabled}
         val execute=Switch(this).apply{text=s("Получать команды устройства","Receive device commands");isChecked=old.executionEnabled}
         form.addView(txt(s("Токен устройства отдельный от основного API-токена.","Device token is separate from the main API token."),12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
