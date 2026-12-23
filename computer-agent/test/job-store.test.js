@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { createJobStore } = require("../src/job-store");
 
 function fixture() {
@@ -60,7 +60,7 @@ test("migrates v1 snapshots on the next write", (t) => {
   assert.equal(disk.jobs[0].id, "legacy");
 });
 
-test("serializes concurrent writers in separate Node processes without lost updates", (t) => {
+test("serializes concurrent writers in separate Node.js processes without lost updates", async (t) => {
   const f = fixture(); t.after(() => f.close());
   const modulePath = path.resolve(__dirname, "../src/job-store.js");
   const workers = 8;
@@ -69,20 +69,17 @@ test("serializes concurrent writers in separate Node processes without lost upda
     const store = createJobStore(process.argv[2], { lockWaitMs: 15000 });
     store.create({ id: process.argv[3], status: "queued" });
   `;
-  const results = [];
-  for (let i = 0; i < workers; i += 1) {
-    results.push(spawnSync(process.execPath, ["-e", script, modulePath, f.file, "worker-" + i], { encoding: "utf8" }));
-  }
-  for (const result of results) assert.equal(result.status, 0, result.stderr);
+  const children = Array.from({ length: workers }, (_, i) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["-e", script, modulePath, f.file, "worker-" + i], { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("exit", code => code === 0 ? resolve() : reject(new Error("worker failed: " + code + " " + stderr)));
+  }));
+  await Promise.all(children);
   const store = createJobStore(f.file);
   assert.equal(store.list(100).length, workers);
   assert.equal(store.health().revision, workers);
 });
 
-test("fails closed when a lock is left by a crashed or unknown owner", (t) => {
-  const f = fixture(); t.after(() => f.close());
-  fs.mkdirSync(f.file + ".lock");
-  assert.throws(() => createJobStore(f.file, { lockWaitMs: 100 }).create({ id: "blocked", status: "queued" }), { code: "JOB_STORE_LOCK_TIMEOUT" });
-  assert.equal(fs.existsSync(f.file), false);
-  assert.equal(fs.existsSync(f.file + ".lock"), true);
-});

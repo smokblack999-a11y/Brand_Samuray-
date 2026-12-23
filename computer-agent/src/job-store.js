@@ -57,6 +57,7 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     const started = Date.now();
     let acquired = false;
+    let lockToken = null;
     while (!acquired) {
       try {
         fs.mkdirSync(lockDir, { mode: 0o700 });
@@ -67,12 +68,16 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
         };
         const ownerPath = path.join(lockDir, "owner.json");
         fs.writeFileSync(ownerPath, JSON.stringify(owner), { flag: "wx", mode: 0o600 });
+        lockToken = owner.token;
         const fd = fs.openSync(ownerPath, "r");
         try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
         acquired = true;
       } catch (error) {
         if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") {
-          try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
+          try {
+        const owner = JSON.parse(fs.readFileSync(path.join(lockDir, "owner.json"), "utf8"));
+        if (owner.token === lockToken) fs.rmSync(lockDir, { recursive: true, force: true });
+      } catch {}
           throw error;
         }
         if (Date.now() - started >= lockWaitMs) {

@@ -18,6 +18,28 @@ const jobStore = createJobStore();
 jobStore.recoverInterrupted();
 const jobControllers = new Map();
 
+function persistJob(job) {
+  const current = jobStore.get(job.id);
+  if (!current) throw Object.assign(new Error("JOB_NOT_FOUND"), { code: "JOB_NOT_FOUND" });
+  if (current.version !== job.version) {
+    if (["completed", "failed", "blocked", "cancelled", "outcome_unknown"].includes(current.status)) {
+      Object.assign(job, current);
+      return current;
+    }
+    if (current.status === "cancelling" && job.status !== "cancelled") {
+      Object.assign(job, current, {
+        status: "outcome_unknown",
+        result: { error: "CANCELLATION_RACED_WITH_EXECUTION", automaticRetry: false },
+        finishedAt: new Date().toISOString()
+      });
+    } else {
+      job.version = current.version;
+    }
+  }
+  Object.assign(job, jobStore.update(job));
+  return job;
+}
+
 function auth(req, res, next) {
   const supplied = String(req.get("X-API-Key") || "");
   const a = Buffer.from(API_KEY), b = Buffer.from(supplied);
@@ -48,7 +70,7 @@ app.post("/v1/jobs", auth, async (req,res) => {
       job.result = { error: error.code || error.message, reason: error.message };
     }
     job.finishedAt = new Date().toISOString();
-    jobStore.update(job);
+    persistJob(job);
   }).finally(() => jobControllers.delete(id));
 });
 
@@ -59,7 +81,7 @@ app.delete("/v1/jobs/:id", auth, (req,res) => {
   if (controller && !controller.signal.aborted && !["completed","failed","blocked","cancelled"].includes(job.status)) {
     controller.abort();
     job.status = "cancelling";
-    jobStore.update(job);
+    persistJob(job);
     return res.status(202).json({ok:true,job});
   }
   return res.json({ok:true,job});
@@ -80,7 +102,7 @@ function gateError(decision) {
 async function runJob(job,task,signal = null) {
   job.status = "running";
   // Persist before opening the browser: a restart must not replay this job.
-  jobStore.update(job);
+  persistJob(job);
   const browser = await chromium.launch({ headless:true });
   const abortBrowser = () => { browser.close().catch(() => {}); };
   if (signal?.aborted) abortBrowser();
@@ -140,7 +162,7 @@ async function runJob(job,task,signal = null) {
     job.status = "completed";
     job.result = { finalUrl:safeUrl.value, title:safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
-    jobStore.update(job);
+    persistJob(job);
     await context.close();
   } finally {
     signal?.removeEventListener("abort", abortBrowser);
