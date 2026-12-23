@@ -65,6 +65,9 @@ jobs:
           node --check dual-ai/store.js
           node --check dual-ai/engine.js
           node --check agent-control.js
+          node --check engine-auth.js
+          node --check engine-client.js
+          node --check scripts/print-engine-public-key.js
 
       - name: Unit tests
         run: npm test
