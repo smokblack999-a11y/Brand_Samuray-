@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createAdmissionContext, createAttemptContext } = require("../src/recovery-context");
+const { createAdmissionContext, createAttemptContext, verifyAdmissionContext } = require("../src/recovery-context");
 
 const task = Object.freeze({
   url: "https://example.com/start",
@@ -49,4 +49,13 @@ test("invalid timestamps and target scope fail closed", () => {
   assert.throws(() => createAdmissionContext({
     ...task, allowedHosts: ["other.example"]
   }), { code: "RECOVERY_ADMISSION_TARGET_INVALID" });
+});
+
+test("execution plan must still match the immutable admission fingerprint", () => {
+  const admission = createAdmissionContext(task, "2026-12-23T12:00:00.000Z");
+  assert.equal(verifyAdmissionContext(task, admission), true);
+  const altered = { ...task, steps: [{ action: "read", target: "body" }] };
+  assert.throws(() => verifyAdmissionContext(altered, admission), {
+    code: "RECOVERY_ADMISSION_TASK_MISMATCH"
+  });
 });
