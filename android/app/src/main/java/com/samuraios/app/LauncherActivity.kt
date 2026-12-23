@@ -340,28 +340,127 @@ class LauncherActivity : ComponentActivity() {
         content.addView(legacy,LinearLayout.LayoutParams(-1,dp(43)))
     }
     private fun enginePage(){
-        val p=c();val cfg=EngineConnectionConfig.load(this)
-        heading("RUNTIME / API","ENGINE",s("Подключение к реальному SAMURAI Autonomous Engine.","Connect to the live SAMURAI Autonomous Engine."))
-        card("CONNECTION",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
-        content.addView(button(s("НАСТРОИТЬ URL И API TOKEN","CONFIGURE ENGINE URL + API TOKEN")){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("ОБНОВИТЬ ДВИЖОК И ЗАДАЧИ","REFRESH ENGINE + TASKS")){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
-        content.addView(button(s("КОНСОЛЬ ЗАДАЧ · СОЗДАТЬ / ПЛАН / ЗАПУСК","TASK CONSOLE · CREATE / PLAN / RUN")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(49)).apply{bottomMargin=dp(12)})
-        card(s("СОСТОЯНИЕ","HEALTH"),healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
-        if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))s("Настроен","Configured") else s("Не настроен","Not configured"),"LIVE");card("BROWSER",health.optString("browser",s("Нет данных","Not reported")),"LIVE")}
-        content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
-        if(cfg.apiToken.isBlank())content.addView(txt(s("Сохрани основной API token, чтобы загрузить задачи.","Save the main API token to load tasks."),13f,p.muted))
-        else if(tasks.length()==0)content.addView(txt(s("Задачи не загружены или список пуст.","Tasks are not loaded or the list is empty."),13f,p.muted))
-        else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\n"+s("Статус: ","Status: ")+t.optString("status"),t.optString("status","?").uppercase())}
+        val p=c()
+        val cfg=EngineConnectionConfig.load(this)
+        val ready=health.optBoolean("ok")
+        heading("RUNTIME / CONTROL PLANE",s("ЦЕНТР УПРАВЛЕНИЯ","ENGINE CONTROL"),s("Состояние подключения, планировщик, браузер и очередь задач.","Connection health, planner, browser runtime and task queue."))
+
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(16),dp(17),dp(16))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),if(ready)0x8875F0B0.toInt() else 0x554A7180)
+            }
+        }
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        val identity=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        identity.addView(txt("SAMURAI AUTONOMOUS ENGINE",10f,p.accent,true))
+        identity.addView(txt(if(ready)"CONNECTION RESPONDING" else "CONNECTION UNVERIFIED",15f,if(ready)0xFF75F0B0.toInt() else p.text,true).apply{setPadding(0,dp(4),0,0)})
+        top.addView(identity,LinearLayout.LayoutParams(0,-2,1f))
+        hero.addView(top)
+        hero.addView(txt(healthText,11f,p.muted).apply{setPadding(0,dp(12),0,dp(13))})
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        actions.addView(button(s("ПОДКЛЮЧЕНИЕ","CONNECTION")){engineDialog()},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(7)})
+        actions.addView(button(s("ПРОВЕРИТЬ","CHECK")){refresh()},LinearLayout.LayoutParams(0,dp(44),1f))
+        hero.addView(actions)
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+
+        val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun metric(label:String,value:String,detail:String,accent:Int):View{
+            return LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(12),dp(8),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),0x334A7180)}
+                addView(txt(label,8f,p.muted,true))
+                addView(txt(value,17f,accent,true).apply{setPadding(0,dp(5),0,dp(2))})
+                addView(txt(detail,9f,p.muted))
+            }
+        }
+        metrics.addView(metric("PLANNER",if(health.optBoolean("planner_configured"))"READY" else "UNKNOWN",s("Конфигурация","Configuration"),if(health.optBoolean("planner_configured"))p.accent else p.muted),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        metrics.addView(metric("BROWSER",if(health.has("browser"))health.optString("browser").uppercase().take(12) else "UNKNOWN",s("Среда браузера","Browser runtime"),p.accent),LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        heading("ENDPOINT / AUTH",s("ПОДКЛЮЧЕНИЕ","CONNECTION"),s("Токен не отображается. Здесь виден только факт его сохранения.","The token is never displayed; only its stored state is shown."))
+        card("ENGINE ENDPOINT",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,"HTTPS")
+        card("API CREDENTIAL",if(cfg.apiToken.isBlank())s("Токен не сохранён","Token not stored") else s("Токен сохранён локально","Token stored locally"),if(cfg.apiToken.isBlank())"MISSING" else "STORED")
+        content.addView(button(s("ОТКРЫТЬ КОНСОЛЬ ЗАДАЧ  ↗","OPEN TASK CONSOLE  ↗")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(2);bottomMargin=dp(15)})
+
+        heading("TASK PIPELINE",s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),s("Загружено: ","Loaded: ")+tasks.length())
+        if(cfg.apiToken.isBlank()){
+            card(s("ТРЕБУЕТСЯ ДОСТУП","AUTH REQUIRED"),s("Сохрани API token, чтобы запросить список задач.","Save the API token to request the task list."),"BLOCKED")
+        }else if(tasks.length()==0){
+            card(s("ОЧЕРЕДЬ ПУСТА","QUEUE EMPTY"),s("Задачи не загружены или список пуст. Обнови состояние движка.","No tasks loaded or the queue is empty. Refresh engine status."),"0 TASKS")
+        }else{
+            for(i in 0 until minOf(tasks.length(),25)){
+                val task=tasks.optJSONObject(i)?:continue
+                val title=task.optString("name","Untitled").ifBlank{"Untitled"}
+                val id=task.optString("id","—")
+                val state=task.optString("status","unknown").uppercase()
+                val row=LinearLayout(this).apply{
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(13),dp(12),dp(13),dp(12))
+                    background=bg(p.panel,0x334A7180)
+                }
+                row.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(3).toFloat();setColor(p.accent)}},LinearLayout.LayoutParams(dp(3),dp(38)).apply{marginEnd=dp(11)})
+                val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                labels.addView(txt(title,13f,p.text,true))
+                labels.addView(txt("ID: "+id,9f,p.muted).apply{setPadding(0,dp(3),0,0)})
+                row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(txt(state,9f,p.accent,true))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+            }
+        }
     }
     private fun devicePage(){
-        val p=c();val d=DeviceAgentConfig.load(this)
-        heading("ANDROID / ACCESSIBILITY",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал устройства. Наблюдение и выполнение независимы.","Separate device channel. Observation and execution are independent."))
-        card("DEVICE ID",d.deviceId,"LOCAL");card("ENGINE",if(d.baseUrl.isBlank())s("HTTPS-адрес не настроен","HTTPS endpoint not configured") else d.baseUrl,"HTTPS")
-        card(s("НАБЛЮДЕНИЕ","OBSERVATION"),if(d.observationsEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.observationsEnabled)"ON" else "OFF")
-        card(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),if(d.executionEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.executionEnabled)"ON" else "OFF")
-        content.addView(button(s("НАСТРОИТЬ АГЕНТ УСТРОЙСТВА","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ","ANDROID ACCESSIBILITY SETTINGS")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(47)))
-        content.addView(txt(s("Для первого запуска оставь оба переключателя OFF.","Keep both switches OFF for the first launch."),12f,p.muted).apply{setPadding(0,dp(12),0,0)})
+        val p=c()
+        val d=DeviceAgentConfig.load(this)
+        heading("ANDROID / DEVICE BRIDGE",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал связи с Android. Наблюдение и выполнение управляются независимо.","Dedicated Android channel. Observation and command execution are configured independently."))
+
+        val configured=d.baseUrl.isNotBlank()&&d.token.isNotBlank()
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(16),dp(17),dp(16))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),if(configured)p.accent else 0x554A7180)
+            }
+        }
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(12)})
+        val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        labels.addView(txt("ANDROID DEVICE BRIDGE",10f,p.accent,true))
+        labels.addView(txt(if(configured)s("КОНФИГУРАЦИЯ СОХРАНЕНА","CONFIGURATION STORED") else s("ТРЕБУЕТ НАСТРОЙКИ","SETUP REQUIRED"),14f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        top.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+        hero.addView(top)
+        hero.addView(txt(s("ID устройства: ","Device ID: ")+d.deviceId,10f,p.muted).apply{setPadding(0,dp(12),0,dp(12))})
+        hero.addView(button(s("НАСТРОИТЬ DEVICE AGENT","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(45)))
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        heading("PERMISSIONS / CHANNELS",s("КАНАЛЫ УСТРОЙСТВА","DEVICE CHANNELS"),s("Это сохранённые настройки. Они сами по себе не подтверждают активность службы или успешное выполнение команд.","These are saved settings, not proof that the service is active or commands execute successfully."))
+        fun channel(title:String,detail:String,enabled:Boolean,kind:DeckDepthIconView.Kind){
+            val row=LinearLayout(this).apply{
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(13),dp(12),dp(13),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),0x334A7180)}
+            }
+            row.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+            val text=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            text.addView(txt(title,13f,p.text,true))
+            text.addView(txt(detail,10f,p.muted).apply{setPadding(0,dp(3),0,0)})
+            row.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(txt(if(enabled)"ON" else "OFF",10f,if(enabled)p.accent else p.muted,true))
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        channel(s("НАБЛЮДЕНИЕ ИНТЕРФЕЙСА","INTERFACE OBSERVATION"),s("Передача accessibility-дерева","Accessibility tree reporting"),d.observationsEnabled,DeckDepthIconView.Kind.DEVICE)
+        channel(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),s("Получение команд для Android","Receiving Android commands"),d.executionEnabled,DeckDepthIconView.Kind.SHIELD)
+
+        heading("ANDROID ACCESSIBILITY",s("СИСТЕМНЫЙ ДОСТУП","SYSTEM ACCESS"),s("Проверь разрешение службы отдельно в настройках Android.","Verify the accessibility service separately in Android settings."))
+        content.addView(button(s("ОТКРЫТЬ НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ  ↗","OPEN ACCESSIBILITY SETTINGS  ↗")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(9)})
+        content.addView(txt(s("Рекомендация: сначала проверь подключение и доступы. Не включай выполнение команд, пока не проверена безопасность сценариев.","Recommended: verify connectivity and permissions first. Keep command execution disabled until the command flow has been security-tested."),11f,p.muted).apply{setPadding(dp(2),dp(5),dp(2),dp(12))})
     }
     private fun stylePage(){
         val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
