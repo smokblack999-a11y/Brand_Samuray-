@@ -70,10 +70,11 @@ test("conflicting independent evidence halts reconciliation", () => {
 test("rejects stale, future, and pre-attempt observations", () => {
   const result = evaluateReconciliation({
     ...base,
+    attemptedAt: "2026-12-23T10:00:00.000Z",
     observations: [
       evidence("stale", "v1", "applied", { observedAt: "2026-12-23T11:00:00.000Z" }),
       evidence("future", "v2", "applied", { observedAt: "2026-12-23T12:10:00.000Z" }),
-      evidence("early", "v3", "applied", { observedAt: "2026-12-23T11:57:00.000Z" })
+      evidence("early", "v3", "applied", { observedAt: "2026-12-23T09:59:00.000Z" })
     ]
   }, { now });
   assert.equal(result.decision, "ambiguous");
