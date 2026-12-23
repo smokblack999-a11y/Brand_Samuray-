@@ -172,7 +172,7 @@ function evaluateReconciliation(input, options = {}) {
       .sort((a, b) => a.evidenceId.localeCompare(b.evidenceId))))
   };
   audit.decisionId = digest(JSON.stringify(audit));
-  Object.freeze(audit.acceptedEvidenceIds);\n  Object.freeze(audit.rejectedEvidence.forEach(Object.freeze));\n  Object.freeze(audit.rejectedEvidence);\n  Object.freeze(audit);\n  return Object.freeze({ decision, nextAction, retryAuthorized: false, audit });
+  Object.freeze(audit.acceptedEvidenceIds);\n  audit.rejectedEvidence.forEach(item => Object.freeze(item));\n  Object.freeze(audit.rejectedEvidence);\n  Object.freeze(audit);\n  return Object.freeze({ decision, nextAction, retryAuthorized: false, audit });
 }
 
 module.exports = { evaluateReconciliation };
