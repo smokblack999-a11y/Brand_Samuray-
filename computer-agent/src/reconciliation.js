@@ -127,16 +127,27 @@ function evaluateReconciliation(input, options = {}) {
 
   const byVerifier = new Map();
   for (const item of accepted) {
-    // A verifier contributes at most one vote. Multiple records from one
-    // provider cannot manufacture independent corroboration.
-    if (!byVerifier.has(item.verifierId)) byVerifier.set(item.verifierId, item);
+    if (!byVerifier.has(item.verifierId)) byVerifier.set(item.verifierId, []);
+    byVerifier.get(item.verifierId).push(item);
   }
-  const votes = [...byVerifier.values()];
+  const votes = [];
+  const conflictedVerifiers = [];
+  for (const [verifierId, records] of byVerifier) {
+    const verifierStates = new Set(records.map(item => item.state));
+    if (verifierStates.size > 1) {
+      conflictedVerifiers.push(verifierId);
+      continue;
+    }
+    // One configured verifier contributes at most one vote. Prefer its
+    // newest corroborating observation; duplicates never increase quorum.
+    records.sort((a, b) => b.observedAt - a.observedAt);
+    votes.push(records[0]);
+  }
   const states = new Set(votes.map(item => item.state));
 
   let decision;
   let nextAction;
-  if (states.size > 1) {
+  if (conflictedVerifiers.length > 0 || states.size > 1) {
     decision = "conflict";
     nextAction = "halt_and_escalate";
   } else if (votes.length >= minIndependentVerifiers && states.has("applied")) {
@@ -165,6 +176,7 @@ function evaluateReconciliation(input, options = {}) {
     targetFingerprintDigest: digest(targetFingerprint),
     acceptedEvidenceIds,
     acceptedVerifierCount: votes.length,
+    conflictedVerifiers: conflictedVerifiers.sort(),
     rejectedEvidence: rejected,
     evidenceSetDigest: digest(JSON.stringify(votes
       .map(({ evidenceId, verifierId, state, observedAt, method, referenceDigest }) =>
