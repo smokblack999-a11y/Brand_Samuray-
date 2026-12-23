@@ -179,7 +179,7 @@ test("ledger hash-chain corruption fails closed", t => {
     prevHash: "0".repeat(64),
     entry: { approvalId: "forged" },
     hash: "f".repeat(64)
-  }) + "\\n", { mode: 0o600 });
+  }) + "\n", { mode: 0o600 });
   assert.throws(() => gate.inspect(), { code: "RETRY_PERMIT_LEDGER_CHAIN_INVALID" });
 });
 
