@@ -1,6 +1,8 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const ALLOWED_SCOPES = new Set([
   "tasks:create", "tasks:read", "tasks:plan", "tasks:run", "tasks:approve", "tasks:stop"
@@ -11,8 +13,10 @@ function b64url(value) {
 }
 
 function loadPrivateKey(options = {}) {
-  const pem = String(options.privateKeyPem ?? process.env.CORE_ENGINE_ED25519_PRIVATE_KEY ?? "").replace(/\\n/g, "\n").trim();
-  if (!pem) throw new Error("CORE_ENGINE_ED25519_PRIVATE_KEY is not configured");
+  const inline = options.privateKeyPem ?? process.env.CORE_ENGINE_ED25519_PRIVATE_KEY ?? "";
+  const keyFile = process.env.CORE_ENGINE_ED25519_PRIVATE_KEY_FILE || "";
+  const pem = String(inline || (keyFile ? fs.readFileSync(path.resolve(keyFile), "utf8") : "")).replace(/\\n/g, "\n").trim();
+  if (!pem) throw new Error("CORE_ENGINE_ED25519_PRIVATE_KEY or CORE_ENGINE_ED25519_PRIVATE_KEY_FILE is not configured");
   const key = crypto.createPrivateKey(pem);
   if (key.asymmetricKeyType !== "ed25519") throw new Error("Core Engine signing key must be Ed25519");
   return key;
