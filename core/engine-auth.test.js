@@ -41,6 +41,19 @@ test("Core issues EdDSA assertion with bounded TTL and expected audience", () =>
   assert.match(claims.jti, /^[A-Za-z0-9_-]{16,128}$/);
 });
 
+test("approval assertions carry an explicit boolean decision", () => {
+  const { privateKeyPem } = setup();
+  const base = { privateKeyPem, keyId: "core-key-1", now: 1000, scope: "tasks:approve", taskId: "task-123" };
+  for (const approved of [true, false]) {
+    const token = createEngineAssertion({ ...base, approved });
+    const claims = decode(token.split(".")[1]);
+    assert.equal(claims.approved, approved);
+  }
+  assert.throws(() => createEngineAssertion(base), /explicit boolean/);
+  assert.throws(() => createEngineAssertion({ ...base, approved: "true" }), /explicit boolean/);
+  assert.throws(() => createEngineAssertion({ ...base, scope: "tasks:run", approved: true }), /only valid/);
+});
+
 test("Core refuses unsupported scope, invalid TTL and invalid task IDs", () => {
   const { privateKeyPem } = setup();
   const base = { privateKeyPem, keyId: "core-key-1", now: 1000 };
