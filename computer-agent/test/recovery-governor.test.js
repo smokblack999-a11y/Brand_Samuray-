@@ -6,9 +6,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createEvidenceTrustStore } = require("../src/evidence-trust-store");
+const { createEvidenceTrustStore, canonical } = require("../src/evidence-trust-store");
 const { evaluateRecovery } = require("../src/recovery-governor");
-const { canonical } = require("../src/evidence-trust-store");
 
 const now = "2026-12-23T12:00:00.000Z";
 const job = {
@@ -94,19 +93,17 @@ test("confirmed not_applied still requires owner review and never authorizes ret
   assert.equal(result.retryAuthorized, false);
 });
 
-test("one verifier cannot satisfy independent quorum", t => {
+test("repeated evidence from one verifier cannot satisfy independent quorum", t => {
   const { trustStore, keys, envelope } = setup(t);
-  const duplicateIdentity = { ...keys[1], verifierId: keys[0].verifierId, privateKey: keys[0].privateKey, keyId: keys[0].keyId };
-  // A second key under the same configured identity is not accepted by the trust registry.
   const result = evaluateRecovery({
     job, trustStore,
-    envelopes: [envelope(keys[0], "applied", "a")],
+    envelopes: [envelope(keys[0], "applied", "a"), envelope(keys[0], "applied", "c")],
     now
   });
   assert.equal(result.decision, "ambiguous");
   assert.equal(result.action, "halt_and_escalate");
+  assert.equal(result.audit.acceptedVerifierCount, 1);
   assert.equal(result.retryAuthorized, false);
-  assert.ok(duplicateIdentity);
 });
 
 test("wrong job or operation binding fails before ledger append", t => {
