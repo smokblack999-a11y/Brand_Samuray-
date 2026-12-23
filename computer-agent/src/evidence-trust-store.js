@@ -6,6 +6,7 @@ const path = require("node:path");
 
 const SCHEMA = "samurai-x10-signed-evidence/v1";
 const LEDGER_SCHEMA = "samurai-x10-evidence-ledger/v1";
+const CHECKPOINT_SCHEMA = "samurai-x10-evidence-checkpoint/v1";
 const MAX_LEDGER_BYTES = 64 * 1024 * 1024;
 const MAX_LEDGER_LINES = 1_000_000;
 const LOCK_WAIT_MS = 5000;
@@ -339,7 +340,73 @@ function createEvidenceTrustStore(options = {}) {
     }
   }
 
-  return Object.freeze({ verifyAndRecord, inspect });
+  // Private checkpoint keys are supplied by an operator at call time. They
+  // are never loaded from the verifier registry or persisted by this module.
+  function createCheckpoint({ keyId, privateKeyPem } = {}) {
+    const checkpointKeyId = text(keyId, 128, "EVIDENCE_CHECKPOINT_KEY_INVALID");
+    if (typeof privateKeyPem !== "string" || !privateKeyPem.trim() || privateKeyPem.length > 8192) {
+      fail("EVIDENCE_CHECKPOINT_KEY_INVALID");
+    }
+    let privateKey;
+    try { privateKey = crypto.createPrivateKey(privateKeyPem); } catch { fail("EVIDENCE_CHECKPOINT_KEY_INVALID"); }
+    if (privateKey.asymmetricKeyType !== "ed25519") fail("EVIDENCE_CHECKPOINT_KEY_INVALID");
+    const head = inspect();
+    const payload = {
+      schema: CHECKPOINT_SCHEMA,
+      keyId: checkpointKeyId,
+      sequence: head.headSequence,
+      headHash: head.headHash,
+      createdAt: new Date(Number(clock())).toISOString()
+    };
+    const signature = crypto.sign(null, Buffer.from(canonical(payload)), privateKey).toString("base64url");
+    return Object.freeze({ ...payload, signature });
+  }
+
+  return Object.freeze({ verifyAndRecord, inspect, createCheckpoint });
 }
 
-module.exports = { createEvidenceTrustStore, canonical, SCHEMA, LEDGER_SCHEMA };
+function verifyCheckpoint(checkpoint, publicKeyPem, expectedHead) {
+  if (!checkpoint || typeof checkpoint !== "object" || Array.isArray(checkpoint)) {
+    fail("EVIDENCE_CHECKPOINT_INVALID");
+  }
+  const required = ["schema", "keyId", "sequence", "headHash", "createdAt", "signature"];
+  const keys = Object.keys(checkpoint).sort();
+  if (keys.length !== required.length || keys.some(key => !required.includes(key))) {
+    fail("EVIDENCE_CHECKPOINT_FIELDS_INVALID");
+  }
+  if (checkpoint.schema !== CHECKPOINT_SCHEMA ||
+      !Number.isSafeInteger(checkpoint.sequence) || checkpoint.sequence < 0 ||
+      !/^[a-f0-9]{64}$/.test(checkpoint.headHash || "")) fail("EVIDENCE_CHECKPOINT_INVALID");
+  text(checkpoint.keyId, 128, "EVIDENCE_CHECKPOINT_INVALID");
+  parseTime(checkpoint.createdAt, "EVIDENCE_CHECKPOINT_INVALID");
+  if (typeof publicKeyPem !== "string" || !publicKeyPem.trim() || publicKeyPem.length > 8192) {
+    fail("EVIDENCE_CHECKPOINT_KEY_INVALID");
+  }
+  let publicKey;
+  try { publicKey = crypto.createPublicKey(publicKeyPem); } catch { fail("EVIDENCE_CHECKPOINT_KEY_INVALID"); }
+  if (publicKey.asymmetricKeyType !== "ed25519") fail("EVIDENCE_CHECKPOINT_KEY_INVALID");
+  if (typeof checkpoint.signature !== "string" || !/^[A-Za-z0-9_-]+$/.test(checkpoint.signature)) {
+    fail("EVIDENCE_CHECKPOINT_SIGNATURE_INVALID");
+  }
+  const signature = Buffer.from(checkpoint.signature, "base64url");
+  if (signature.length !== 64 || signature.toString("base64url") !== checkpoint.signature) {
+    fail("EVIDENCE_CHECKPOINT_SIGNATURE_INVALID");
+  }
+  const payload = {
+    schema: checkpoint.schema,
+    keyId: checkpoint.keyId,
+    sequence: checkpoint.sequence,
+    headHash: checkpoint.headHash,
+    createdAt: checkpoint.createdAt
+  };
+  if (!crypto.verify(null, Buffer.from(canonical(payload)), publicKey, signature)) {
+    fail("EVIDENCE_CHECKPOINT_SIGNATURE_INVALID");
+  }
+  if (expectedHead && (checkpoint.sequence !== expectedHead.sequence ||
+      checkpoint.headHash !== expectedHead.headHash)) {
+    fail("EVIDENCE_CHECKPOINT_HEAD_MISMATCH");
+  }
+  return Object.freeze(payload);
+}
+
+module.exports = { createEvidenceTrustStore, verifyCheckpoint, canonical, SCHEMA, LEDGER_SCHEMA, CHECKPOINT_SCHEMA };
