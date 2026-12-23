@@ -75,9 +75,23 @@ function safeLedgerRead(file) {
       "operationFingerprint", "payloadDigest", "providerReferenceDigest", "schema",
       "signatureDigest", "state", "targetFingerprint", "verifierId"
     ].sort();
-    if (Object.keys(record.entry).sort().join(",") !== entryKeys.join(",")) {
+    if (Object.keys(record.entry).sort().join(",") !== entryKeys.join(",") ||
+        record.entry.schema !== SCHEMA ||
+        !["applied", "not_applied"].includes(record.entry.state) ||
+        !/^[a-f0-9]{32,128}$/.test(record.entry.nonce || "") ||
+        !/^sha256:[a-f0-9]{64}$/.test(record.entry.operationFingerprint || "") ||
+        !/^sha256:[a-f0-9]{64}$/.test(record.entry.targetFingerprint || "") ||
+        !/^[a-f0-9]{64}$/.test(record.entry.payloadDigest || "") ||
+        !/^[a-f0-9]{64}$/.test(record.entry.signatureDigest || "") ||
+        !/^[a-f0-9]{64}$/.test(record.entry.providerReferenceDigest || "")) {
       fail("EVIDENCE_LEDGER_CHAIN_INVALID");
     }
+    for (const field of ["evidenceId", "expiresAt", "issuedAt", "jobId", "keyId", "method", "verifierId"]) {
+      if (typeof record.entry[field] !== "string" || !record.entry[field]) fail("EVIDENCE_LEDGER_CHAIN_INVALID");
+    }
+    const issued = parseTime(record.entry.issuedAt, "EVIDENCE_LEDGER_CHAIN_INVALID");
+    const expires = parseTime(record.entry.expiresAt, "EVIDENCE_LEDGER_CHAIN_INVALID");
+    if (expires <= issued) fail("EVIDENCE_LEDGER_CHAIN_INVALID");
     const body = { schema: record.schema, seq: record.seq, prevHash: record.prevHash, entry: record.entry };
     const expected = sha256(canonical(body));
     if (record.hash !== expected) fail("EVIDENCE_LEDGER_CHAIN_INVALID");
@@ -133,6 +147,8 @@ function acquireLock(lockDir, waitMs) {
 function validateRegistry(registry) {
   if (!registry || typeof registry !== "object" || Array.isArray(registry)) fail("EVIDENCE_REGISTRY_INVALID");
   const normalized = new Map();
+  const seenKeyIds = new Set();
+  const seenPublicKeys = new Set();
   for (const [verifierId, config] of Object.entries(registry)) {
     text(verifierId, 128, "EVIDENCE_REGISTRY_INVALID");
     if (!config || typeof config !== "object" || Array.isArray(config)) fail("EVIDENCE_REGISTRY_INVALID");
@@ -148,6 +164,12 @@ function validateRegistry(registry) {
     let publicKey;
     try { publicKey = crypto.createPublicKey(publicKeyPem); } catch { fail("EVIDENCE_REGISTRY_KEY_INVALID"); }
     if (publicKey.asymmetricKeyType !== "ed25519") fail("EVIDENCE_REGISTRY_KEY_INVALID");
+    const keyFingerprint = sha256(publicKey.export({ type: "spki", format: "der" }));
+    if (seenKeyIds.has(keyId) || seenPublicKeys.has(keyFingerprint)) {
+      fail("EVIDENCE_REGISTRY_DUPLICATE_KEY");
+    }
+    seenKeyIds.add(keyId);
+    seenPublicKeys.add(keyFingerprint);
     const notBefore = config.notBefore ? parseTime(config.notBefore) : 0;
     const notAfter = config.notAfter ? parseTime(config.notAfter) : Number.MAX_SAFE_INTEGER;
     const revokedAt = config.revokedAt ? parseTime(config.revokedAt) : null;
