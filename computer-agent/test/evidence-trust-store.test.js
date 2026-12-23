@@ -124,3 +124,16 @@ test("separate store instances share replay protection through the ledger", () =
   assert.throws(() => second.verifyAndRecord(envelope), { code: "EVIDENCE_REPLAY_DETECTED" });
   assert.equal(second.inspect().entries, 1);
 });
+
+test("rejects the same public key registered as two verifier identities", () => {
+  const env = setup();
+  const duplicateRegistry = {
+    ...env.registry,
+    "provider-shadow": { ...env.registry["provider-ledger"], keyId: "shadow-key" }
+  };
+  assert.throws(() => createEvidenceTrustStore({
+    registry: duplicateRegistry,
+    ledgerPath: path.join(env.dir, "duplicate.jsonl"),
+    clock: () => Date.parse("2026-12-23T12:00:00.000Z")
+  }), { code: "EVIDENCE_REGISTRY_DUPLICATE_KEY" });
+});
