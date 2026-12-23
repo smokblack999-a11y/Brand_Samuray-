@@ -13,10 +13,12 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
+const engineClient = require("./engine-client");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8787);
 const API_KEY = String(process.env.CORE_API_KEY || "").trim();
+const ENGINE_GATEWAY_API_KEY = String(process.env.ENGINE_GATEWAY_API_KEY || "").trim();
 const WEBHOOK_SECRET = String(process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
 const MAX_MESSAGE_CHARS = Math.max(100, Math.min(Number(process.env.MAX_MESSAGE_CHARS || 4000), 10000));
 const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "").trim();
@@ -50,6 +52,31 @@ function requireApiKey(req, res, next) {
   if (safeEqual(API_KEY, req.get("X-API-Key"))) return next();
   return res.status(401).json(errorBody("UNAUTHORIZED", "Unauthorized", req.requestId));
 }
+
+function requireEngineGatewayKey(req, res, next) {
+  if (!ENGINE_GATEWAY_API_KEY) return res.status(503).json(errorBody("ENGINE_GATEWAY_NOT_CONFIGURED", "Engine gateway authentication is not configured", req.requestId));
+  if (safeEqual(ENGINE_GATEWAY_API_KEY, req.get("X-Engine-Gateway-Key"))) return next();
+  return res.status(401).json(errorBody("UNAUTHORIZED_ENGINE_GATEWAY", "Unauthorized", req.requestId));
+}
+
+async function proxyEngine(req, res, method, route, body) {
+  try {
+    const result = await engineClient.callEngine(method, route, body);
+    return res.status(result.status).json(result.data === null ? { ok: result.ok } : result.data);
+  } catch (error) {
+    const timedOut = error?.name === "AbortError";
+    console.error(JSON.stringify({
+      event: "engine_gateway_request_failed",
+      requestId: req.requestId,
+      code: timedOut ? "ENGINE_TIMEOUT" : "ENGINE_UNAVAILABLE"
+    }));
+    return res.status(timedOut ? 504 : 503).json(errorBody(
+      timedOut ? "ENGINE_TIMEOUT" : "ENGINE_UNAVAILABLE",
+      timedOut ? "Engine request timed out" : "Engine is unavailable or gateway is not configured",
+      req.requestId
+    ));
+  }
+}
 function telegramUser() { return require("./telegram"); }
 function requireWebhookSecret(req, res, next) {
   if (!WEBHOOK_SECRET) return res.status(503).json(errorBody("WEBHOOK_AUTH_NOT_CONFIGURED", "Webhook authentication is not configured", req.requestId));
@@ -74,6 +101,7 @@ app.use((req, res, next) => {
 
 const leadRateLimit = createRateLimiter({ windowMs: LEAD_RATE_LIMIT_WINDOW_MS, max: LEAD_RATE_LIMIT_MAX });
 const dualRateLimit = createRateLimiter({ windowMs: Math.max(1000, Number(process.env.DUAL_AI_RATE_LIMIT_WINDOW_MS || 60000)), max: Math.max(1, Number(process.env.DUAL_AI_RATE_LIMIT_MAX || 10)) });
+const engineGatewayRateLimit = createRateLimiter({ windowMs: 60000, max: 60 });
 app.use("/dual-ai", express.static(path.join(__dirname, "dual-ai", "public"), { index: "index.html" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "SamuraiOS Core", version: "2.7.0" }));
@@ -98,6 +126,50 @@ app.get("/health/openai", requireApiKey, async (req, res) => {
 });
 app.get("/api/leads", requireApiKey, (req, res) => res.json({ ok: true, leads: listLeads(req.query.limit), requestId: req.requestId }));
 app.get("/api/stats", requireApiKey, (req, res) => res.json({ ok: true, stats: stats(), requestId: req.requestId }));
+
+
+/*
+ * Separate server-to-server gateway key. Do not embed ENGINE_GATEWAY_API_KEY in
+ * Android builds or browser code. Each request receives a one-use scoped assertion.
+ */
+app.get("/api/engine/tasks", requireEngineGatewayKey, engineGatewayRateLimit, (req, res) =>
+  proxyEngine(req, res, "GET", "/api/tasks")
+);
+app.post("/api/engine/tasks", requireEngineGatewayKey, engineGatewayRateLimit, (req, res) => {
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) || Buffer.byteLength(JSON.stringify(req.body)) > 100000) {
+    return res.status(400).json(errorBody("INVALID_ENGINE_TASK", "Task payload must be a JSON object up to 100 KB", req.requestId));
+  }
+  return proxyEngine(req, res, "POST", "/api/tasks", req.body);
+});
+app.get("/api/engine/tasks/:id", requireEngineGatewayKey, engineGatewayRateLimit, (req, res) => {
+  let id;
+  try { id = engineClient.taskId(req.params.id); }
+  catch { return res.status(400).json(errorBody("INVALID_ENGINE_TASK_ID", "Invalid task ID", req.requestId)); }
+  return proxyEngine(req, res, "GET", "/api/tasks/" + id);
+});
+app.get("/api/engine/tasks/:id/events", requireEngineGatewayKey, engineGatewayRateLimit, (req, res) => {
+  let id;
+  try { id = engineClient.taskId(req.params.id); }
+  catch { return res.status(400).json(errorBody("INVALID_ENGINE_TASK_ID", "Invalid task ID", req.requestId)); }
+  return proxyEngine(req, res, "GET", "/api/tasks/" + id + "/events");
+});
+for (const action of ["plan", "run", "stop"]) {
+  app.post("/api/engine/tasks/:id/" + action, requireEngineGatewayKey, engineGatewayRateLimit, (req, res) => {
+    let id;
+    try { id = engineClient.taskId(req.params.id); }
+    catch { return res.status(400).json(errorBody("INVALID_ENGINE_TASK_ID", "Invalid task ID", req.requestId)); }
+    return proxyEngine(req, res, "POST", "/api/tasks/" + id + "/" + action);
+  });
+}
+app.post("/api/engine/tasks/:id/approve", requireEngineGatewayKey, engineGatewayRateLimit, (req, res) => {
+  let id;
+  try { id = engineClient.taskId(req.params.id); }
+  catch { return res.status(400).json(errorBody("INVALID_ENGINE_TASK_ID", "Invalid task ID", req.requestId)); }
+  if (typeof req.body?.approved !== "boolean") {
+    return res.status(400).json(errorBody("APPROVAL_DECISION_REQUIRED", "approved must be an explicit boolean", req.requestId));
+  }
+  return proxyEngine(req, res, "POST", "/api/tasks/" + id + "/approve?approved=" + String(req.body.approved));
+});
 
 app.get("/api/agent-control/health", requireApiKey, (_req, res) => res.json(agentControl.health()));
 
