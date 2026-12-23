@@ -158,3 +158,19 @@ test("rejects post-admission context injection and mismatched attempt fingerprin
     }
   }), { code: "JOB_RECOVERY_CONTEXT_INVALID" });
 });
+
+test("rejects recovery context supplied at initial job creation", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  assert.throws(() => store.create({
+    id: "forged-attempt",
+    status: "queued",
+    recoveryContext: {
+      schema: "samurai-x10-recovery-attempt/v1",
+      admittedAt: "2026-12-23T12:00:00.000Z",
+      attemptedAt: "2026-12-23T12:00:01.000Z",
+      operationFingerprint: "sha256:" + "1".repeat(64),
+      targetFingerprint: "sha256:" + "2".repeat(64)
+    }
+  }), { code: "JOB_RECOVERY_CONTEXT_MUST_BE_CREATED_AT_START" });
+});
