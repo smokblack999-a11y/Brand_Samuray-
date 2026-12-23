@@ -62,7 +62,7 @@ function fixture(t) {
       signature: crypto.sign(null, Buffer.from(canonical(payload)), pair.privateKey).toString("base64url")
     };
   }
-  return { gate, makeApproval };
+  return { gate, makeApproval, ledgerPath: path.join(dir, "retry-permits.jsonl") };
 }
 
 test("valid owner approval is consumed once and does not enable execution", t => {
