@@ -83,3 +83,14 @@ test("serializes concurrent writers in separate Node.js processes without lost u
   assert.equal(store.health().revision, workers);
 });
 
+
+test("fails closed when an abandoned lock is present", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  fs.mkdirSync(f.file + ".lock");
+  assert.throws(
+    () => createJobStore(f.file, { lockWaitMs: 100 }).create({ id: "blocked", status: "queued" }),
+    { code: "JOB_STORE_LOCK_TIMEOUT" }
+  );
+  assert.equal(fs.existsSync(f.file), false);
+  assert.equal(fs.existsSync(f.file + ".lock"), true);
+});
