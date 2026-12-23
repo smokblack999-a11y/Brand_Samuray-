@@ -93,23 +93,36 @@ class LauncherActivity : ComponentActivity() {
     private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
-    private fun typefaceFor(family:String):Typeface = when(family) {
-        "SANS" -> Typeface.create("sans-serif",Typeface.NORMAL)
-        "SANS_ROUNDED" -> Typeface.create("sans-serif-rounded",Typeface.NORMAL)
-        "SANS_BLACK" -> Typeface.create("sans-serif-black",Typeface.NORMAL)
-        "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
-        "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
-        "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
-        "SERIF_BOLD" -> Typeface.create("serif",Typeface.BOLD)
-        "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
-        "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
-        "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
-        "TECHNO" -> Typeface.create("sans-serif-condensed",Typeface.BOLD)
-        "DISPLAY" -> Typeface.create("sans-serif-black",Typeface.BOLD)
-        "ROUNDED_BOLD" -> Typeface.create("sans-serif-rounded",Typeface.BOLD)
-        "ELEGANT" -> Typeface.create("serif",Typeface.BOLD_ITALIC)
-        "DIN" -> Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC)
-        else -> Typeface.create("sans-serif",Typeface.NORMAL)
+    private fun typefaceFor(family:String):Typeface {
+        val bundled = when(family) {
+            "ORBITRON" -> "fonts/orbitron.ttf"
+            "EXO2" -> "fonts/exo2.ttf"
+            "RAJDHANI" -> "fonts/rajdhani.ttf"
+            "OXANIUM" -> "fonts/oxanium.ttf"
+            "MONTSERRAT" -> "fonts/montserrat.ttf"
+            else -> null
+        }
+        if (bundled != null) {
+            val loaded = runCatching { Typeface.createFromAsset(assets, bundled) }.getOrNull()
+            if (loaded != null) return loaded
+        }
+        return when(family) {
+            "SANS_ROUNDED" -> Typeface.create("sans-serif-rounded",Typeface.NORMAL)
+            "SANS_BLACK" -> Typeface.create("sans-serif-black",Typeface.NORMAL)
+            "SANS_MEDIUM" -> Typeface.create("sans-serif-medium",Typeface.NORMAL)
+            "CONDENSED" -> Typeface.create("sans-serif-condensed",Typeface.NORMAL)
+            "SERIF" -> Typeface.create("serif",Typeface.NORMAL)
+            "SERIF_BOLD" -> Typeface.create("serif",Typeface.BOLD)
+            "MONOSPACE" -> Typeface.create("monospace",Typeface.NORMAL)
+            "CASUAL" -> Typeface.create("casual",Typeface.NORMAL)
+            "CURSIVE" -> Typeface.create("cursive",Typeface.NORMAL)
+            "TECHNO" -> Typeface.create("sans-serif-condensed",Typeface.BOLD)
+            "DISPLAY" -> Typeface.create("sans-serif-black",Typeface.BOLD)
+            "ROUNDED_BOLD" -> Typeface.create("sans-serif-rounded",Typeface.BOLD)
+            "ELEGANT" -> Typeface.create("serif",Typeface.BOLD_ITALIC)
+            "DIN" -> Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC)
+            else -> Typeface.create("sans-serif",Typeface.NORMAL)
+        }
     }
     private fun selectedTypeface():Typeface =
         typefaceFor(getSharedPreferences("samurai_launcher",0).getString("font_family","SANS") ?: "SANS")
@@ -285,21 +298,12 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun fontDialog(){
         val choices=listOf(
-            "SANS" to s("Современный · Sans","Modern · Sans"),
-            "SANS_ROUNDED" to s("Округлый · Rounded","Rounded · Rounded"),
-            "SANS_BLACK" to s("Массивный · Black","Heavy · Black"),
-            "SANS_MEDIUM" to s("Плотный · Medium","Medium · Medium"),
-            "CONDENSED" to s("Узкий · Condensed","Narrow · Condensed"),
-            "SERIF" to s("Классический · Serif","Classic · Serif"),
-            "SERIF_BOLD" to s("Контрастный · Serif Bold","Contrast · Serif Bold"),
-            "MONOSPACE" to s("Технический · Mono","Technical · Mono"),
-            "CASUAL" to s("Неформальный · Casual","Casual · Casual"),
-            "CURSIVE" to s("Рукописный · Cursive","Handwritten · Cursive"),
-            "TECHNO" to s("Техно · Condensed Bold","Techno · Condensed Bold"),
-            "DISPLAY" to s("Футуристический · Display Black","Futuristic · Display Black"),
-            "ROUNDED_BOLD" to s("Геометрический · Rounded Bold","Geometric · Rounded Bold"),
-            "ELEGANT" to s("Элегантный · Serif Italic","Elegant · Serif Italic"),
-            "DIN" to s("Спортивный · DIN Italic","Sport · DIN Italic")
+            "ORBITRON" to s("Orbitron · футуристичный дисплей","Orbitron · futuristic display"),
+            "EXO2" to s("Exo 2 · технологичный интерфейс","Exo 2 · technical interface"),
+            "RAJDHANI" to s("Rajdhani · узкий спортивный","Rajdhani · condensed sport"),
+            "OXANIUM" to s("Oxanium · геометрический sci-fi","Oxanium · geometric sci-fi"),
+            "MONTSERRAT" to s("Montserrat · чистый современный","Montserrat · clean modern"),
+            "SANS" to s("Системный · нейтральный","System · neutral")
         )
         val prefs=getSharedPreferences("samurai_launcher",0)
         val current=prefs.getString("font_family","SANS")
