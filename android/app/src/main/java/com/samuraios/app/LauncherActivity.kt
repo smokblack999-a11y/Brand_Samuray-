@@ -463,20 +463,100 @@ class LauncherActivity : ComponentActivity() {
         content.addView(txt(s("Рекомендация: сначала проверь подключение и доступы. Не включай выполнение команд, пока не проверена безопасность сценариев.","Recommended: verify connectivity and permissions first. Keep command execution disabled until the command flow has been security-tested."),11f,p.muted).apply{setPadding(dp(2),dp(5),dp(2),dp(12))})
     }
     private fun stylePage(){
-        val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
-        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red"),"VENOM" to s("Ядовитый лайм / глубокий изумруд","Toxic lime / deep emerald"),"VENOM_DEEP" to s("Чёрный нефрит / кислотный лайм / глубокие тени","Black jade / acid lime / deep shadows"),"DEEP_ABYSS" to s("Бездна: чернильный синий / холодная бирюза / ледяной текст","Abyss: ink navy / cold teal / ice text")).forEach{(id,desc)->
-            val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
-            box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        val p=c()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
+        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Собери визуальную систему: палитра, типографика, иконки и обложка.","Configure the visual system: palette, typography, iconography and cover."))
+
+        val preview=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(15),dp(17),dp(15))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
         }
-        content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ШРИФТЫ · ПРЕДПРОСМОТР","FONTS · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON SET · CHOOSE")){iconDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ОБЛОЖКА ГЛАВНОГО ЭКРАНА","HOME SCREEN COVER")){pickImage(7104)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->getSharedPreferences("samurai_launcher",0).edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(46)))
+        val previewTop=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        previewTop.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        val previewNames=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        previewNames.addView(txt(s("ТЕКУЩАЯ ТЕМА","ACTIVE THEME"),9f,p.accent,true))
+        previewNames.addView(txt(selected,17f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        previewTop.addView(previewNames,LinearLayout.LayoutParams(0,-2,1f))
+        preview.addView(previewTop)
+        preview.addView(txt(s("SAMURAI X10  ·  ДУМАЙ. ПРОВЕРЯЙ. ВЫПОЛНЯЙ.","SAMURAI X10  ·  THINK. VERIFY. EXECUTE."),13f,p.text,true).apply{typeface=selectedTypeface();setPadding(0,dp(13),0,dp(11))})
+        val sample=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        listOf(p.bg,p.panel,p.raised,p.accent,p.text,p.muted).forEach{color->
+            sample.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(7).toFloat();setColor(color);setStroke(dp(1),0x557F9BAF)}},LinearLayout.LayoutParams(0,dp(23),1f).apply{marginEnd=dp(5)})
+        }
+        preview.addView(sample)
+        content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
+
+        heading("COLOR SYSTEM",s("ГОТОВЫЕ ПАЛИТРЫ","PRESET PALETTES"),s("Выбери базовую тональность. Своя палитра настраивается отдельно по шести каналам.","Select a base tone. Custom palettes expose six independent color channels."))
+        val themes=listOf(
+            Triple("OBSIDIAN",s("Графит · электрический синий","Graphite · electric blue"),intArrayOf(Color.rgb(6,11,23),Color.rgb(20,31,54),Color.rgb(65,190,255))),
+            Triple("VIOLET",s("Аметист · холодный циан","Amethyst · cold cyan"),intArrayOf(Color.rgb(12,8,25),Color.rgb(39,24,62),Color.rgb(180,125,255))),
+            Triple("CRIMSON",s("Бордо · раскалённый алый","Burgundy · hot crimson"),intArrayOf(Color.rgb(20,7,16),Color.rgb(53,18,37),Color.rgb(255,91,119))),
+            Triple("VENOM",s("Ядовитый лайм · изумруд","Toxic lime · emerald"),intArrayOf(Color.rgb(3,10,8),Color.rgb(12,43,28),Color.rgb(190,255,0))),
+            Triple("VENOM_DEEP",s("Чёрный нефрит · кислотный лайм","Black jade · acid lime"),intArrayOf(Color.rgb(1,5,4),Color.rgb(8,31,22),Color.rgb(174,255,0))),
+            Triple("DEEP_ABYSS",s("Чернильная бездна · ледяная бирюза","Ink abyss · ice teal"),intArrayOf(Color.rgb(3,7,18),Color.rgb(13,27,51),Color.rgb(66,220,205)))
+        )
+        fun themeTile(item:Triple<String,String,IntArray>):View{
+            val id=item.first
+            val active=selected==id
+            val tile=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(12),dp(12),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(if(active)p.raised else p.panel,p.bg)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(if(active)2 else 1),if(active)p.accent else 0x334A7180)}
+                setOnClickListener{prefs.edit().putString("theme",id).apply();render()}
+            }
+            val titleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+            titleRow.addView(txt(id,12f,p.text,true),LinearLayout.LayoutParams(0,-2,1f))
+            if(active)titleRow.addView(txt("✓",14f,p.accent,true))
+            tile.addView(titleRow)
+            tile.addView(txt(item.second,10f,p.muted).apply{setPadding(0,dp(4),0,dp(9));minLines=2})
+            val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            item.third.forEach{color->swatches.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(5).toFloat();setColor(color)}},LinearLayout.LayoutParams(0,dp(9),1f).apply{marginEnd=dp(4)})}
+            tile.addView(swatches)
+            return tile
+        }
+        for(i in themes.indices step 2){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            row.addView(themeTile(themes[i]),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+            if(i+1<themes.size)row.addView(themeTile(themes[i+1]),LinearLayout.LayoutParams(0,-2,1f))
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        content.addView(button(s("СОБСТВЕННАЯ ПАЛИТРА · HSV / 6 ЦВЕТОВ","CUSTOM PALETTE · HSV / 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4);bottomMargin=dp(16)})
+
+        heading("TYPE / ICONOGRAPHY",s("ТИПОГРАФИКА И ЗНАКИ","TYPE & ICONOGRAPHY"),s("Предпросмотр шрифтов и выбор набора значков интерфейса.","Preview bundled typefaces and choose the interface icon pack."))
+        val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
+        typeRow.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+        val typeLabels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        typeLabels.addView(txt(s("АКТИВНЫЙ ШРИФТ","ACTIVE TYPEFACE"),9f,p.accent,true))
+        typeLabels.addView(txt(prefs.getString("font_family","SANS") ?: "SANS",14f,p.text,true))
+        typeLabels.addView(txt("SAMURAI X10  ·  AaБб  012345",11f,p.muted).apply{typeface=selectedTypeface();setPadding(0,dp(3),0,0)})
+        typeRow.addView(typeLabels,LinearLayout.LayoutParams(0,-2,1f))
+        typeRow.setOnClickListener{fontDialog()}
+        content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+
+        heading("IDENTITY / BACKDROP",s("ОБЛОЖКА И ИДЕНТИЧНОСТЬ","COVER & IDENTITY"),s("Измени никнейм, обложку, логотип и фон. Изображения выбираются из файлов устройства.","Change the nickname, cover, logo and wallpaper using images from your device."))
+        val cover=imageDrawable("home_cover_uri")
+        val coverFrame=FrameLayout(this).apply{
+            background=bg(p.panel,p.raised);clipToOutline=true
+        }
+        if(cover!=null)coverFrame.addView(ImageView(this).apply{setImageDrawable(cover);scaleType=ImageView.ScaleType.CENTER_CROP},FrameLayout.LayoutParams(-1,-1))
+        val coverOverlay=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.BOTTOM;setPadding(dp(13),dp(13),dp(13),dp(12));background=ColorDrawable(0x99040A14.toInt())}
+        coverOverlay.addView(txt(s("ПРЕДПРОСМОТР ОБЛОЖКИ","COVER PREVIEW"),9f,Color.WHITE,true))
+        coverOverlay.addView(txt(prefs.getString("nickname","SAMURAI") ?: "SAMURAI",19f,Color.WHITE,true))
+        coverFrame.addView(coverOverlay,FrameLayout.LayoutParams(-1,-1))
+        if(cover==null)coverFrame.addView(txt(s("Обложка ещё не выбрана","No cover image selected"),12f,p.muted).apply{gravity=Gravity.CENTER},FrameLayout.LayoutParams(-1,-1))
+        content.addView(coverFrame,LinearLayout.LayoutParams(-1,dp(116)).apply{bottomMargin=dp(9)})
+        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","EDIT NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ВЫБРАТЬ ОБЛОЖКУ ГЛАВНОГО ЭКРАНА","SELECT HOME COVER")){pickImage(7104)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ВЫБРАТЬ ЛОГОТИП В ШАПКЕ","SELECT HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+
+        heading("RESET / SAFETY",s("СБРОС НАСТРОЕК","RESET OPTIONS"),s("Сброс выполняется только после отдельного подтверждения.","Reset requires a separate confirmation."))
+        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").remove("home_cover_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->prefs.edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("home_cover_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").remove("font_family").remove("icon_pack").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(44)))
     }
     private fun nicknameDialog(){
         val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
