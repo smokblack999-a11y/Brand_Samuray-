@@ -57,41 +57,53 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     const started = Date.now();
     let acquired = false;
+    let lockIdentity = null;
     let lockToken = null;
+
+    function releaseOwnedLock() {
+      if (!lockIdentity || !lockToken) return;
+      try {
+        const current = fs.statSync(lockDir);
+        const owner = JSON.parse(fs.readFileSync(path.join(lockDir, "owner.json"), "utf8"));
+        if (current.dev === lockIdentity.dev && current.ino === lockIdentity.ino && owner.token === lockToken) {
+          fs.rmSync(lockDir, { recursive: true, force: true });
+        }
+      } catch {}
+    }
+
     while (!acquired) {
+      let createdDirectory = false;
       try {
         fs.mkdirSync(lockDir, { mode: 0o700 });
+        createdDirectory = true;
+        lockIdentity = fs.statSync(lockDir);
+        lockToken = crypto.randomUUID();
         const owner = {
           pid: process.pid,
-          token: crypto.randomUUID(),
+          token: lockToken,
           acquiredAt: new Date().toISOString()
         };
         const ownerPath = path.join(lockDir, "owner.json");
         fs.writeFileSync(ownerPath, JSON.stringify(owner), { flag: "wx", mode: 0o600 });
-        lockToken = owner.token;
         const fd = fs.openSync(ownerPath, "r");
         try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
         acquired = true;
       } catch (error) {
-        if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") {
-          try {
-        const owner = JSON.parse(fs.readFileSync(path.join(lockDir, "owner.json"), "utf8"));
-        if (owner.token === lockToken) fs.rmSync(lockDir, { recursive: true, force: true });
-      } catch {}
-          throw error;
-        }
-        if (Date.now() - started >= lockWaitMs) {
-          throw codedError("JOB_STORE_LOCK_TIMEOUT");
-        }
+        if (createdDirectory) releaseOwnedLock();
+        lockIdentity = null;
+        lockToken = null;
+        if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
+        if (Date.now() - started >= lockWaitMs) throw codedError("JOB_STORE_LOCK_TIMEOUT");
         wait(LOCK_POLL_MS);
       }
     }
+
     try {
       return fn();
     } finally {
-      // Never reclaim a lock based only on age or PID: PID reuse and slow
-      // processes make that unsafe. A crashed owner requires operator review.
-      try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch {}
+      // Never reclaim a lock based only on age or PID. Verify both the
+      // directory identity and owner token before releasing our own lock.
+      releaseOwnedLock();
     }
   }
 
