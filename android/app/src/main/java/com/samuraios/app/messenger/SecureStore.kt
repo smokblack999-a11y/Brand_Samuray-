@@ -14,6 +14,7 @@ class SecureStore(context: Context) {
     private val prefs = context.getSharedPreferences("samurai_messenger_secure", Context.MODE_PRIVATE)
     private val alias = "samurai_messenger_master_v1"
     private val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private val unreadableValues = mutableSetOf<String>()
 
     private fun key(): SecretKey {
         (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -47,10 +48,21 @@ class SecureStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
             String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
         } catch (_: Exception) {
-            prefs.edit().remove(name).commit()
+            // Authentication or Keystore failures are not proof that the value
+            // is disposable. Preserve the encrypted bytes for recovery/export.
+            unreadableValues.add(name)
             null
         }
     }
+
+    @Synchronized
+    fun verifyStoredValues(): Boolean {
+        prefs.all.keys.forEach { name -> get(name) }
+        return unreadableValues.isEmpty()
+    }
+
+    @Synchronized
+    fun unreadableNames(): Set<String> = unreadableValues.toSet()
 
     fun remove(name: String) { prefs.edit().remove(name).apply() }
     fun clearSession() {
@@ -62,6 +74,16 @@ class SecureStore(context: Context) {
         put("user_id", userId)
         put("username", username)
     }
+    @Synchronized
+    fun deviceIdForAccount(username: String): String {
+        val keyName = "device_id_" + username.trim().lowercase()
+        val existing = get(keyName)
+        if (existing != null && existing.matches(Regex("[0-9a-fA-F-]{36}"))) return existing
+        val created = java.util.UUID.randomUUID().toString()
+        put(keyName, created)
+        return created
+    }
+
     fun accessToken() = get("access_token")
     fun refreshToken() = get("refresh_token")
     fun userId() = get("user_id")
