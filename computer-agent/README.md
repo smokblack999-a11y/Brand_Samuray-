@@ -16,10 +16,14 @@ Set the same allowlist in Core's `X10_BROWSER_ALLOWED_HOSTS` and worker's `COMPU
 
 ## Durable job records
 
-Job metadata and results are persisted in `COMPUTER_AGENT_JOB_STORE` (default `computer-agent/data/jobs.json`). On worker restart, queued/running/cancelling jobs become `outcome_unknown` and are not automatically replayed. This adapter is single-process only; run one worker per store file. Corrupt store files fail closed.
+Job metadata and results are persisted in `COMPUTER_AGENT_JOB_STORE` (default `computer-agent/data/jobs.json`). The file-backed store serializes mutations across Node.js processes on a single host using an exclusive lock directory.
 
-## Important limitation
+**This does not make the worker service multi-process safe.** The active browser controllers are process-local, and startup recovery currently marks every persisted `queued`, `running`, or `cancelling` job as `outcome_unknown`. Therefore, run exactly one Computer Agent server process per job-store file until process ownership/leases and owner-scoped recovery are implemented. Do not point multiple live worker servers at the same file.
 
-Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation. Do not expose this service publicly or treat it as production-safe until container/OS network policy, DNS rebinding defenses, durable job storage, crash recovery, and end-to-end tests are in place.
+On worker restart, interrupted jobs become `outcome_unknown` and are never automatically replayed. Reconcile external state before any separately authorized retry. Corrupt store files and abandoned locks fail closed.
 
-The store is local-only and must not be shared by multiple worker processes.
+## Important limitations
+
+- Browser request interception and DNS checks are defense-in-depth only. They do not replace network-level egress isolation.
+- The reconciliation evaluator is a pure classifier, not an evidence collector. It is not wired into job recovery and does not authenticate arbitrary caller-supplied evidence.
+- Do not expose this service publicly or treat it as production-safe until OS/network egress isolation, process ownership, authenticated provider verifiers, durable append-only evidence storage, crash recovery, and end-to-end tests are in place.
