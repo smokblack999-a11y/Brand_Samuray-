@@ -122,7 +122,7 @@ function createRetryAuthorizationGate(options = {}) {
     if (!approval || typeof approval !== "object" || Array.isArray(approval)) fail("RETRY_APPROVAL_INVALID");
     const required = [
       "schema", "ownerKeyId", "approvalId", "nonce", "issuedAt", "expiresAt",
-      "jobId", "operationFingerprint", "targetFingerprint", "actionClass",
+      "jobId", "jobVersion", "operationFingerprint", "targetFingerprint", "actionClass",
       "idempotencyKey", "idempotencyBasis", "recoveryDecisionDigest",
       "evidenceLedgerSequence", "evidenceLedgerHash", "signature"
     ];
