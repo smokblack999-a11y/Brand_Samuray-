@@ -17,7 +17,7 @@ function resolveEngineRoute(method, route) {
   if (match && verb === "GET") return { scope: "tasks:read", taskId: match[1] };
   match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/events$/);
   if (match && verb === "GET") return { scope: "tasks:read", taskId: match[1] };
-  match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/(plan|run|approve|stop)$/);
+  match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/(plan|run|approve|stop)(?:\?approved=(?:true|false))?$/);
   if (match && verb === "POST") return { scope: "tasks:" + match[2], taskId: match[1] };
   throw new Error("Engine route is not allowed by the Core gateway");
 }
