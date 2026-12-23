@@ -43,6 +43,7 @@ class LauncherActivity : ComponentActivity() {
         return when (prefs.getString("theme","OBSIDIAN")) {
             "VIOLET" -> C(Color.rgb(12,8,25),Color.rgb(25,16,43),Color.rgb(39,24,62),Color.rgb(180,125,255),Color.rgb(247,242,255),Color.rgb(160,147,181))
             "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
+            "VENOM" -> C(Color.rgb(3,10,8),Color.rgb(7,25,18),Color.rgb(12,43,28),Color.rgb(190,255,0),Color.rgb(239,255,224),Color.rgb(139,177,132))
             "CUSTOM" -> C(colorPref("custom_bg","#060B17"),colorPref("custom_panel","#0D1527"),colorPref("custom_raised","#141F36"),colorPref("custom_accent","#41BEFF"),colorPref("custom_text","#F0F6FF"),colorPref("custom_muted","#8B9DB8"))
             else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
         }
@@ -166,12 +167,31 @@ class LauncherActivity : ComponentActivity() {
     private fun heading(k:String,t:String,d:String){
         val p=c();content.addView(txt(k,10f,p.accent,true));content.addView(txt(t,31f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))});content.addView(txt(d,13f,p.muted).apply{setPadding(0,0,0,dp(17))})
     }
+    private fun semanticIcon(title:String):Int {
+        val t=title.uppercase()
+        return when {
+            t.contains("ДВИЖ") || t.contains("ENGINE") || t.contains("RUNTIME") -> R.drawable.ic_3d_engine
+            t.contains("УСТРОЙ") || t.contains("DEVICE") || t.contains("ANDROID") -> R.drawable.ic_3d_device
+            t.contains("ЗАДАЧ") || t.contains("TASK") || t.contains("QUEUE") -> R.drawable.ic_3d_tasks
+            t.contains("БЕЗОП") || t.contains("SECURITY") || t.contains("SHIELD") -> R.drawable.ic_3d_shield
+            t.contains("МОДУЛ") || t.contains("MODULE") -> R.drawable.ic_3d_modules
+            t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> R.drawable.ic_3d_logs
+            t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> R.drawable.ic_3d_palette
+            else -> R.drawable.ic_3d_home
+        }
+    }
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
-        val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);if(fn!=null)setOnClickListener{fn()}}
+        val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.accent)};if(fn!=null)setOnClickListener{fn()}}
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        row.addView(txt(glyph("card")+"  "+title,16f,p.text,true),LinearLayout.LayoutParams(0,-2,1f));row.addView(txt(tag,9f,p.accent,true));box.addView(row)
-        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0)})
-        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        val art=ImageView(this).apply{setImageResource(semanticIcon(title));scaleType=ImageView.ScaleType.FIT_CENTER}
+        row.addView(art,LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(11)})
+        val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        labels.addView(txt(title,16f,p.text,true).apply{typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD)})
+        labels.addView(txt(tag,9f,p.accent,true).apply{setPadding(0,dp(3),0,0)})
+        row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+        box.addView(row)
+        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0);typeface=selectedTypeface()})
+        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
     }
     private fun homePage(){
         val p=c()
