@@ -2,7 +2,6 @@
 
 const { evaluateReconciliation } = require("./reconciliation");
 
-const TERMINAL_SAFE_STATES = new Set(["completed", "failed", "blocked", "cancelled"]);
 const REQUIRED_CONTEXT = ["attemptedAt", "operationFingerprint", "targetFingerprint"];
 
 function fail(code) {
@@ -62,7 +61,9 @@ function evaluateRecovery({ job, envelopes, trustStore, now } = {}) {
         envelope.targetFingerprint !== targetFingerprint) {
       fail("RECOVERY_EVIDENCE_SCOPE_MISMATCH");
     }
-    if (seenEvidence.has(envelope.evidenceId)) fail("RECOVERY_DUPLICATE_EVIDENCE");
+    if (typeof envelope.evidenceId !== "string" || seenEvidence.has(envelope.evidenceId)) {
+      fail("RECOVERY_DUPLICATE_EVIDENCE");
+    }
     seenEvidence.add(envelope.evidenceId);
     // The trust store performs signature, issuer, key, time, nonce and replay checks.
     observations.push(trustStore.verifyAndRecord(envelope));
