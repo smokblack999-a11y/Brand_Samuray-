@@ -112,3 +112,13 @@ test("rejects missing identity and invalid time windows", () => {
   assert.throws(() => evaluateReconciliation({ ...base, jobId: "", observations: [] }, { now }), { code: "RECONCILIATION_INPUT_INVALID" });
   assert.throws(() => evaluateReconciliation({ ...base, attemptedAt: "bad", observations: [] }, { now }), { code: "RECONCILIATION_TIME_INVALID" });
 });
+
+test("conflicting reports from one verifier also halt", () => {
+  const result = evaluateReconciliation({
+    ...base,
+    observations: [evidence("e1", "provider-api", "applied"), evidence("e2", "provider-api", "not_applied")]
+  }, { now });
+  assert.equal(result.decision, "conflict");
+  assert.deepEqual(result.audit.conflictedVerifiers, ["provider-api"]);
+  assert.equal(result.retryAuthorized, false);
+});
