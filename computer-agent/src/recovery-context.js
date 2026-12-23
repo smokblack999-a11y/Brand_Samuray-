@@ -51,6 +51,16 @@ function createAdmissionContext(task, admittedAt = new Date().toISOString()) {
   });
 }
 
+function verifyAdmissionContext(task, admissionContext) {
+  if (!admissionContext || typeof admissionContext !== "object") fail("RECOVERY_ADMISSION_CONTEXT_INVALID");
+  const expected = createAdmissionContext(task, admissionContext.admittedAt);
+  if (expected.operationFingerprint !== admissionContext.operationFingerprint ||
+      expected.targetFingerprint !== admissionContext.targetFingerprint) {
+    fail("RECOVERY_ADMISSION_TASK_MISMATCH");
+  }
+  return true;
+}
+
 function createAttemptContext(admissionContext, attemptedAt = new Date().toISOString()) {
   canonicalTime(attemptedAt);
   if (!admissionContext || admissionContext.schema !== "samurai-x10-recovery-admission/v1" ||
@@ -69,4 +79,4 @@ function createAttemptContext(admissionContext, attemptedAt = new Date().toISOSt
   });
 }
 
-module.exports = { createAdmissionContext, createAttemptContext, canonicalTime };
+module.exports = { createAdmissionContext, createAttemptContext, verifyAdmissionContext, canonicalTime };
