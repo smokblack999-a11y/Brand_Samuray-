@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawn } = require("node:child_process");
 const { canonical } = require("../src/evidence-trust-store");
 const { createRetryAuthorizationGate, SCHEMA } = require("../src/retry-authorization-gate");
 
@@ -64,7 +65,7 @@ function fixture(t) {
       signature: crypto.sign(null, Buffer.from(canonical(payload)), pair.privateKey).toString("base64url")
     };
   }
-  return { gate, makeApproval, ledgerPath: path.join(dir, "retry-permits.jsonl") };
+  return { gate, makeApproval, ledgerPath: path.join(dir, "retry-permits.jsonl"), publicKeyPem };
 }
 
 test("valid owner approval is consumed once and does not enable execution", t => {
@@ -168,4 +169,55 @@ test("ledger torn writes fail closed", t => {
   const { gate, ledgerPath } = fixture(t);
   fs.writeFileSync(ledgerPath, '{"partial":', { mode: 0o600 });
   assert.throws(() => gate.inspect(), { code: "RETRY_PERMIT_LEDGER_TORN_WRITE" });
+});
+
+test("ledger hash-chain corruption fails closed", t => {
+  const { gate, ledgerPath } = fixture(t);
+  fs.writeFileSync(ledgerPath, JSON.stringify({
+    schema: "samurai-x10-retry-permit-ledger/v1",
+    seq: 1,
+    prevHash: "0".repeat(64),
+    entry: { approvalId: "forged" },
+    hash: "f".repeat(64)
+  }) + "\\n", { mode: 0o600 });
+  assert.throws(() => gate.inspect(), { code: "RETRY_PERMIT_LEDGER_CHAIN_INVALID" });
+});
+
+test("two processes cannot consume the same approval", async t => {
+  const { gate, makeApproval, ledgerPath, publicKeyPem } = fixture(t);
+  const approval = makeApproval();
+  const jobJson = JSON.stringify(job);
+  const approvalJson = JSON.stringify(approval);
+  const optionsJson = JSON.stringify({
+    ownerKeyId: "owner-key-1",
+    ownerPublicKeyPem: publicKeyPem,
+    ledgerPath
+  });
+  const script = `
+    const { createRetryAuthorizationGate } = require(process.argv[1]);
+    const options = JSON.parse(process.argv[2]);
+    const job = JSON.parse(process.argv[3]);
+    const approval = JSON.parse(process.argv[4]);
+    try {
+      createRetryAuthorizationGate(options).consume({ job, approval });
+      process.stdout.write("CONSUMED");
+    } catch (error) {
+      process.stdout.write(error.code || "UNKNOWN_ERROR");
+      process.exitCode = 2;
+    }
+  `;
+  const modulePath = path.resolve(__dirname, "../src/retry-authorization-gate.js");
+  const launch = () => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["-e", script, modulePath, optionsJson, jobJson, approvalJson]);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => resolve({ code, stdout, stderr }));
+  });
+  const results = await Promise.all([launch(), launch()]);
+  assert.equal(results.filter(result => result.stdout === "CONSUMED").length, 1);
+  assert.equal(results.filter(result => result.stdout === "RETRY_APPROVAL_REPLAY_DETECTED").length, 1);
+  assert.equal(gate.inspect().headSequence, 1);
 });
