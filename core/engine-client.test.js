@@ -9,7 +9,11 @@ test("gateway route map grants only least-privilege scopes", () => {
   assert.deepEqual(resolveEngineRoute("GET", "/api/tasks"), { scope: "tasks:read", taskId: null });
   assert.deepEqual(resolveEngineRoute("POST", "/api/tasks"), { scope: "tasks:create", taskId: null });
   assert.deepEqual(resolveEngineRoute("POST", "/api/tasks/abc123/run"), { scope: "tasks:run", taskId: "abc123" });
-  assert.deepEqual(resolveEngineRoute("POST", "/api/tasks/abc123/approve?approved=false"), { scope: "tasks:approve", taskId: "abc123" });
+  assert.deepEqual(resolveEngineRoute("POST", "/api/tasks/abc123/approve?approved=false"), { scope: "tasks:approve", taskId: "abc123", approved: false });
+  assert.deepEqual(resolveEngineRoute("POST", "/api/tasks/abc123/approve?approved=true"), { scope: "tasks:approve", taskId: "abc123", approved: true });
+  assert.throws(() => resolveEngineRoute("POST", "/api/tasks/abc123/approve"), /explicit/);
+  assert.throws(() => resolveEngineRoute("POST", "/api/tasks/abc123/run?approved=true"), /not valid/);
+  assert.deepEqual(resolveEngineRoute("GET", "/api/tasks/abc123/events"), { scope: "tasks:read", taskId: "abc123" });
   assert.throws(() => resolveEngineRoute("DELETE", "/api/tasks/abc123"), /not allowed/);
   assert.throws(() => resolveEngineRoute("POST", "/api/tasks/abc123/unknown"), /not allowed/);
   assert.throws(() => resolveEngineRoute("POST", "/api/tasks/abc123/approve?approved=true&other=1"), /not allowed/);
