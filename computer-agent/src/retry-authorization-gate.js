@@ -113,10 +113,12 @@ function createRetryAuthorizationGate(options = {}) {
     }
     const decisions = Array.isArray(job.recoveryDecisions) ? job.recoveryDecisions : [];
     const decision = decisions[decisions.length - 1];
-    if (!decision || decision.decision !== "confirmed_not_applied" ||
-        decision.retryAuthorized !== false || decision.browserReplayAllowed !== false ||
+    if (!decision || decision.schema !== "samurai-x10-recovery-decision/v1" ||
+        decision.jobId !== job.id || decision.decision !== "confirmed_not_applied" ||
+        decision.action !== "owner_review_required" || decision.retryAuthorized !== false ||
+        decision.externalWritesAllowed !== false || decision.browserReplayAllowed !== false ||
         !decision.ledgerHead || !Number.isSafeInteger(decision.ledgerHead.sequence) ||
-        !/^[a-f0-9]{64}$/.test(decision.ledgerHead.hash || "")) {
+        decision.ledgerHead.sequence < 1 || !/^[a-f0-9]{64}$/.test(decision.ledgerHead.hash || "")) {
       fail("RETRY_RECOVERY_DECISION_NOT_ELIGIBLE");
     }
     if (!approval || typeof approval !== "object" || Array.isArray(approval)) fail("RETRY_APPROVAL_INVALID");
@@ -159,7 +161,8 @@ function createRetryAuthorizationGate(options = {}) {
     }
 
     const decisionDigest = sha256(canonical(decision));
-    if (approval.recoveryDecisionDigest !== decisionDigest ||
+    if (!/^[a-f0-9]{64}$/.test(approval.recoveryDecisionDigest || "") ||
+        approval.recoveryDecisionDigest !== decisionDigest ||
         approval.evidenceLedgerSequence !== decision.ledgerHead.sequence ||
         approval.evidenceLedgerHash !== decision.ledgerHead.hash) fail("RETRY_DECISION_BINDING_MISMATCH");
 
