@@ -16,12 +16,19 @@ import android.view.View
  * not a mesh-based real-time 3D renderer.
  */
 class DeckDepthIconView(context: Context, private val kind: Kind) : View(context) {
+    private val iconPack = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
+        .getString("icon_pack", "NEON") ?: "NEON"
     enum class Kind { HOME, ENGINE, DEVICE, TASKS, SHIELD, MODULES, LOGS, PALETTE }
 
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt(); setShadowLayer(9f, 2f, 6f, 0xAA000000.toInt()) }
-    private val accent = Color.rgb(66, 220, 205)
+    private val accent = when (iconPack) {
+        "SAMURAI" -> Color.rgb(255, 75, 64)
+        "MINIMAL" -> Color.rgb(190, 207, 222)
+        "MONO" -> Color.rgb(220, 225, 232)
+        else -> Color.rgb(66, 220, 205)
+    }
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null); contentDescription = kind.name.lowercase() }
 
@@ -100,9 +107,13 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
     }
 
     private fun metalPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(18f,12f,82f,88f,
-            intArrayOf(0xFFF0FFFF.toInt(), accent, 0xFF176A78.toInt(), 0xFF071B2C.toInt()),
-            null, Shader.TileMode.CLAMP)
+        val colors = when (iconPack) {
+            "SAMURAI" -> intArrayOf(0xFFFFE8D8.toInt(), accent, 0xFF8B1E27.toInt(), 0xFF210B16.toInt())
+            "MINIMAL" -> intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF647789.toInt(), 0xFF172330.toInt())
+            "MONO" -> intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF737B86.toInt(), 0xFF171B22.toInt())
+            else -> intArrayOf(0xFFF0FFFF.toInt(), accent, 0xFF176A78.toInt(), 0xFF071B2C.toInt())
+        }
+        shader = LinearGradient(18f,12f,82f,88f,colors,null,Shader.TileMode.CLAMP)
     }
     private fun innerPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f,15f,0f,85f,0xFF102C43.toInt(),0xFF030B18.toInt(),Shader.TileMode.CLAMP)
