@@ -141,7 +141,8 @@ function createRetryAuthorizationGate(options = {}) {
         expires <= issued || expires - issued > MAX_PERMIT_LIFETIME_MS) {
       fail("RETRY_APPROVAL_EXPIRED_OR_OUTSIDE_WINDOW");
     }
-    if (approval.jobId !== job.id ||
+    if (!Number.isSafeInteger(job.version) || job.version < 1 || approval.jobVersion !== job.version ||
+        approval.jobId !== job.id ||
         approval.operationFingerprint !== job.admissionContext?.operationFingerprint ||
         approval.targetFingerprint !== job.admissionContext?.targetFingerprint ||
         !canonicalFingerprint(approval.operationFingerprint) ||
@@ -189,6 +190,7 @@ function createRetryAuthorizationGate(options = {}) {
         approvalId: approval.approvalId,
         nonce: approval.nonce,
         jobId: job.id,
+        jobVersion: job.version,
         operationFingerprint: approval.operationFingerprint,
         targetFingerprint: approval.targetFingerprint,
         actionClass: approval.actionClass,
