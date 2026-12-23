@@ -45,6 +45,7 @@ class LauncherActivity : ComponentActivity() {
             "CRIMSON" -> C(Color.rgb(20,7,16),Color.rgb(37,13,28),Color.rgb(53,18,37),Color.rgb(255,91,119),Color.rgb(255,242,244),Color.rgb(180,145,155))
             "VENOM" -> C(Color.rgb(3,10,8),Color.rgb(7,25,18),Color.rgb(12,43,28),Color.rgb(190,255,0),Color.rgb(239,255,224),Color.rgb(139,177,132))
             "VENOM_DEEP" -> C(Color.rgb(1,5,4),Color.rgb(4,16,12),Color.rgb(8,31,22),Color.rgb(174,255,0),Color.rgb(235,255,241),Color.rgb(112,157,132))
+            "DEEP_ABYSS" -> C(Color.rgb(3,7,18),Color.rgb(7,15,32),Color.rgb(13,27,51),Color.rgb(66,220,205),Color.rgb(232,246,255),Color.rgb(126,157,184))
             "CUSTOM" -> C(colorPref("custom_bg","#060B17"),colorPref("custom_panel","#0D1527"),colorPref("custom_raised","#141F36"),colorPref("custom_accent","#41BEFF"),colorPref("custom_text","#F0F6FF"),colorPref("custom_muted","#8B9DB8"))
             else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
         }
@@ -264,7 +265,7 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun stylePage(){
         val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
-        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red"),"VENOM" to s("Ядовитый лайм / глубокий изумруд","Toxic lime / deep emerald"),"VENOM_DEEP" to s("Чёрный нефрит / кислотный лайм / глубокие тени","Black jade / acid lime / deep shadows")).forEach{(id,desc)->
+        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red"),"VENOM" to s("Ядовитый лайм / глубокий изумруд","Toxic lime / deep emerald"),"VENOM_DEEP" to s("Чёрный нефрит / кислотный лайм / глубокие тени","Black jade / acid lime / deep shadows"),"DEEP_ABYSS" to s("Бездна: чернильный синий / холодная бирюза / ледяной текст","Abyss: ink navy / cold teal / ice text")).forEach{(id,desc)->
             val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
