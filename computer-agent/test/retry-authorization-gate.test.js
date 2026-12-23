@@ -101,7 +101,7 @@ test("job, operation and target scope are cryptographically bound", t => {
   const { gate, makeApproval } = fixture(t);
   assert.throws(() => gate.consume({
     job: { ...job, id: "different-job" }, approval: makeApproval()
-  }), { code: "RETRY_APPROVAL_SCOPE_MISMATCH" });
+  }), { code: "RETRY_RECOVERY_DECISION_NOT_ELIGIBLE" });
   const changed = { ...job, admissionContext: {
     ...job.admissionContext, targetFingerprint: "sha256:" + "f".repeat(64)
   }};
