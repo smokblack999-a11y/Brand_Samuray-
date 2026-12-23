@@ -15,8 +15,18 @@ function resolveEngineRoute(method, route) {
   if (path === "/api/tasks" && verb === "POST") return { scope: "tasks:create", taskId: null };
   let match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})$/);
   if (match && verb === "GET") return { scope: "tasks:read", taskId: match[1] };
-  match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/events$/);
-  if (match && verb === "GET") return { scope: "tasks:read", taskId: match[1] };
+  match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/(plan|run|approve|stop)(?:\?approved=(true|false))?$/);
+  if (match && verb === "POST") {
+    const action = match[2];
+    const decision = match[3];
+    if (action === "approve" && decision === undefined) throw new Error("Approval route requires an explicit approved=true|false decision");
+    if (action !== "approve" && decision !== undefined) throw new Error("Approval decision is not valid for this Engine route");
+    return {
+      scope: "tasks:" + action,
+      taskId: match[1],
+      ...(action === "approve" ? { approved: decision === "true" } : {})
+    };
+  }
   match = path.match(/^\/api\/tasks\/([A-Za-z0-9_-]{1,64})\/(plan|run|approve|stop)(?:\?approved=(?:true|false))?$/);
   if (match && verb === "POST") return { scope: "tasks:" + match[2], taskId: match[1] };
   throw new Error("Engine route is not allowed by the Core gateway");
@@ -40,6 +50,7 @@ async function callEngine(method, route, body, options = {}) {
   const assertion = createEngineAssertion({
     scope: resolved.scope,
     taskId: resolved.taskId,
+    approved: resolved.approved,
     subject: options.subject || "samurai-core-gateway",
     ttlSeconds: 45,
     ...(options.signing || {})
