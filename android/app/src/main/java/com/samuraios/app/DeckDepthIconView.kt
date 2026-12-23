@@ -103,7 +103,59 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
             })
             canvas.restore()
         }
+        drawPackSignature(canvas)
         canvas.restoreToCount(save)
+    }
+
+    /**
+     * Each pack has its own visual signature layered over the semantic silhouette.
+     * These are distinct 2D/2.5D treatments, not separate 3D meshes.
+     */
+    private fun drawPackSignature(canvas: Canvas) {
+        when (iconPack) {
+            "SAMURAI" -> {
+                val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFFFF6A55.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4.2f
+                    strokeCap = Paint.Cap.ROUND
+                    setShadowLayer(5f, 0f, 1f, 0xCCFF3B30.toInt())
+                }
+                canvas.drawLine(66f, 18f, 82f, 34f, mark)
+                canvas.drawLine(62f, 22f, 78f, 38f, mark)
+                canvas.drawCircle(79f, 20f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD5C9.toInt() })
+            }
+            "MINIMAL" -> {
+                val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xBFFFFFFF.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.1f
+                }
+                canvas.drawCircle(50f, 50f, 43f, outline)
+            }
+            "MONO" -> {
+                val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x99FFFFFF.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                }
+                canvas.drawCircle(50f, 50f, 40f, outline)
+                canvas.drawCircle(50f, 50f, 35f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x557F8B99
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1f
+                })
+            }
+            else -> {
+                val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xAA42E8FF.toInt()
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.8f
+                    setShadowLayer(8f, 0f, 0f, 0xFF20CFFF.toInt())
+                }
+                canvas.drawCircle(50f, 50f, 45f, glow)
+            }
+        }
     }
 
     private fun metalPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
