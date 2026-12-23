@@ -23,7 +23,9 @@ const job = {
     schema: "samurai-x10-recovery-decision/v1",
     jobId: "job-p07-1",
     decision: "confirmed_not_applied",
+    action: "owner_review_required",
     retryAuthorized: false,
+    externalWritesAllowed: false,
     browserReplayAllowed: false,
     ledgerHead: { sequence: 2, hash: "c".repeat(64) }
   }]
@@ -123,6 +125,21 @@ test("only latest confirmed_not_applied decision can be approved", t => {
   }] };
   assert.throws(() => gate.consume({ job: changed, approval: makeApproval() }),
     { code: "RETRY_RECOVERY_DECISION_NOT_ELIGIBLE" });
+});
+
+test("recovery decision must belong to this job and have safe action flags", t => {
+  const { gate, makeApproval } = fixture(t);
+  const foreign = { ...job, recoveryDecisions: [{
+    ...job.recoveryDecisions[0], jobId: "other-job"
+  }] };
+  assert.throws(() => gate.consume({ job: foreign, approval: makeApproval() }),
+    { code: "RETRY_RECOVERY_DECISION_NOT_ELIGIBLE" });
+  const unsafe = { ...job, recoveryDecisions: [{
+    ...job.recoveryDecisions[0], externalWritesAllowed: true
+  }] };
+  assert.throws(() => gate.consume({ job: unsafe, approval: makeApproval() }),
+    { code: "RETRY_RECOVERY_DECISION_NOT_ELIGIBLE" });
+  assert.equal(gate.inspect().headSequence, 0);
 });
 
 test("approval cannot change recovery decision or evidence ledger head", t => {
