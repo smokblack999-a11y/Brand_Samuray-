@@ -32,6 +32,7 @@ function publicKeyBase64url(privateKey) {
 function createEngineAssertion({
   scope,
   taskId = null,
+  approved = undefined,
   subject = "samurai-core-gateway",
   ttlSeconds = 45,
   now = Math.floor(Date.now() / 1000),
@@ -46,6 +47,8 @@ function createEngineAssertion({
   if (!keyId || !/^[A-Za-z0-9._-]{1,64}$/.test(keyId)) throw new Error("CORE_ENGINE_KEY_ID is not configured or invalid");
   if (typeof subject !== "string" || !subject.trim() || subject.length > 256) throw new Error("Invalid assertion subject");
   if (taskId !== null && (typeof taskId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(taskId))) throw new Error("Invalid task ID");
+  if (scope === "tasks:approve" && typeof approved !== "boolean") throw new Error("Approval assertion requires an explicit boolean decision");
+  if (scope !== "tasks:approve" && approved !== undefined) throw new Error("Approval decision is only valid for tasks:approve");
 
   const privateKey = loadPrivateKey({ privateKeyPem });
   const header = { alg: "EdDSA", typ: "JWT", kid: keyId };
@@ -60,6 +63,7 @@ function createEngineAssertion({
     scope
   };
   if (taskId !== null) claims.task_id = taskId;
+  if (scope === "tasks:approve") claims.approved = approved;
 
   const encodedHeader = b64url(JSON.stringify(header));
   const encodedClaims = b64url(JSON.stringify(claims));
