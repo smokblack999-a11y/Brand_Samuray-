@@ -196,6 +196,7 @@ test("two processes cannot consume the same approval", async t => {
   const script = `
     const { createRetryAuthorizationGate } = require(process.argv[1]);
     const options = JSON.parse(process.argv[2]);
+    options.clock = () => Date.parse("2026-12-23T17:00:00.000Z");
     const job = JSON.parse(process.argv[3]);
     const approval = JSON.parse(process.argv[4]);
     try {
