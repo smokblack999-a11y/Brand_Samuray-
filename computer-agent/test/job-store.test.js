@@ -1,8 +1,88 @@
 "use strict";
-const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
-const {createJobStore}=require("../src/job-store");
-function fixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),"samurai-job-store-"));return{file:path.join(dir,"jobs.json"),close(){fs.rmSync(dir,{recursive:true,force:true});}};}
-test("persists jobs across store instances",t=>{const f=fixture();t.after(()=>f.close());createJobStore(f.file).create({id:"job-1",status:"queued",result:null});assert.equal(createJobStore(f.file).get("job-1").status,"queued");});
-test("marks queued and running jobs outcome_unknown after restart without retry",t=>{const f=fixture();t.after(()=>f.close());const s=createJobStore(f.file);s.create({id:"queued",status:"queued",result:null});s.create({id:"running",status:"running",result:null});s.create({id:"done",status:"completed",result:{ok:true}});const r=createJobStore(f.file);assert.deepEqual(r.recoverInterrupted().sort(),["queued","running"]);assert.equal(r.get("queued").status,"outcome_unknown");assert.equal(r.get("running").result.automaticRetry,false);assert.equal(r.get("done").status,"completed");assert.deepEqual(createJobStore(f.file).list().map(x=>x.status),["outcome_unknown","outcome_unknown","completed"]);});
-test("fails closed on corrupt store",t=>{const f=fixture();t.after(()=>f.close());fs.writeFileSync(f.file,"{broken");assert.throws(()=>createJobStore(f.file),/JOB_STORE_CORRUPT/);assert.equal(fs.readFileSync(f.file,"utf8"),"{broken");});
-test("returns copies and rejects duplicate identifiers",t=>{const f=fixture();t.after(()=>f.close());const s=createJobStore(f.file);s.create({id:"x",status:"queued"});const copy=s.get("x");copy.status="completed";assert.equal(s.get("x").status,"queued");assert.throws(()=>s.create({id:"x",status:"queued"}),/DUPLICATE/);});
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { createJobStore } = require("../src/job-store");
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-job-store-"));
+  return { dir, file: path.join(dir, "jobs.json"), close() { fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test("persists jobs across store instances and reloads fresh state", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  createJobStore(f.file).create({ id: "job-1", status: "queued", result: null });
+  assert.equal(createJobStore(f.file).get("job-1").status, "queued");
+});
+
+test("marks interrupted jobs outcome_unknown without automatic retry", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  store.create({ id: "queued", status: "queued", result: null });
+  store.create({ id: "running", status: "running", result: null });
+  store.create({ id: "done", status: "completed", result: { ok: true } });
+  assert.deepEqual(createJobStore(f.file).recoverInterrupted().sort(), ["queued", "running"]);
+  assert.equal(store.get("queued").status, "outcome_unknown");
+  assert.equal(store.get("running").result.automaticRetry, false);
+  assert.equal(store.get("done").status, "completed");
+});
+
+test("fails closed on corrupt store without overwriting it", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  fs.writeFileSync(f.file, "{broken");
+  assert.throws(() => createJobStore(f.file).get("x"), { code: "JOB_STORE_CORRUPT" });
+  assert.equal(fs.readFileSync(f.file, "utf8"), "{broken");
+});
+
+test("returns defensive copies, increments versions and rejects stale writes", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  const created = store.create({ id: "x", status: "queued" });
+  const copy = store.get("x"); copy.status = "completed";
+  assert.equal(store.get("x").status, "queued");
+  const updated = store.update({ ...created, status: "running" });
+  assert.equal(updated.version, 2);
+  assert.throws(() => store.update({ ...created, status: "completed" }), { code: "JOB_VERSION_CONFLICT" });
+  assert.throws(() => store.create({ id: "x", status: "queued" }), { code: "JOB_ID_INVALID_OR_DUPLICATE" });
+});
+
+test("migrates v1 snapshots on the next write", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  fs.writeFileSync(f.file, JSON.stringify({ schema: "samurai-computer-agent-jobs/v1", jobs: [{ id: "legacy", status: "completed" }] }));
+  const store = createJobStore(f.file);
+  assert.equal(store.get("legacy").version, 1);
+  store.create({ id: "new", status: "queued" });
+  const disk = JSON.parse(fs.readFileSync(f.file, "utf8"));
+  assert.equal(disk.schema, "samurai-computer-agent-jobs/v2");
+  assert.equal(disk.jobs[0].id, "legacy");
+});
+
+test("serializes concurrent writers in separate Node processes without lost updates", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const modulePath = path.resolve(__dirname, "../src/job-store.js");
+  const workers = 8;
+  const script = `
+    const { createJobStore } = require(process.argv[1]);
+    const store = createJobStore(process.argv[2], { lockWaitMs: 15000 });
+    store.create({ id: process.argv[3], status: "queued" });
+  `;
+  const results = [];
+  for (let i = 0; i < workers; i += 1) {
+    results.push(spawnSync(process.execPath, ["-e", script, modulePath, f.file, "worker-" + i], { encoding: "utf8" }));
+  }
+  for (const result of results) assert.equal(result.status, 0, result.stderr);
+  const store = createJobStore(f.file);
+  assert.equal(store.list(100).length, workers);
+  assert.equal(store.health().revision, workers);
+});
+
+test("fails closed when a lock is left by a crashed or unknown owner", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  fs.mkdirSync(f.file + ".lock");
+  assert.throws(() => createJobStore(f.file, { lockWaitMs: 100 }).create({ id: "blocked", status: "queued" }), { code: "JOB_STORE_LOCK_TIMEOUT" });
+  assert.equal(fs.existsSync(f.file), false);
+  assert.equal(fs.existsSync(f.file + ".lock"), true);
+});

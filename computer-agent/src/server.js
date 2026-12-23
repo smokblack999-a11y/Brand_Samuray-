@@ -36,7 +36,7 @@ app.post("/v1/jobs", auth, async (req,res) => {
   const id = crypto.randomUUID();
   const job = { id, status:"queued", createdAt:new Date().toISOString(), result:null };
   const controller = new AbortController();
-  try { jobStore.create(job); } catch (error) { return res.status(503).json({ok:false,error:error.code || "JOB_STORE_UNAVAILABLE"}); }
+  try { Object.assign(job, jobStore.create(job)); } catch (error) { return res.status(503).json({ok:false,error:error.code || "JOB_STORE_UNAVAILABLE"}); }
   jobControllers.set(id,controller);
   res.status(202).json({ok:true,job});
   runJob(job,task,controller.signal).catch(error => {
