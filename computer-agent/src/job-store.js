@@ -158,6 +158,18 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
 
   function create(job) {
     if (!job || typeof job.id !== "string" || !job.id) throw codedError("JOB_ID_INVALID");
+    if (job.recoveryContext !== undefined) {
+      throw codedError("JOB_RECOVERY_CONTEXT_MUST_BE_CREATED_AT_START");
+    }
+    if (job.admissionContext !== undefined) {
+      const admission = job.admissionContext;
+      if (!admission || admission.schema !== "samurai-x10-recovery-admission/v1" ||
+          !canonicalTime(admission.admittedAt) ||
+          !/^sha256:[a-f0-9]{64}$/.test(admission.operationFingerprint || "") ||
+          !/^sha256:[a-f0-9]{64}$/.test(admission.targetFingerprint || "")) {
+        throw codedError("JOB_ADMISSION_CONTEXT_INVALID");
+      }
+    }
     return withLock(() => {
       const snapshot = readSnapshot();
       if (snapshot.jobs.some(item => item.id === job.id)) throw codedError("JOB_ID_INVALID_OR_DUPLICATE");
