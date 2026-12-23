@@ -12,6 +12,7 @@ const { createRetryAuthorizationGate, SCHEMA } = require("../src/retry-authoriza
 const now = "2026-12-23T17:00:00.000Z";
 const job = {
   id: "job-p07-1",
+  version: 7,
   status: "outcome_unknown",
   admissionContext: {
     operationFingerprint: "sha256:" + "a".repeat(64),
@@ -47,6 +48,7 @@ function fixture(t) {
       issuedAt: now,
       expiresAt: "2026-12-23T17:04:00.000Z",
       jobId: job.id,
+      jobVersion: job.version,
       operationFingerprint: job.admissionContext.operationFingerprint,
       targetFingerprint: job.admissionContext.targetFingerprint,
       actionClass: "idempotent_write",
@@ -154,9 +156,8 @@ test("expired and excessive-lifetime approvals fail closed", t => {
   assert.equal(gate.inspect().headSequence, 0);
 });
 
-test("ledger corruption and torn writes fail closed", t => {
-  const { gate } = fixture(t);
-  // No direct path access here: the public inspect path is exercised by
-  // a separate malformed-ledger fixture in the dedicated filesystem suite.
-  assert.equal(gate.inspect().ok, true);
+test("ledger torn writes fail closed", t => {
+  const { gate, ledgerPath } = fixture(t);
+  fs.writeFileSync(ledgerPath, '{"partial":', { mode: 0o600 });
+  assert.throws(() => gate.inspect(), { code: "RETRY_PERMIT_LEDGER_TORN_WRITE" });
 });
