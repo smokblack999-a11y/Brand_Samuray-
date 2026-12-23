@@ -185,115 +185,393 @@ class LauncherActivity : ComponentActivity() {
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
-        val p=c();content.addView(txt(k,10f,p.accent,true));content.addView(txt(t,31f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))});content.addView(txt(d,13f,p.muted).apply{setPadding(0,0,0,dp(17))})
+        val p=c()
+        val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(5),0,dp(17))}
+        val eyebrow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        eyebrow.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(3).toFloat();setColor(p.accent)}},LinearLayout.LayoutParams(dp(3),dp(14)).apply{marginEnd=dp(8)})
+        eyebrow.addView(txt(k.uppercase(),9f,p.accent,true))
+        wrap.addView(eyebrow)
+        wrap.addView(txt(t,29f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))})
+        wrap.addView(txt(d,12f,p.muted))
+        content.addView(wrap)
     }
-    private fun semanticIcon(title:String):Int {
+    private fun semanticIconKind(title:String):DeckDepthIconView.Kind {
         val t=title.uppercase()
         return when {
-            t.contains("ДВИЖ") || t.contains("ENGINE") || t.contains("RUNTIME") -> R.drawable.ic_3d_engine
-            t.contains("УСТРОЙ") || t.contains("DEVICE") || t.contains("ANDROID") -> R.drawable.ic_3d_device
-            t.contains("ЗАДАЧ") || t.contains("TASK") || t.contains("QUEUE") -> R.drawable.ic_3d_tasks
-            t.contains("БЕЗОП") || t.contains("SECURITY") || t.contains("SHIELD") -> R.drawable.ic_3d_shield
-            t.contains("МОДУЛ") || t.contains("MODULE") -> R.drawable.ic_3d_modules
-            t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> R.drawable.ic_3d_logs
-            t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> R.drawable.ic_3d_palette
-            else -> R.drawable.ic_3d_home
+            t.contains("ДВИЖ") || t.contains("ENGINE") || t.contains("RUNTIME") -> DeckDepthIconView.Kind.ENGINE
+            t.contains("УСТРОЙ") || t.contains("DEVICE") || t.contains("ANDROID") -> DeckDepthIconView.Kind.DEVICE
+            t.contains("ЗАДАЧ") || t.contains("TASK") || t.contains("QUEUE") -> DeckDepthIconView.Kind.TASKS
+            t.contains("БЕЗОП") || t.contains("SECURITY") || t.contains("SHIELD") -> DeckDepthIconView.Kind.SHIELD
+            t.contains("МОДУЛ") || t.contains("MODULE") -> DeckDepthIconView.Kind.MODULES
+            t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> DeckDepthIconView.Kind.LOGS
+            t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> DeckDepthIconView.Kind.PALETTE
+            else -> DeckDepthIconView.Kind.HOME
         }
     }
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
-        val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.accent)};if(fn!=null)setOnClickListener{fn()}}
+        val p=c()
+        val box=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(13),dp(14),dp(13))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{
+                cornerRadius=dp(19).toFloat()
+                setStroke(dp(1),0x334A7180)
+            }
+            if(fn!=null)setOnClickListener{fn()}
+        }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val art=ImageView(this).apply{setImageResource(semanticIcon(title));scaleType=ImageView.ScaleType.FIT_CENTER}
-        row.addView(art,LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(11)})
+        row.addView(DeckDepthIconView(this,semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        labels.addView(txt(title,16f,p.text,true))
-        labels.addView(txt(tag,9f,p.accent,true).apply{setPadding(0,dp(3),0,0)})
+        labels.addView(txt(title,15f,p.text,true))
+        labels.addView(txt(tag.uppercase(),8f,p.accent,true).apply{setPadding(0,dp(4),0,0)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         box.addView(row)
-        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(7),0,0);typeface=selectedTypeface()})
-        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
+        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
     }
     private fun homePage(){
         val p=c()
-        homeSplash()
-        heading(s("АВТОНОМНАЯ ОПЕРАЦИОННАЯ СИСТЕМА","AUTONOMOUS OPERATING SYSTEM"),s("ЦЕНТР\nУПРАВЛЕНИЯ","COMMAND\nCENTER"),s("Управление движком, Android и рабочими модулями.","Control the engine, Android and workspace modules."))
-        val voiceTitle=txt(s("ГОЛОСОВОЙ ВВОД","VOICE INPUT"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(7))}
-        content.addView(voiceTitle)
-        val voiceInput=EditText(this).apply {
-            hint=s("Скажите или введите команду...","Speak or type a command...")
-            setText(getSharedPreferences("samurai_launcher",0).getString("voice_draft",""))
-            setTextColor(p.text);setHintTextColor(p.muted);textSize=14f;typeface=selectedTypeface();minLines=2;maxLines=4
-            setPadding(dp(12),dp(10),dp(12),dp(10));background=bg(p.panel,p.raised)
-            addTextChangedListener(object:android.text.TextWatcher {
-                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { getSharedPreferences("samurai_launcher",0).edit().putString("voice_draft",s?.toString().orEmpty()).apply() }
-                override fun afterTextChanged(s:android.text.Editable?) {}
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val device=DeviceAgentConfig.load(this)
+        val engineReady=health.optBoolean("ok")
+        val tasksCount=tasks.length()
+        val top=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        top.addView(txt("SAMURAI  /  X10 COMMAND SYSTEM",10f,p.accent,true))
+        top.addView(txt(s("Пульт управления","COMMAND DECK"),30f,p.text,true).apply{setPadding(0,dp(5),0,dp(2))})
+        top.addView(txt(s("Автономная среда · контроль · исполнение","Autonomous workspace · control · execution"),12f,p.muted).apply{setPadding(0,0,0,dp(14))})
+        content.addView(top)
+
+        val hero=FrameLayout(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(25).toFloat();setStroke(dp(1),p.accent)}
+            clipToOutline=true
+        }
+        // The selected home cover must be rendered on the HOME hero, not only in Appearance Studio.
+        imageDrawable("home_cover_uri")?.let { cover ->
+            hero.addView(ImageView(this).apply {
+                setImageDrawable(cover)
+                scaleType=ImageView.ScaleType.CENTER_CROP
+                contentDescription=s("Обложка главного экрана","Home screen cover")
+            },FrameLayout.LayoutParams(-1,-1))
+            hero.addView(View(this).apply {
+                background=ColorDrawable(0xA9000814.toInt())
+            },FrameLayout.LayoutParams(-1,-1))
+        }
+        val glow=View(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0x553ED9CE,0x00101828,0x00000000)).apply{cornerRadius=dp(100).toFloat()}
+        }
+        hero.addView(glow,FrameLayout.LayoutParams(dp(190),dp(190),Gravity.TOP or Gravity.END).apply{rightMargin=dp(-38);topMargin=dp(-55)})
+        val heroBody=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(18),dp(18),dp(17))}
+        val statusRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val status=txt(if(engineReady)"●  ENGINE ONLINE" else "●  ENGINE NOT VERIFIED",9f,if(engineReady)0xFF75F0B0.toInt() else p.muted,true)
+        statusRow.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        statusRow.addView(txt("X10 / CORE",9f,p.accent,true))
+        heroBody.addView(statusRow)
+        heroBody.addView(txt(prefs.getString("nickname","SAMURAI")?.uppercase() ?: "SAMURAI",25f,p.text,true).apply{setPadding(0,dp(13),0,dp(2))})
+        heroBody.addView(txt(s("ДУМАЙ  ·  ПРОВЕРЯЙ  ·  ВЫПОЛНЯЙ","THINK  ·  VERIFY  ·  EXECUTE"),10f,p.accent,true))
+        heroBody.addView(txt(s("Единая точка управления движком и устройством.","One control surface for the engine and device."),12f,p.muted).apply{setPadding(0,dp(10),0,dp(15))})
+        val heroActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        heroActions.addView(button(s("ОТКРЫТЬ ENGINE  ↗","OPEN ENGINE  ↗")){page="ENGINE";render()},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(7)})
+        heroActions.addView(button(s("ОБНОВИТЬ","REFRESH")){refresh()},LinearLayout.LayoutParams(dp(112),dp(44)))
+        heroBody.addView(heroActions)
+        hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+
+        content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
+        val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun metric(label:String,value:String,sub:String,accent:Int):View{
+            return LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(13),dp(13),dp(9),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),0x334A7180)}
+                addView(txt(label,9f,p.muted,true))
+                addView(txt(value,20f,accent,true).apply{setPadding(0,dp(5),0,dp(1))})
+                addView(txt(sub,9f,p.muted))
+            }
+        }
+        metrics.addView(metric("ENGINE",if(engineReady)"ONLINE" else "UNKNOWN",if(healthText.length>24)healthText.take(23)+"…" else healthText,if(engineReady)0xFF75F0B0.toInt() else p.muted),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        metrics.addView(metric("TASK QUEUE",tasksCount.toString(),s("Загружено задач","Tasks loaded"),p.accent),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        metrics.addView(metric("DEVICE AGENT",if(device.baseUrl.isBlank())"OFF" else "SET",s("Конфигурация","Configuration"),if(device.baseUrl.isBlank())p.muted else p.accent),LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
+
+        content.addView(txt(s("БЫСТРЫЙ ДОСТУП","QUICK ACCESS"),10f,p.accent,true).apply{setPadding(0,0,0,dp(9))})
+        fun shortcut(kind:DeckDepthIconView.Kind,title:String,detail:String,tag:String,action:()->Unit):View{
+            val tile=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER_HORIZONTAL
+                setPadding(dp(8),dp(12),dp(8),dp(11))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),0x444A7180)}
+                setOnClickListener{action()}
+            }
+            tile.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(48),dp(48)))
+            tile.addView(txt(title,11f,p.text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,dp(2))})
+            tile.addView(txt(tag,8f,p.accent,true).apply{gravity=Gravity.CENTER})
+            return tile
+        }
+        val row1=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        row1.addView(shortcut(DeckDepthIconView.Kind.ENGINE,s("Движок","Engine"),"", "RUNTIME"){page="ENGINE";render()},LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        row1.addView(shortcut(DeckDepthIconView.Kind.DEVICE,s("Устройство","Device"),"","ANDROID"){page="DEVICE";render()},LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        row1.addView(shortcut(DeckDepthIconView.Kind.PALETTE,s("Оформление","Style"),"","CUSTOMIZE"){page="STYLE";render()},LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(row1,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+
+        val voicePanel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(13),dp(14),dp(13))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.bg)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.raised)}
+        }
+        val voiceHeader=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        voiceHeader.addView(txt(s("КОМАНДНАЯ СТРОКА","COMMAND INPUT"),10f,p.accent,true),LinearLayout.LayoutParams(0,-2,1f))
+        voiceHeader.addView(txt("VOICE / TEXT",8f,p.muted,true))
+        voicePanel.addView(voiceHeader)
+        val voiceInput=EditText(this).apply{
+            typeface=selectedTypeface()
+            hint=s("Введите команду или используйте голос…","Enter a command or use voice…")
+            setText(prefs.getString("voice_draft",""))
+            setTextColor(p.text);setHintTextColor(p.muted);textSize=13f;typeface=selectedTypeface();minLines=1;maxLines=3
+            setPadding(dp(11),dp(10),dp(11),dp(10));background=bg(p.raised,0x334A7180)
+            addTextChangedListener(object:android.text.TextWatcher{
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){prefs.edit().putString("voice_draft",s?.toString().orEmpty()).apply()}
+                override fun afterTextChanged(s:android.text.Editable?){}
             })
         }
-        content.addView(voiceInput,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        voicePanel.addView(voiceInput,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9);bottomMargin=dp(8)})
         val voiceActions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        voiceActions.addView(button(s("🎙 ГОВОРИТЬ","🎙 SPEAK")) {
-            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        voiceActions.addView(button(s("🎙 ГОЛОС","🎙 VOICE")){
+            val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE,if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")"ru-RU" else "en-US")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,if(prefs.getString("language","RU")=="RU")"ru-RU" else "en-US")
                 putExtra(RecognizerIntent.EXTRA_PROMPT,s("Скажите команду","Speak your command"))
             }
-            try { startActivityForResult(intent,7103) } catch(_:Exception) { toast(s("На устройстве нет доступного сервиса распознавания речи","No speech recognition service is available")) }
-        },LinearLayout.LayoutParams(0,dp(45),1f).apply{marginEnd=dp(6)})
-        voiceActions.addView(button(s("ОЧИСТИТЬ","CLEAR")) { voiceInput.setText("");getSharedPreferences("samurai_launcher",0).edit().remove("voice_draft").apply() },LinearLayout.LayoutParams(0,dp(45),1f))
-        content.addView(voiceActions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
-        val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(17));background=bg(p.raised,p.accent)}
-        hero.addView(txt("X10THINK",11f,p.accent,true));hero.addView(txt(s("Думай. Проверяй. Выполняй.","Think. Verify. Execute."),22f,p.text,true).apply{setPadding(0,dp(8),0,dp(5))})
-        hero.addView(txt(s("Статусы поступают из Engine API. Интерфейс не подменяет состояние сервера.","Statuses come from Engine API. The interface does not fake server state."),12f,p.muted))
-        hero.addView(button(s("ОТКРЫТЬ ДВИЖОК  →","OPEN ENGINE  →")){page="ENGINE";render()},LinearLayout.LayoutParams(-2,dp(45)).apply{topMargin=dp(14)})
-        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
-        card(s("АВТОНОМНЫЙ ДВИЖОК","AUTONOMOUS ENGINE"),healthText,if(health.optBoolean("ok"))"HTTP CHECK" else "UNKNOWN"){page="ENGINE";render()}
-        val d=DeviceAgentConfig.load(this)
-        card(s("АГЕНТ ANDROID","ANDROID DEVICE AGENT"),s("Адрес: ","Endpoint: ")+if(d.baseUrl.isBlank())s("не настроен","not configured") else s("настроен","configured")+ " · "+s("наблюдение ","observe ")+if(d.observationsEnabled)"ON" else "OFF"+" · "+s("команды ","commands ")+if(d.executionEnabled)"ON" else "OFF",s("УСТРОЙСТВО","DEVICE")){page="DEVICE";render()}
-        card(s("СТАРЫЕ ИНСТРУМЕНТЫ","LEGACY TOOLS"),s("Камера, локальная галерея и Telegram из прежнего экрана.","Camera, local gallery and Telegram from the previous screen."),s("ОТКРЫТЬ","OPEN")){startActivity(Intent(this,MainActivity::class.java))}
+            try{startActivityForResult(intent,7103)}catch(_:Exception){toast(s("Нет доступного сервиса распознавания речи","No speech recognition service available"))}
+        },LinearLayout.LayoutParams(0,dp(42),1f).apply{marginEnd=dp(7)})
+        voiceActions.addView(button(s("ОЧИСТИТЬ","CLEAR")){voiceInput.setText("");prefs.edit().remove("voice_draft").apply()},LinearLayout.LayoutParams(dp(105),dp(42)))
+        voicePanel.addView(voiceActions)
+        content.addView(voicePanel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        val legacy=button(s("ДОПОЛНИТЕЛЬНЫЕ ИНСТРУМЕНТЫ  ↗","MORE TOOLS  ↗")){startActivity(Intent(this,MainActivity::class.java))}
+        content.addView(legacy,LinearLayout.LayoutParams(-1,dp(43)))
     }
     private fun enginePage(){
-        val p=c();val cfg=EngineConnectionConfig.load(this)
-        heading("RUNTIME / API","ENGINE",s("Подключение к реальному SAMURAI Autonomous Engine.","Connect to the live SAMURAI Autonomous Engine."))
-        card("CONNECTION",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,if(cfg.apiToken.isBlank())"TOKEN MISSING" else "TOKEN STORED")
-        content.addView(button(s("НАСТРОИТЬ URL И API TOKEN","CONFIGURE ENGINE URL + API TOKEN")){engineDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("ОБНОВИТЬ ДВИЖОК И ЗАДАЧИ","REFRESH ENGINE + TASKS")){refresh()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(12)})
-        content.addView(button(s("КОНСОЛЬ ЗАДАЧ · СОЗДАТЬ / ПЛАН / ЗАПУСК","TASK CONSOLE · CREATE / PLAN / RUN")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(49)).apply{bottomMargin=dp(12)})
-        card(s("СОСТОЯНИЕ","HEALTH"),healthText,if(health.optBoolean("ok"))"HTTP OK" else "UNKNOWN")
-        if(health.length()>0){card("PLANNER",if(health.optBoolean("planner_configured"))s("Настроен","Configured") else s("Не настроен","Not configured"),"LIVE");card("BROWSER",health.optString("browser",s("Нет данных","Not reported")),"LIVE")}
-        content.addView(txt(s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),10f,p.accent,true).apply{setPadding(0,dp(8),0,dp(9))})
-        if(cfg.apiToken.isBlank())content.addView(txt(s("Сохрани основной API token, чтобы загрузить задачи.","Save the main API token to load tasks."),13f,p.muted))
-        else if(tasks.length()==0)content.addView(txt(s("Задачи не загружены или список пуст.","Tasks are not loaded or the list is empty."),13f,p.muted))
-        else for(i in 0 until minOf(tasks.length(),25)){val t=tasks.optJSONObject(i)?:continue;card(t.optString("name","Untitled"),"ID: "+t.optString("id")+"\n"+s("Статус: ","Status: ")+t.optString("status"),t.optString("status","?").uppercase())}
+        val p=c()
+        val cfg=EngineConnectionConfig.load(this)
+        val ready=health.optBoolean("ok")
+        heading("RUNTIME / CONTROL PLANE",s("ЦЕНТР УПРАВЛЕНИЯ","ENGINE CONTROL"),s("Состояние подключения, планировщик, браузер и очередь задач.","Connection health, planner, browser runtime and task queue."))
+
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(16),dp(17),dp(16))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),if(ready)0x8875F0B0.toInt() else 0x554A7180)
+            }
+        }
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        val identity=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        identity.addView(txt("SAMURAI AUTONOMOUS ENGINE",10f,p.accent,true))
+        identity.addView(txt(if(ready)"CONNECTION RESPONDING" else "CONNECTION UNVERIFIED",15f,if(ready)0xFF75F0B0.toInt() else p.text,true).apply{setPadding(0,dp(4),0,0)})
+        top.addView(identity,LinearLayout.LayoutParams(0,-2,1f))
+        hero.addView(top)
+        hero.addView(txt(healthText,11f,p.muted).apply{setPadding(0,dp(12),0,dp(13))})
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        actions.addView(button(s("ПОДКЛЮЧЕНИЕ","CONNECTION")){engineDialog()},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(7)})
+        actions.addView(button(s("ПРОВЕРИТЬ","CHECK")){refresh()},LinearLayout.LayoutParams(0,dp(44),1f))
+        hero.addView(actions)
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+
+        val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        fun metric(label:String,value:String,detail:String,accent:Int):View{
+            return LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(12),dp(8),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),0x334A7180)}
+                addView(txt(label,8f,p.muted,true))
+                addView(txt(value,17f,accent,true).apply{setPadding(0,dp(5),0,dp(2))})
+                addView(txt(detail,9f,p.muted))
+            }
+        }
+        metrics.addView(metric("PLANNER",if(health.optBoolean("planner_configured"))"READY" else "UNKNOWN",s("Конфигурация","Configuration"),if(health.optBoolean("planner_configured"))p.accent else p.muted),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+        metrics.addView(metric("BROWSER",if(health.has("browser"))health.optString("browser").uppercase().take(12) else "UNKNOWN",s("Среда браузера","Browser runtime"),p.accent),LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        heading("ENDPOINT / AUTH",s("ПОДКЛЮЧЕНИЕ","CONNECTION"),s("Токен не отображается. Здесь виден только факт его сохранения.","The token is never displayed; only its stored state is shown."))
+        card("ENGINE ENDPOINT",if(cfg.baseUrl.isBlank())s("HTTPS-адрес не настроен.","HTTPS endpoint is not configured.") else cfg.baseUrl,"HTTPS")
+        card("API CREDENTIAL",if(cfg.apiToken.isBlank())s("Токен не сохранён","Token not stored") else s("Токен сохранён локально","Token stored locally"),if(cfg.apiToken.isBlank())"MISSING" else "STORED")
+        content.addView(button(s("ОТКРЫТЬ КОНСОЛЬ ЗАДАЧ  ↗","OPEN TASK CONSOLE  ↗")){startActivity(Intent(this,EngineTaskConsoleActivity::class.java))},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(2);bottomMargin=dp(15)})
+
+        heading("TASK PIPELINE",s("ОЧЕРЕДЬ ЗАДАЧ","TASK QUEUE"),s("Загружено: ","Loaded: ")+tasks.length())
+        if(cfg.apiToken.isBlank()){
+            card(s("ТРЕБУЕТСЯ ДОСТУП","AUTH REQUIRED"),s("Сохрани API token, чтобы запросить список задач.","Save the API token to request the task list."),"BLOCKED")
+        }else if(tasks.length()==0){
+            card(s("ОЧЕРЕДЬ ПУСТА","QUEUE EMPTY"),s("Задачи не загружены или список пуст. Обнови состояние движка.","No tasks loaded or the queue is empty. Refresh engine status."),"0 TASKS")
+        }else{
+            for(i in 0 until minOf(tasks.length(),25)){
+                val task=tasks.optJSONObject(i)?:continue
+                val title=task.optString("name","Untitled").ifBlank{"Untitled"}
+                val id=task.optString("id","—")
+                val state=task.optString("status","unknown").uppercase()
+                val row=LinearLayout(this).apply{
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(13),dp(12),dp(13),dp(12))
+                    background=bg(p.panel,0x334A7180)
+                }
+                row.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(3).toFloat();setColor(p.accent)}},LinearLayout.LayoutParams(dp(3),dp(38)).apply{marginEnd=dp(11)})
+                val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                labels.addView(txt(title,13f,p.text,true))
+                labels.addView(txt("ID: "+id,9f,p.muted).apply{setPadding(0,dp(3),0,0)})
+                row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(txt(state,9f,p.accent,true))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+            }
+        }
     }
     private fun devicePage(){
-        val p=c();val d=DeviceAgentConfig.load(this)
-        heading("ANDROID / ACCESSIBILITY",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал устройства. Наблюдение и выполнение независимы.","Separate device channel. Observation and execution are independent."))
-        card("DEVICE ID",d.deviceId,"LOCAL");card("ENGINE",if(d.baseUrl.isBlank())s("HTTPS-адрес не настроен","HTTPS endpoint not configured") else d.baseUrl,"HTTPS")
-        card(s("НАБЛЮДЕНИЕ","OBSERVATION"),if(d.observationsEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.observationsEnabled)"ON" else "OFF")
-        card(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),if(d.executionEnabled)s("Включено","Enabled") else s("Выключено","Disabled"),if(d.executionEnabled)"ON" else "OFF")
-        content.addView(button(s("НАСТРОИТЬ АГЕНТ УСТРОЙСТВА","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(47)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ","ANDROID ACCESSIBILITY SETTINGS")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(47)))
-        content.addView(txt(s("Для первого запуска оставь оба переключателя OFF.","Keep both switches OFF for the first launch."),12f,p.muted).apply{setPadding(0,dp(12),0,0)})
+        val p=c()
+        val d=DeviceAgentConfig.load(this)
+        heading("ANDROID / DEVICE BRIDGE",s("АГЕНТ УСТРОЙСТВА","DEVICE AGENT"),s("Отдельный канал связи с Android. Наблюдение и выполнение управляются независимо.","Dedicated Android channel. Observation and command execution are configured independently."))
+
+        val configured=d.baseUrl.isNotBlank()&&d.token.isNotBlank()
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(16),dp(17),dp(16))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),if(configured)p.accent else 0x554A7180)
+            }
+        }
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(12)})
+        val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        labels.addView(txt("ANDROID DEVICE BRIDGE",10f,p.accent,true))
+        labels.addView(txt(if(configured)s("КОНФИГУРАЦИЯ СОХРАНЕНА","CONFIGURATION STORED") else s("ТРЕБУЕТ НАСТРОЙКИ","SETUP REQUIRED"),14f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        top.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+        hero.addView(top)
+        hero.addView(txt(s("ID устройства: ","Device ID: ")+d.deviceId,10f,p.muted).apply{setPadding(0,dp(12),0,dp(12))})
+        hero.addView(button(s("НАСТРОИТЬ DEVICE AGENT","CONFIGURE DEVICE AGENT")){deviceDialog()},LinearLayout.LayoutParams(-1,dp(45)))
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        heading("PERMISSIONS / CHANNELS",s("КАНАЛЫ УСТРОЙСТВА","DEVICE CHANNELS"),s("Это сохранённые настройки. Они сами по себе не подтверждают активность службы или успешное выполнение команд.","These are saved settings, not proof that the service is active or commands execute successfully."))
+        fun channel(title:String,detail:String,enabled:Boolean,kind:DeckDepthIconView.Kind){
+            val row=LinearLayout(this).apply{
+                orientation=LinearLayout.HORIZONTAL
+                gravity=Gravity.CENTER_VERTICAL
+                setPadding(dp(13),dp(12),dp(13),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),0x334A7180)}
+            }
+            row.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+            val text=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            text.addView(txt(title,13f,p.text,true))
+            text.addView(txt(detail,10f,p.muted).apply{setPadding(0,dp(3),0,0)})
+            row.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(txt(if(enabled)"ON" else "OFF",10f,if(enabled)p.accent else p.muted,true))
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        channel(s("НАБЛЮДЕНИЕ ИНТЕРФЕЙСА","INTERFACE OBSERVATION"),s("Передача accessibility-дерева","Accessibility tree reporting"),d.observationsEnabled,DeckDepthIconView.Kind.DEVICE)
+        channel(s("ВЫПОЛНЕНИЕ КОМАНД","COMMAND EXECUTION"),s("Получение команд для Android","Receiving Android commands"),d.executionEnabled,DeckDepthIconView.Kind.SHIELD)
+
+        heading("ANDROID ACCESSIBILITY",s("СИСТЕМНЫЙ ДОСТУП","SYSTEM ACCESS"),s("Проверь разрешение службы отдельно в настройках Android.","Verify the accessibility service separately in Android settings."))
+        content.addView(button(s("ОТКРЫТЬ НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ  ↗","OPEN ACCESSIBILITY SETTINGS  ↗")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(9)})
+        content.addView(txt(s("Рекомендация: сначала проверь подключение и доступы. Не включай выполнение команд, пока не проверена безопасность сценариев.","Recommended: verify connectivity and permissions first. Keep command execution disabled until the command flow has been security-tested."),11f,p.muted).apply{setPadding(dp(2),dp(5),dp(2),dp(12))})
     }
     private fun stylePage(){
-        val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
-        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red"),"VENOM" to s("Ядовитый лайм / глубокий изумруд","Toxic lime / deep emerald"),"VENOM_DEEP" to s("Чёрный нефрит / кислотный лайм / глубокие тени","Black jade / acid lime / deep shadows"),"DEEP_ABYSS" to s("Бездна: чернильный синий / холодная бирюза / ледяной текст","Abyss: ink navy / cold teal / ice text")).forEach{(id,desc)->
-            val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
-            box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        val p=c()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
+        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Собери визуальную систему: палитра, типографика, иконки и обложка.","Configure the visual system: palette, typography, iconography and cover."))
+
+        val preview=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(15),dp(17),dp(15))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
         }
-        content.addView(button(s("СОЗДАТЬ СВОЮ ПАЛИТРУ · 6 ЦВЕТОВ","BUILD CUSTOM PALETTE · 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ШРИФТЫ · ПРЕДПРОСМОТР","FONTS · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON SET · CHOOSE")){iconDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ОБЛОЖКА ГЛАВНОГО ЭКРАНА","HOME SCREEN COVER")){pickImage(7104)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","CHANGE NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET LAUNCHER WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("ИЗМЕНИТЬ ЛОГОТИП В ШАПКЕ","CHANGE HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->getSharedPreferences("samurai_launcher",0).edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(46)))
+        val previewTop=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        previewTop.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        val previewNames=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        previewNames.addView(txt(s("ТЕКУЩАЯ ТЕМА","ACTIVE THEME"),9f,p.accent,true))
+        previewNames.addView(txt(selected,17f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        previewTop.addView(previewNames,LinearLayout.LayoutParams(0,-2,1f))
+        preview.addView(previewTop)
+        preview.addView(txt(s("SAMURAI X10  ·  ДУМАЙ. ПРОВЕРЯЙ. ВЫПОЛНЯЙ.","SAMURAI X10  ·  THINK. VERIFY. EXECUTE."),13f,p.text,true).apply{typeface=selectedTypeface();setPadding(0,dp(13),0,dp(11))})
+        val sample=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        listOf(p.bg,p.panel,p.raised,p.accent,p.text,p.muted).forEach{color->
+            sample.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(7).toFloat();setColor(color);setStroke(dp(1),0x557F9BAF)}},LinearLayout.LayoutParams(0,dp(23),1f).apply{marginEnd=dp(5)})
+        }
+        preview.addView(sample)
+        content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
+
+        heading("COLOR SYSTEM",s("ГОТОВЫЕ ПАЛИТРЫ","PRESET PALETTES"),s("Выбери базовую тональность. Своя палитра настраивается отдельно по шести каналам.","Select a base tone. Custom palettes expose six independent color channels."))
+        val themes=listOf(
+            Triple("OBSIDIAN",s("Графит · электрический синий","Graphite · electric blue"),intArrayOf(Color.rgb(6,11,23),Color.rgb(20,31,54),Color.rgb(65,190,255))),
+            Triple("VIOLET",s("Аметист · холодный циан","Amethyst · cold cyan"),intArrayOf(Color.rgb(12,8,25),Color.rgb(39,24,62),Color.rgb(180,125,255))),
+            Triple("CRIMSON",s("Бордо · раскалённый алый","Burgundy · hot crimson"),intArrayOf(Color.rgb(20,7,16),Color.rgb(53,18,37),Color.rgb(255,91,119))),
+            Triple("VENOM",s("Ядовитый лайм · изумруд","Toxic lime · emerald"),intArrayOf(Color.rgb(3,10,8),Color.rgb(12,43,28),Color.rgb(190,255,0))),
+            Triple("VENOM_DEEP",s("Чёрный нефрит · кислотный лайм","Black jade · acid lime"),intArrayOf(Color.rgb(1,5,4),Color.rgb(8,31,22),Color.rgb(174,255,0))),
+            Triple("DEEP_ABYSS",s("Чернильная бездна · ледяная бирюза","Ink abyss · ice teal"),intArrayOf(Color.rgb(3,7,18),Color.rgb(13,27,51),Color.rgb(66,220,205)))
+        )
+        fun themeTile(item:Triple<String,String,IntArray>):View{
+            val id=item.first
+            val active=selected==id
+            val tile=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(12),dp(12),dp(12))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(if(active)p.raised else p.panel,p.bg)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(if(active)2 else 1),if(active)p.accent else 0x334A7180)}
+                setOnClickListener{prefs.edit().putString("theme",id).apply();render()}
+            }
+            val titleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+            titleRow.addView(txt(id,12f,p.text,true),LinearLayout.LayoutParams(0,-2,1f))
+            if(active)titleRow.addView(txt("✓",14f,p.accent,true))
+            tile.addView(titleRow)
+            tile.addView(txt(item.second,10f,p.muted).apply{setPadding(0,dp(4),0,dp(9));minLines=2})
+            val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            item.third.forEach{color->swatches.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(5).toFloat();setColor(color)}},LinearLayout.LayoutParams(0,dp(9),1f).apply{marginEnd=dp(4)})}
+            tile.addView(swatches)
+            return tile
+        }
+        for(i in themes.indices step 2){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            row.addView(themeTile(themes[i]),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
+            if(i+1<themes.size)row.addView(themeTile(themes[i+1]),LinearLayout.LayoutParams(0,-2,1f))
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        content.addView(button(s("СОБСТВЕННАЯ ПАЛИТРА · HSV / 6 ЦВЕТОВ","CUSTOM PALETTE · HSV / 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4);bottomMargin=dp(16)})
+
+        heading("TYPE / ICONOGRAPHY",s("ТИПОГРАФИКА И ЗНАКИ","TYPE & ICONOGRAPHY"),s("Предпросмотр шрифтов и выбор набора значков интерфейса.","Preview bundled typefaces and choose the interface icon pack."))
+        val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
+        typeRow.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+        val typeLabels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        typeLabels.addView(txt(s("АКТИВНЫЙ ШРИФТ","ACTIVE TYPEFACE"),9f,p.accent,true))
+        typeLabels.addView(txt(prefs.getString("font_family","SANS") ?: "SANS",14f,p.text,true))
+        typeLabels.addView(txt("SAMURAI X10  ·  AaБб  012345",11f,p.muted).apply{typeface=selectedTypeface();setPadding(0,dp(3),0,0)})
+        typeRow.addView(typeLabels,LinearLayout.LayoutParams(0,-2,1f))
+        typeRow.setOnClickListener{fontDialog()}
+        content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+
+        heading("IDENTITY / BACKDROP",s("ОБЛОЖКА И ИДЕНТИЧНОСТЬ","COVER & IDENTITY"),s("Измени никнейм, обложку, логотип и фон. Изображения выбираются из файлов устройства.","Change the nickname, cover, logo and wallpaper using images from your device."))
+        val cover=imageDrawable("home_cover_uri")
+        val coverFrame=FrameLayout(this).apply{
+            background=bg(p.panel,p.raised);clipToOutline=true
+        }
+        if(cover!=null)coverFrame.addView(ImageView(this).apply{setImageDrawable(cover);scaleType=ImageView.ScaleType.CENTER_CROP},FrameLayout.LayoutParams(-1,-1))
+        val coverOverlay=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.BOTTOM;setPadding(dp(13),dp(13),dp(13),dp(12));background=ColorDrawable(0x99040A14.toInt())}
+        coverOverlay.addView(txt(s("ПРЕДПРОСМОТР ОБЛОЖКИ","COVER PREVIEW"),9f,Color.WHITE,true))
+        coverOverlay.addView(txt(prefs.getString("nickname","SAMURAI") ?: "SAMURAI",19f,Color.WHITE,true))
+        coverFrame.addView(coverOverlay,FrameLayout.LayoutParams(-1,-1))
+        if(cover==null)coverFrame.addView(txt(s("Обложка ещё не выбрана","No cover image selected"),12f,p.muted).apply{gravity=Gravity.CENTER},FrameLayout.LayoutParams(-1,-1))
+        content.addView(coverFrame,LinearLayout.LayoutParams(-1,dp(116)).apply{bottomMargin=dp(9)})
+        content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","EDIT NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ВЫБРАТЬ ОБЛОЖКУ ГЛАВНОГО ЭКРАНА","SELECT HOME COVER")){pickImage(7104)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ВЫБРАТЬ ЛОГОТИП В ШАПКЕ","SELECT HEADER LOGO")){pickImage(7102)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("УСТАНОВИТЬ ФОНОВОЕ ИЗОБРАЖЕНИЕ","SET WALLPAPER")){pickImage(7101)},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+
+        heading("RESET / SAFETY",s("СБРОС НАСТРОЕК","RESET OPTIONS"),s("Сброс выполняется только после отдельного подтверждения.","Reset requires a separate confirmation."))
+        content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").remove("home_cover_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->prefs.edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("home_cover_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").remove("font_family").remove("icon_pack").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(44)))
     }
     private fun nicknameDialog(){
-        val input=EditText(this).apply{setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
+        val input=EditText(this).apply{typeface=selectedTypeface();setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
         AlertDialog.Builder(this).setTitle(s("Имя лаунчера","Launcher name")).setView(input).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->getSharedPreferences("samurai_launcher",0).edit().putString("nickname",input.text.toString().trim().take(24).ifBlank{"SAMURAI"}).apply();render()}.show()
     }
     private fun fontDialog(){
@@ -393,7 +671,7 @@ class LauncherActivity : ComponentActivity() {
         val initial=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
         val hsv=FloatArray(3);Color.colorToHSV(initial,hsv)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
-        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
+        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");typeface=selectedTypeface();textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
         val hex=txt("",12f,c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(8),0,dp(8))}
         fun update(){
             val color=Color.HSVToColor(hsv)
@@ -427,15 +705,15 @@ class LauncherActivity : ComponentActivity() {
 
     private fun engineDialog(){
         val old=EngineConnectionConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
-        val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
-        val token=EditText(this).apply{hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val url=EditText(this).apply{typeface=selectedTypeface();hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+        val token=EditText(this).apply{typeface=selectedTypeface();hint="SAMURAI_API_TOKEN";setSingleLine(true);setText(old.apiToken);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
         form.addView(url);form.addView(token)
         AlertDialog.Builder(this).setTitle(s("Подключение движка","Engine connection")).setView(form).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сохранить","Save")){_,_->runCatching{EngineConnectionConfig.save(this,EngineConnection(url.text.toString().trim(),token.text.toString()))}.onSuccess{toast(s("Настройки движка сохранены","Engine settings saved"));refresh();page="ENGINE";render()}.onFailure{toast(s("Ошибка: ","Error: ")+it.message)}}.show()
     }
     private fun deviceDialog(){
         val old=DeviceAgentConfig.load(this);val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)}
         val url=EditText(this).apply{hint="https://engine.example";setSingleLine(true);setText(old.baseUrl);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
-        val token=EditText(this).apply{hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+        val token=EditText(this).apply{typeface=selectedTypeface();hint="SAMURAI_DEVICE_AGENT_TOKEN";setSingleLine(true);setText(old.token);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
         val observe=Switch(this).apply{text=s("Отправлять дерево интерфейса","Send accessibility tree");isChecked=old.observationsEnabled}
         val execute=Switch(this).apply{text=s("Получать команды устройства","Receive device commands");isChecked=old.executionEnabled}
         form.addView(txt(s("Токен устройства отдельный от основного API-токена.","Device token is separate from the main API token."),12f,c().muted));form.addView(url);form.addView(token);form.addView(observe);form.addView(execute)
