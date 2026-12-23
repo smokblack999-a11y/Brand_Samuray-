@@ -65,8 +65,17 @@ function safeLedgerRead(file) {
   for (let i = 0; i < lines.length; i++) {
     let record;
     try { record = JSON.parse(lines[i]); } catch { fail("EVIDENCE_LEDGER_CORRUPT"); }
-    if (!record || record.schema !== LEDGER_SCHEMA || record.seq !== i + 1 ||
+    if (!record || Object.keys(record).sort().join(",") !== "entry,hash,prevHash,schema,seq" ||
+        record.schema !== LEDGER_SCHEMA || record.seq !== i + 1 ||
         record.prevHash !== previous || !record.entry || typeof record.hash !== "string") {
+      fail("EVIDENCE_LEDGER_CHAIN_INVALID");
+    }
+    const entryKeys = [
+      "evidenceId", "expiresAt", "issuedAt", "jobId", "keyId", "method", "nonce",
+      "operationFingerprint", "payloadDigest", "providerReferenceDigest", "schema",
+      "signatureDigest", "state", "targetFingerprint", "verifierId"
+    ].sort();
+    if (Object.keys(record.entry).sort().join(",") !== entryKeys.join(",")) {
       fail("EVIDENCE_LEDGER_CHAIN_INVALID");
     }
     const body = { schema: record.schema, seq: record.seq, prevHash: record.prevHash, entry: record.entry };
@@ -249,11 +258,13 @@ function createEvidenceTrustStore(options = {}) {
       };
       const record = { ...body, hash: sha256(canonical(body)) };
       const line = canonical(record) + "\n";
-      const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT;
+      const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT |
+        (fs.constants.O_NOFOLLOW || 0);
       const fd = fs.openSync(ledgerPath, flags, 0o600);
       try {
         const stat = fs.fstatSync(fd);
         if (!stat.isFile() || stat.size + Buffer.byteLength(line) > MAX_LEDGER_BYTES) fail("EVIDENCE_LEDGER_LIMIT");
+        if (Number(clock()) >= Date.parse(entry.expiresAt)) fail("EVIDENCE_ENVELOPE_EXPIRED_OR_OUTSIDE_WINDOW");
         const written = fs.writeSync(fd, line, null, "utf8");
         if (written !== Buffer.byteLength(line)) fail("EVIDENCE_LEDGER_TORN_WRITE");
         fs.fsyncSync(fd);
@@ -288,14 +299,20 @@ function createEvidenceTrustStore(options = {}) {
   }
 
   function inspect() {
-    const records = safeLedgerRead(ledgerPath);
-    return Object.freeze({
-      ok: true,
-      schema: LEDGER_SCHEMA,
-      entries: records.length,
-      headSequence: records.length,
-      headHash: records.length ? records[records.length - 1].hash : "0".repeat(64)
-    });
+    fs.mkdirSync(path.dirname(ledgerPath), { recursive: true, mode: 0o700 });
+    const release = acquireLock(lockDir, waitMs);
+    try {
+      const records = safeLedgerRead(ledgerPath);
+      return Object.freeze({
+        ok: true,
+        schema: LEDGER_SCHEMA,
+        entries: records.length,
+        headSequence: records.length,
+        headHash: records.length ? records[records.length - 1].hash : "0".repeat(64)
+      });
+    } finally {
+      release();
+    }
   }
 
   return Object.freeze({ verifyAndRecord, inspect });
