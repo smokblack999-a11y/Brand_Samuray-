@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createEvidenceTrustStore, canonical, SCHEMA } = require("../src/evidence-trust-store");
+const { createEvidenceTrustStore, verifyCheckpoint, canonical, SCHEMA } = require("../src/evidence-trust-store");
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-evidence-"));
@@ -136,4 +136,30 @@ test("rejects the same public key registered as two verifier identities", () => 
     ledgerPath: path.join(env.dir, "duplicate.jsonl"),
     clock: () => Date.parse("2026-12-23T12:00:00.000Z")
   }), { code: "EVIDENCE_REGISTRY_DUPLICATE_KEY" });
+});
+
+test("creates an operator-signed checkpoint that detects ledger rollback or tampering", () => {
+  const env = setup();
+  const owner = crypto.generateKeyPairSync("ed25519");
+  env.store.verifyAndRecord(env.signed());
+  const checkpoint = env.store.createCheckpoint({
+    keyId: "offline-owner-checkpoint-key",
+    privateKeyPem: owner.privateKey.export({ type: "pkcs8", format: "pem" })
+  });
+  const verified = verifyCheckpoint(
+    checkpoint,
+    owner.publicKey.export({ type: "spki", format: "pem" }),
+    { sequence: 1, headHash: env.store.inspect().headHash }
+  );
+  assert.equal(verified.sequence, 1);
+  assert.throws(() => verifyCheckpoint(
+    checkpoint,
+    owner.publicKey.export({ type: "spki", format: "pem" }),
+    { sequence: 0, headHash: "0".repeat(64) }
+  ), { code: "EVIDENCE_CHECKPOINT_HEAD_MISMATCH" });
+  const tampered = { ...checkpoint, sequence: 0 };
+  assert.throws(() => verifyCheckpoint(
+    tampered,
+    owner.publicKey.export({ type: "spki", format: "pem" })
+  ), { code: "EVIDENCE_CHECKPOINT_SIGNATURE_INVALID" });
 });
