@@ -40,6 +40,22 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
+      - name: Bundle open-license display fonts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/fonts
+          cd android/app/src/main/assets/fonts
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/Orbitron%5Bwght%5D.ttf' -o orbitron.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/exo2/Exo2%5Bwght%5D.ttf' -o exo2.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Regular.ttf' -o rajdhani.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/oxanium/Oxanium%5Bwght%5D.ttf' -o oxanium.ttf
+          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf' -o montserrat.ttf
+          for family in orbitron exo2 rajdhani oxanium montserrat; do
+            curl -fL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/${family}/OFL.txt" -o "OFL-${family}.txt"
+          done
+          test -s orbitron.ttf && test -s exo2.ttf && test -s rajdhani.ttf && test -s oxanium.ttf && test -s montserrat.ttf
+
       - name: Make Gradle executable
         working-directory: android
         run: chmod +x gradlew
