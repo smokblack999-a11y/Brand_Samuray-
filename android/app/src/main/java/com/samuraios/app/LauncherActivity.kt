@@ -187,24 +187,24 @@ class LauncherActivity : ComponentActivity() {
     private fun heading(k:String,t:String,d:String){
         val p=c();content.addView(txt(k,10f,p.accent,true));content.addView(txt(t,31f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))});content.addView(txt(d,13f,p.muted).apply{setPadding(0,0,0,dp(17))})
     }
-    private fun semanticIcon(title:String):Int {
+    private fun semanticIconKind(title:String):DeckDepthIconView.Kind {
         val t=title.uppercase()
         return when {
-            t.contains("ДВИЖ") || t.contains("ENGINE") || t.contains("RUNTIME") -> R.drawable.ic_3d_engine
-            t.contains("УСТРОЙ") || t.contains("DEVICE") || t.contains("ANDROID") -> R.drawable.ic_3d_device
-            t.contains("ЗАДАЧ") || t.contains("TASK") || t.contains("QUEUE") -> R.drawable.ic_3d_tasks
-            t.contains("БЕЗОП") || t.contains("SECURITY") || t.contains("SHIELD") -> R.drawable.ic_3d_shield
-            t.contains("МОДУЛ") || t.contains("MODULE") -> R.drawable.ic_3d_modules
-            t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> R.drawable.ic_3d_logs
-            t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> R.drawable.ic_3d_palette
-            else -> R.drawable.ic_3d_home
+            t.contains("ДВИЖ") || t.contains("ENGINE") || t.contains("RUNTIME") -> DeckDepthIconView.Kind.ENGINE
+            t.contains("УСТРОЙ") || t.contains("DEVICE") || t.contains("ANDROID") -> DeckDepthIconView.Kind.DEVICE
+            t.contains("ЗАДАЧ") || t.contains("TASK") || t.contains("QUEUE") -> DeckDepthIconView.Kind.TASKS
+            t.contains("БЕЗОП") || t.contains("SECURITY") || t.contains("SHIELD") -> DeckDepthIconView.Kind.SHIELD
+            t.contains("МОДУЛ") || t.contains("MODULE") -> DeckDepthIconView.Kind.MODULES
+            t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> DeckDepthIconView.Kind.LOGS
+            t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> DeckDepthIconView.Kind.PALETTE
+            else -> DeckDepthIconView.Kind.HOME
         }
     }
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
         val p=c();val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.accent)};if(fn!=null)setOnClickListener{fn()}}
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val art=ImageView(this).apply{setImageResource(semanticIcon(title));scaleType=ImageView.ScaleType.FIT_CENTER}
-        row.addView(art,LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginEnd=dp(11)})
+        val art=DeckDepthIconView(this,semanticIconKind(title))
+        row.addView(art,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(10)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         labels.addView(txt(title,16f,p.text,true))
         labels.addView(txt(tag,9f,p.accent,true).apply{setPadding(0,dp(3),0,0)})
