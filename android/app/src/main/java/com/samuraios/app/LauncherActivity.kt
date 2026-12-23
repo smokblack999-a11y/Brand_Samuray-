@@ -258,7 +258,7 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun stylePage(){
         val p=c();heading("PERSONALIZATION / X10",s("ПОЛНАЯ НАСТРОЙКА","FULL CUSTOMIZATION"),s("Палитра, никнейм, фоновое изображение и логотип. Всё хранится локально.","Palette, nickname, background image and logo. Stored locally."))
-        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red")).forEach{(id,desc)->
+        listOf("OBSIDIAN" to s("Графит / электрический синий","Graphite / electric blue"),"VIOLET" to s("Глубокий фиолетовый / циан","Deep violet / cyan"),"CRIMSON" to s("Тёмный бордовый / красный","Dark burgundy / red"),"VENOM" to s("Ядовитый лайм / глубокий изумруд","Toxic lime / deep emerald")).forEach{(id,desc)->
             val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(15),dp(14),dp(15),dp(14));background=bg(p.panel,p.raised);setOnClickListener{getSharedPreferences("samurai_launcher",0).edit().putString("theme",id).apply();render()}}
             box.addView(txt(id,16f,p.text,true));box.addView(txt(desc,11f,p.muted));content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
         }
