@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 
 const SCHEMA_V1 = "samurai-computer-agent-jobs/v1";
 const SCHEMA_V2 = "samurai-computer-agent-jobs/v2";
@@ -21,6 +22,45 @@ function wait(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+function canonicalTime(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) &&
+    new Date(Date.parse(value)).toISOString() === value;
+}
+
+function validateContextTransition(current, next) {
+  if (current.admissionContext !== undefined &&
+      !isDeepStrictEqual(current.admissionContext, next.admissionContext)) {
+    throw codedError("JOB_ADMISSION_CONTEXT_IMMUTABLE");
+  }
+  if (current.admissionContext === undefined && next.admissionContext !== undefined) {
+    throw codedError("JOB_ADMISSION_CONTEXT_CANNOT_BE_ADDED_AFTER_ADMISSION");
+  }
+
+  if (current.recoveryContext !== undefined) {
+    if (!isDeepStrictEqual(current.recoveryContext, next.recoveryContext)) {
+      throw codedError("JOB_RECOVERY_CONTEXT_IMMUTABLE");
+    }
+    return;
+  }
+  if (next.recoveryContext === undefined) return;
+
+  const admission = current.admissionContext;
+  const attempt = next.recoveryContext;
+  if (current.status !== "queued" || next.status !== "running" ||
+      !admission || admission.schema !== "samurai-x10-recovery-admission/v1" ||
+      !canonicalTime(admission.admittedAt) ||
+      !/^sha256:[a-f0-9]{64}$/.test(admission.operationFingerprint || "") ||
+      !/^sha256:[a-f0-9]{64}$/.test(admission.targetFingerprint || "") ||
+      !attempt || attempt.schema !== "samurai-x10-recovery-attempt/v1" ||
+      !canonicalTime(attempt.admittedAt) || !canonicalTime(attempt.attemptedAt) ||
+      attempt.admittedAt !== admission.admittedAt ||
+      Date.parse(attempt.attemptedAt) < Date.parse(admission.admittedAt) ||
+      attempt.operationFingerprint !== admission.operationFingerprint ||
+      attempt.targetFingerprint !== admission.targetFingerprint) {
+    throw codedError("JOB_RECOVERY_CONTEXT_INVALID");
+  }
+}
+
 function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
   path.join(__dirname, "..", "data", "jobs.json"), options = {}) {
   const target = path.resolve(filePath);
@@ -30,16 +70,13 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
   function readSnapshot() {
     if (!fs.existsSync(target)) return { schema: SCHEMA_V2, revision: 0, jobs: [] };
     let parsed;
-    try {
-      parsed = JSON.parse(fs.readFileSync(target, "utf8"));
-    } catch {
-      throw codedError("JOB_STORE_CORRUPT");
-    }
+    try { parsed = JSON.parse(fs.readFileSync(target, "utf8")); }
+    catch { throw codedError("JOB_STORE_CORRUPT"); }
     if (!parsed || ![SCHEMA_V1, SCHEMA_V2].includes(parsed.schema) || !Array.isArray(parsed.jobs)) {
       throw codedError("JOB_STORE_SCHEMA_INVALID");
     }
     const seen = new Set();
-    const jobs = parsed.jobs.map((job) => {
+    const jobs = parsed.jobs.map(job => {
       if (!job || typeof job.id !== "string" || !job.id || seen.has(job.id)) {
         throw codedError("JOB_STORE_RECORD_INVALID");
       }
@@ -78,13 +115,10 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
         createdDirectory = true;
         lockIdentity = fs.statSync(lockDir);
         lockToken = crypto.randomUUID();
-        const owner = {
-          pid: process.pid,
-          token: lockToken,
-          acquiredAt: new Date().toISOString()
-        };
         const ownerPath = path.join(lockDir, "owner.json");
-        fs.writeFileSync(ownerPath, JSON.stringify(owner), { flag: "wx", mode: 0o600 });
+        fs.writeFileSync(ownerPath, JSON.stringify({
+          pid: process.pid, token: lockToken, acquiredAt: new Date().toISOString()
+        }), { flag: "wx", mode: 0o600 });
         const fd = fs.openSync(ownerPath, "r");
         try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
         acquired = true;
@@ -98,13 +132,8 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
       }
     }
 
-    try {
-      return fn();
-    } finally {
-      // Never reclaim a lock based only on age or PID. Verify both the
-      // directory identity and owner token before releasing our own lock.
-      releaseOwnedLock();
-    }
+    try { return fn(); }
+    finally { releaseOwnedLock(); }
   }
 
   function persist(snapshot) {
@@ -131,7 +160,7 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
     if (!job || typeof job.id !== "string" || !job.id) throw codedError("JOB_ID_INVALID");
     return withLock(() => {
       const snapshot = readSnapshot();
-      if (snapshot.jobs.some((item) => item.id === job.id)) throw codedError("JOB_ID_INVALID_OR_DUPLICATE");
+      if (snapshot.jobs.some(item => item.id === job.id)) throw codedError("JOB_ID_INVALID_OR_DUPLICATE");
       const stored = { ...clone(job), version: 1 };
       snapshot.jobs.push(stored);
       snapshot.revision += 1;
@@ -144,13 +173,14 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
     if (!job || typeof job.id !== "string" || !job.id) throw codedError("JOB_ID_INVALID");
     return withLock(() => {
       const snapshot = readSnapshot();
-      const index = snapshot.jobs.findIndex((item) => item.id === job.id);
+      const index = snapshot.jobs.findIndex(item => item.id === job.id);
       if (index < 0) throw codedError("JOB_NOT_FOUND");
       const current = snapshot.jobs[index];
       const expectedVersion = options.expectedVersion ?? job.version;
       if (expectedVersion !== undefined && expectedVersion !== current.version) {
         throw codedError("JOB_VERSION_CONFLICT");
       }
+      validateContextTransition(current, job);
       const stored = { ...clone(job), version: current.version + 1 };
       snapshot.jobs[index] = stored;
       snapshot.revision += 1;
@@ -161,7 +191,7 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
 
   function get(id) {
     const snapshot = readSnapshot();
-    const job = snapshot.jobs.find((item) => item.id === id);
+    const job = snapshot.jobs.find(item => item.id === id);
     return job ? clone(job) : null;
   }
 
