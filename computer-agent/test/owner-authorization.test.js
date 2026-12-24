@@ -19,9 +19,14 @@ const job = {
   }
 };
 const decision = {
+  schema: "samurai-x10-recovery-decision/v1",
+  jobId: job.id,
   decision: "confirmed_not_applied",
+  action: "owner_review_required",
   retryAuthorized: false,
-  externalWritesAllowed: false
+  externalWritesAllowed: false,
+  browserReplayAllowed: false,
+  ledgerHead: { sequence: 2, hash: "c".repeat(64) }
 };
 
 function setup(t) {
@@ -94,6 +99,8 @@ test("invalid decision, job state, action class and expired permits fail closed"
   assert.throws(() => store.consume({ job: { ...job, status: "running" }, decision, permit: permit() }),
     { code: "OWNER_PERMIT_JOB_STATE_INVALID" });
   assert.throws(() => store.consume({ job, decision: { ...decision, decision: "ambiguous" }, permit: permit() }),
+    { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
+  assert.throws(() => store.consume({ job, decision: { ...decision, jobId: "forged-job" }, permit: permit() }),
     { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
   assert.throws(() => store.consume({ job, decision, permit: permit({ actionClass: "provider_write" }) }),
     { code: "OWNER_PERMIT_ACTION_NOT_ALLOWED" });
