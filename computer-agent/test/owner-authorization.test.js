@@ -119,6 +119,6 @@ test("tampered signature and wrong key are rejected", t => {
 test("corrupt or torn ledger blocks further consumption", t => {
   const { store, ledgerPath } = setup(t);
   assert.equal(store.inspect().headSequence, 0);
-  fs.writeFileSync(ledgerPath, '{"partial":', { mode: "0o600" });
+  fs.writeFileSync(ledgerPath, '{"partial":', { mode: 0o600 });
   assert.throws(() => store.inspect(), { code: "OWNER_PERMIT_LEDGER_TORN_WRITE" });
 });
