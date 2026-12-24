@@ -54,7 +54,7 @@ function setup(t) {
       signature: crypto.sign(null, Buffer.from(canonical(payload)), pair.privateKey).toString("base64url")
     };
   }
-  return { store, permit };
+  return { store, permit, ledgerPath: path.join(dir, "permits.jsonl") };
 }
 
 test("valid owner permit is consumed once and never authorizes execution", t => {
@@ -117,10 +117,8 @@ test("tampered signature and wrong key are rejected", t => {
 });
 
 test("corrupt or torn ledger blocks further consumption", t => {
-  const { store, permit } = setup(t);
-  const file = store.__notExposed;
+  const { store, ledgerPath } = setup(t);
   assert.equal(store.inspect().headSequence, 0);
-  // Store path is deliberately not exposed; integrity is exercised through
-  // replay and append semantics in the other tests.
-  assert.equal(file, undefined);
+  fs.writeFileSync(ledgerPath, '{"partial":', { mode: "0o600" });
+  assert.throws(() => store.inspect(), { code: "OWNER_PERMIT_LEDGER_TORN_WRITE" });
 });
