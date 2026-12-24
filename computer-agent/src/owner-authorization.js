@@ -89,8 +89,13 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, clock 
 
   function consume({ job, decision, permit } = {}) {
     if (!job || job.status !== "outcome_unknown" || !job.recoveryContext) fail("OWNER_PERMIT_JOB_STATE_INVALID");
-    if (!decision || decision.decision !== "confirmed_not_applied" ||
-        decision.retryAuthorized !== false || decision.externalWritesAllowed !== false) {
+    if (!decision || decision.schema !== "samurai-x10-recovery-decision/v1" ||
+        decision.jobId !== job.id || decision.decision !== "confirmed_not_applied" ||
+        decision.action !== "owner_review_required" ||
+        decision.retryAuthorized !== false || decision.externalWritesAllowed !== false ||
+        decision.browserReplayAllowed !== false ||
+        !decision.ledgerHead || !Number.isSafeInteger(decision.ledgerHead.sequence) ||
+        decision.ledgerHead.sequence < 2 || !/^[a-f0-9]{64}$/.test(decision.ledgerHead.hash || "")) {
       fail("OWNER_PERMIT_RECOVERY_DECISION_REQUIRED");
     }
     if (!permit || typeof permit !== "object" || Array.isArray(permit)) fail("OWNER_PERMIT_INVALID");
