@@ -1,6 +1,7 @@
 "use strict";
 
 const { evaluateReconciliation } = require("./reconciliation");
+const { createRecoveryDecisionSigner } = require("./recovery-decision-attestation");
 
 const REQUIRED_CONTEXT = ["attemptedAt", "operationFingerprint", "targetFingerprint"];
 
@@ -24,7 +25,7 @@ function requireText(value, code, max = 256) {
  * mutates the job. A confirmed "not_applied" result is still only a request
  * for a separate owner-controlled idempotency/policy review.
  */
-function evaluateRecovery({ job, envelopes, trustStore, now } = {}) {
+function evaluateRecovery({ job, envelopes, trustStore, now, decisionSigner } = {}) {
   if (!job || typeof job !== "object" || Array.isArray(job)) fail("RECOVERY_JOB_INVALID");
   requireText(job.id, "RECOVERY_JOB_INVALID", 128);
   if (job.status !== "outcome_unknown") fail("RECOVERY_JOB_NOT_OUTCOME_UNKNOWN");
@@ -90,7 +91,7 @@ function evaluateRecovery({ job, envelopes, trustStore, now } = {}) {
       ? "owner_review_required"
       : "halt_and_escalate";
 
-  return Object.freeze({
+  const decision = Object.freeze({
     schema: "samurai-x10-recovery-decision/v1",
     jobId: job.id,
     decision: result.decision,
@@ -104,6 +105,13 @@ function evaluateRecovery({ job, envelopes, trustStore, now } = {}) {
     }),
     audit: result.audit
   });
+
+  // The signer must be provisioned by the trusted runtime, never by task input.
+  // Without it, this remains a decision-only result and cannot authorize P0.7.
+  if (!decisionSigner) return decision;
+  if (typeof decisionSigner.sign !== "function") fail("RECOVERY_DECISION_SIGNER_REQUIRED");
+  const attestation = decisionSigner.sign(decision);
+  return Object.freeze({ ...decision, attestation });
 }
 
 module.exports = { evaluateRecovery };
