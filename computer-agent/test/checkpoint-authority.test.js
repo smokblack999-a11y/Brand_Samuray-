@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createCheckpointAuthority } = require("../src/checkpoint-authority");
 const { createCheckpointAuthorityClient } = require("../src/checkpoint-authority-client");
+const { createSignedAuthorityKeyset } = require("../src/checkpoint-authority-keyset");
 
 function pem(pair, kind) {
   return pair[kind].export({ type: kind === "privateKey" ? "pkcs8" : "spki", format: "pem" });
@@ -39,10 +40,12 @@ test("authority enforces monotonic ledger heads and root-signed key rotation", a
   const validFrom = "2026-12-01T00:00:00.000Z";
   const validTo = "2027-12-01T00:00:00.000Z";
   const first = createCheckpointAuthority({
-    authorityId, keyId: "authority-key-1", signingPrivateKeyPem: pem(key1, "privateKey"),
-    rootPrivateKeyPem: rootPriv, store, clock
+    authorityId, keyId: "authority-key-1", signingPrivateKeyPem: pem(key1, "privateKey"), store, clock
   });
-  const initialKeyset = first.createKeyset({ publicKeyPem: oldPub, notBefore: validFrom, notAfter: validTo });
+  const initialKeyset = createSignedAuthorityKeyset({
+    authorityId, version: 1, rootPrivateKeyPem: rootPriv, clock,
+    keys: [{ keyId: "authority-key-1", publicKeyPem: oldPub, notBefore: validFrom, notAfter: validTo }]
+  });
   const cp1 = first.publish({ ledgerId, ledgerSequence: 4, ledgerHeadHash: "a".repeat(64) });
   assert.equal(cp1.checkpoint.authoritySequence, 1);
   assert.throws(() => first.publish({ ledgerId, ledgerSequence: 3, ledgerHeadHash: "b".repeat(64) }),
@@ -53,13 +56,15 @@ test("authority enforces monotonic ledger heads and root-signed key rotation", a
 
   now += 1000;
   const rotated = createCheckpointAuthority({
-    authorityId, keyId: "authority-key-2", signingPrivateKeyPem: pem(key2, "privateKey"),
-    rootPrivateKeyPem: rootPriv, keysetVersion: 2, store, clock
+    authorityId, keyId: "authority-key-2", signingPrivateKeyPem: pem(key2, "privateKey"), store, clock
   });
-  const rotatedKeyset = rotated.createKeyset({ keys: [
-    { keyId: "authority-key-1", publicKeyPem: oldPub, notBefore: validFrom, notAfter: validTo, revokedAt: new Date(now).toISOString() },
-    { keyId: "authority-key-2", publicKeyPem: newPub, notBefore: validFrom, notAfter: validTo, revokedAt: null }
-  ]});
+  const rotatedKeyset = createSignedAuthorityKeyset({
+    authorityId, version: 2, rootPrivateKeyPem: rootPriv, clock,
+    keys: [
+      { keyId: "authority-key-1", publicKeyPem: oldPub, notBefore: validFrom, notAfter: validTo, revokedAt: new Date(now).toISOString() },
+      { keyId: "authority-key-2", publicKeyPem: newPub, notBefore: validFrom, notAfter: validTo, revokedAt: null }
+    ]
+  });
   const cp2 = rotated.publish({ ledgerId, ledgerSequence: 7, ledgerHeadHash: "c".repeat(64) });
   assert.equal(cp2.checkpoint.authoritySequence, 2);
   assert.equal(cp2.checkpoint.previousCheckpointHash, cp1.checkpointHash);
@@ -94,11 +99,12 @@ test("authority client rejects HTTP endpoints, stale keysets and challenge repla
   const key = crypto.generateKeyPairSync("ed25519");
   const authority = createCheckpointAuthority({
     authorityId: "a", keyId: "k", signingPrivateKeyPem: pem(key, "privateKey"),
-    rootPrivateKeyPem: pem(root, "privateKey"), store: memoryStore()
+    store: memoryStore()
   });
-  const keyset = authority.createKeyset({
-    publicKeyPem: pem(key, "publicKey"),
-    notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2027-01-01T00:00:00.000Z"
+  const keyset = createSignedAuthorityKeyset({
+    authorityId: "a", version: 1, rootPrivateKeyPem: pem(root, "privateKey"),
+    keys: [{ keyId: "k", publicKeyPem: pem(key, "publicKey"),
+      notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2027-01-01T00:00:00.000Z" }]
   });
   const fetchImpl = async urlString => {
     const url = new URL(urlString);
