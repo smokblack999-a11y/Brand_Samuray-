@@ -22,22 +22,25 @@ test("accepts a pinned offline checkpoint only for the exact current ledger head
   }};
   const ledgerPath = path.join(dir, "evidence.jsonl");
   const store = createEvidenceTrustStore({ registry, ledgerPath });
-  const payload = {
-    schema: "samurai-x10-signed-evidence/v1",
-    keyId: "provider-key",
-    verifierId: "verifier",
-    evidenceId: crypto.randomUUID(),
-    nonce: crypto.randomBytes(24).toString("hex"),
-    issuedAt: new Date(Date.now() - 1000).toISOString(),
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    jobId: "job-1",
-    operationFingerprint: "sha256:" + "a".repeat(64),
-    targetFingerprint: "sha256:" + "b".repeat(64),
-    state: "not_applied",
-    method: "provider_read_api",
-    providerReferenceDigest: "c".repeat(64)
-  };
-  const envelope = { ...payload, signature: crypto.sign(null, Buffer.from(canonical(payload)), provider.privateKey).toString("base64url") };
+  function signedEnvelope() {
+    const payload = {
+      schema: "samurai-x10-signed-evidence/v1",
+      keyId: "provider-key",
+      verifierId: "verifier",
+      evidenceId: crypto.randomUUID(),
+      nonce: crypto.randomBytes(24).toString("hex"),
+      issuedAt: new Date(Date.now() - 1000).toISOString(),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      jobId: "job-1",
+      operationFingerprint: "sha256:" + "a".repeat(64),
+      targetFingerprint: "sha256:" + "b".repeat(64),
+      state: "not_applied",
+      method: "provider_read_api",
+      providerReferenceDigest: "c".repeat(64)
+    };
+    return { ...payload, signature: crypto.sign(null, Buffer.from(canonical(payload)), provider.privateKey).toString("base64url") };
+  }
+  const envelope = signedEnvelope();
   store.verifyAndRecord(envelope);
   const checkpoint = store.createCheckpoint({
     keyId: "offline-checkpoint-v1",
@@ -50,7 +53,7 @@ test("accepts a pinned offline checkpoint only for the exact current ledger head
     checkpointJson: JSON.stringify(checkpoint)
   });
   assert.equal(guard.assertCurrent({ sequence: 1, hash: store.inspect().headHash }).sequence, 1);
-  store.verifyAndRecord({ ...envelope, evidenceId: crypto.randomUUID(), nonce: crypto.randomBytes(24).toString("hex") });
+  store.verifyAndRecord(signedEnvelope());
   assert.throws(() => guard.assertCurrent(), { code: "EVIDENCE_CHECKPOINT_HEAD_MISMATCH" });
   assert.throws(() => guard.assertCurrent({ sequence: 1, hash: checkpoint.headHash }), { code: "LEDGER_FRESHNESS_DECISION_STALE" });
   fs.rmSync(dir, { recursive: true, force: true });
