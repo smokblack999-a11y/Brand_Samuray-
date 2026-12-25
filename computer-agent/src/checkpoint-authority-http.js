@@ -3,7 +3,7 @@
 const express = require("express");
 
 function createCheckpointAuthorityRouter({ authority, keyset, publishAuth } = {}) {
-  if (!authority || typeof authority.getCurrent !== "function" ||
+  if (!authority || typeof authority.getCurrent !== "function" || typeof authority.getHistory !== "function" ||
       typeof authority.publish !== "function" || !keyset ||
       typeof publishAuth !== "function") {
     throw Object.assign(new Error("CHECKPOINT_AUTHORITY_HTTP_CONFIG_INVALID"), { code: "CHECKPOINT_AUTHORITY_HTTP_CONFIG_INVALID" });
@@ -22,6 +22,15 @@ function createCheckpointAuthorityRouter({ authority, keyset, publishAuth } = {}
     } catch (error) {
       const status = error.code === "CHECKPOINT_AUTHORITY_CHECKPOINT_NOT_FOUND" ? 404 : 400;
       return res.status(status).json({ ok: false, error: error.code || "CHECKPOINT_AUTHORITY_REQUEST_INVALID" });
+    }
+  });
+
+  router.get("/v1/checkpoints/history", (req, res) => {
+    try {
+      return res.json(authority.getHistory({ ledgerId: req.query.ledgerId, nonce: req.query.nonce }));
+    } catch (error) {
+      const status = error.code === "CHECKPOINT_AUTHORITY_HISTORY_LIMIT" ? 413 : 400;
+      return res.status(status).json({ ok: false, error: error.code || "CHECKPOINT_AUTHORITY_HISTORY_FAILED" });
     }
   });
 
