@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const { chromium } = require("playwright");
 const { validateTask } = require("./policy");
 const { inspectAction, inspectResult, isAllowedHost } = require("./firewall");
+const { startEgressProxy } = require("./egress-proxy");
 
 const app = express();
 app.disable("x-powered-by");
@@ -19,13 +20,11 @@ const jobControllers = new Map();
 function auth(req, res, next) {
   const supplied = String(req.get("X-API-Key") || "");
   const a = Buffer.from(API_KEY), b = Buffer.from(supplied);
-  if (!API_KEY || a.length !== b.length || !crypto.timingSafeEqual(a,b)) {
-    return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
-  }
+  if (!API_KEY || a.length !== b.length || !crypto.timingSafeEqual(a,b)) return res.status(401).json({ ok:false, error:"UNAUTHORIZED" });
   next();
 }
 
-app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.3.0"}));
+app.get("/health", (_req,res) => res.json({ok:true, service:"SAMURAI Computer Agent", version:"0.4.0"}));
 
 app.post("/v1/jobs", auth, async (req,res) => {
   let task;
@@ -75,17 +74,19 @@ function gateError(decision) {
 
 async function runJob(job,task,signal = null) {
   job.status = "running";
-  const browser = await chromium.launch({ headless:true });
-  const abortBrowser = () => { browser.close().catch(() => {}); };
-  if (signal?.aborted) abortBrowser();
-  else signal?.addEventListener("abort", abortBrowser, { once:true });
+  const proxy = await startEgressProxy({ allowedHosts: task.allowedHosts });
+  let browser;
   let context;
+  const abortBrowser = () => { browser?.close().catch(() => {}); };
   try {
+    browser = await chromium.launch({
+      headless:true,
+      proxy:{ server:proxy.url, bypass:"<-loopback>" },
+      args:["--disable-quic"]
+    });
     if (signal?.aborted) throw new Error("JOB_CANCELLED");
+    signal?.addEventListener("abort", abortBrowser, { once:true });
     context = await browser.newContext({ acceptDownloads:false, serviceWorkers:"block" });
-    // Check every browser request, including redirects, navigations and subresources.
-    // This is defense in depth; production still requires network-level egress isolation
-    // to close DNS-rebinding and non-HTTP browser-channel gaps.
     await context.route("**/*", async (route) => {
       const allowed = await isAllowedHost(route.request().url(), task.allowedHosts);
       if (!allowed) return route.abort("blockedbyclient");
@@ -114,11 +115,7 @@ async function runJob(job,task,signal = null) {
         }));
         const decision = inspectAction({action:step.action,target:step.target,element,taskIntent:task.intent});
         if (!decision.allowed) throw gateError(decision);
-        if (step.action === "fill") {
-          await locator.fill(String(step.value ?? ""));
-        } else if (step.action === "click") {
-          await locator.click({timeout:10000});
-        } else if (step.action === "read") {
+        if (step.action === "read") {
           const raw = await locator.innerText({timeout:10000});
           const result = inspectResult(raw);
           if (!result.allowed) throw gateError(result);
@@ -134,11 +131,11 @@ async function runJob(job,task,signal = null) {
     job.status = "completed";
     job.result = { finalUrl:safeUrl.value, title:safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
-    await context.close();
   } finally {
     signal?.removeEventListener("abort", abortBrowser);
     if (context) await context.close().catch(() => {});
-    await browser.close().catch(() => {});
+    if (browser) await browser.close().catch(() => {});
+    await proxy.close();
   }
 }
 
