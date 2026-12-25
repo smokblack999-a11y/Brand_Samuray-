@@ -14,12 +14,17 @@ function pem(pair, kind) {
 }
 function memoryStore() {
   const rows = new Map();
+  const history = new Map();
   return {
     getLatest(id) { return rows.get(id) || null; },
+    getHistory(id) { return (history.get(id) || []).slice(); },
     appendIfCurrent({ ledgerId, expectedAuthoritySequence, record }) {
       const current = rows.get(ledgerId) || null;
       if ((current?.checkpoint.authoritySequence || 0) !== expectedAuthoritySequence) return { ok: false };
       rows.set(ledgerId, record);
+      const list = history.get(ledgerId) || [];
+      list.push(record);
+      history.set(ledgerId, list);
       return { ok: true };
     }
   };
