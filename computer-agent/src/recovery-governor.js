@@ -1,7 +1,6 @@
 "use strict";
 
 const { evaluateReconciliation } = require("./reconciliation");
-const { createRecoveryDecisionSigner } = require("./recovery-decision-attestation");
 
 const REQUIRED_CONTEXT = ["attemptedAt", "operationFingerprint", "targetFingerprint"];
 
