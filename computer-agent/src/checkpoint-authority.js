@@ -23,7 +23,7 @@ function createCheckpointAuthority({
 } = {}) {
   text(authorityId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
   text(keyId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
-  if (!store || typeof store.getLatest !== "function" || typeof store.appendIfCurrent !== "function") fail("CHECKPOINT_AUTHORITY_STORE_INVALID");
+  if (!store || typeof store.getLatest !== "function" || typeof store.getHistory !== "function" || typeof store.appendIfCurrent !== "function") fail("CHECKPOINT_AUTHORITY_STORE_INVALID");
   const signingKey = edPrivate(signingPrivateKeyPem);
 
   function publish({ ledgerId, ledgerSequence, ledgerHeadHash } = {}) {
@@ -63,7 +63,18 @@ function createCheckpointAuthority({
       signature: crypto.sign(null, Buffer.from(canonical(payload)), signingKey).toString("base64url") });
   }
 
-  return Object.freeze({ publish, getCurrent });
+  function getHistory({ ledgerId, nonce, servedAt = new Date(Number(clock())).toISOString() } = {}) {
+    text(ledgerId, 128, "CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
+    if (typeof nonce !== "string" || !/^[a-f0-9]{48}$/.test(nonce)) fail("CHECKPOINT_AUTHORITY_NONCE_INVALID");
+    const records = store.getHistory(ledgerId);
+    if (!Array.isArray(records) || records.length > 1000) fail("CHECKPOINT_AUTHORITY_HISTORY_LIMIT");
+    const payload = { schema: "samurai-x10-checkpoint-authority-history/v1", authorityId, ledgerId,
+      nonce, records, servedAt, keyId };
+    return Object.freeze({ ...payload,
+      signature: crypto.sign(null, Buffer.from(canonical(payload)), signingKey).toString("base64url") });
+  }
+
+  return Object.freeze({ publish, getCurrent, getHistory });
 }
 
 module.exports = { createCheckpointAuthority };
