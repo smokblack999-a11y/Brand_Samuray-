@@ -23,7 +23,7 @@ test("accepts a pinned offline checkpoint only for the exact current ledger head
   const ledgerPath = path.join(dir, "evidence.jsonl");
   const store = createEvidenceTrustStore({ registry, ledgerPath });
   const payload = {
-    schema: "samurai-evidence-envelope/v1",
+    schema: "samurai-x10-signed-evidence/v1",
     keyId: "provider-key",
     verifierId: "verifier",
     evidenceId: crypto.randomUUID(),
