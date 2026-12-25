@@ -104,6 +104,15 @@ test("same idempotency key cannot be consumed for a second permit", t => {
   assert.throws(() => store.consume({ job, decisionAttestation, permit: second }), { code: "OWNER_PERMIT_IDEMPOTENCY_CONFLICT" });
 });
 
+
+test("one recovery attestation cannot authorize multiple owner permits", t => {
+  const { store, permit, decisionAttestation } = setup(t);
+  store.consume({ job, decisionAttestation, permit: permit() });
+  assert.throws(() => store.consume({ job, decisionAttestation, permit: permit() }),
+    { code: "OWNER_PERMIT_RECOVERY_ATTESTATION_REPLAY" });
+  assert.equal(store.inspect().headSequence, 1);
+});
+
 test("job, operation and target are cryptographically bound", t => {
   const { store, permit, decisionAttestation } = setup(t);
   assert.throws(() => store.consume({
