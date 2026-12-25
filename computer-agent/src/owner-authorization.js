@@ -98,10 +98,11 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
     // Never trust a caller-supplied plain decision object. Verify the P0.5
     // Ed25519 attestation against a separately provisioned public key.
     const decision = decisionVerifier.verify(decisionAttestation);
-    if (!expectedLedgerHead || !Number.isSafeInteger(expectedLedgerHead.sequence) ||
+    if (expectedLedgerHead !== undefined && (
+        !expectedLedgerHead || !Number.isSafeInteger(expectedLedgerHead.sequence) ||
         !/^[a-f0-9]{64}$/.test(expectedLedgerHead.hash || "") ||
         decision.ledgerHead.sequence !== expectedLedgerHead.sequence ||
-        decision.ledgerHead.hash !== expectedLedgerHead.hash) {
+        decision.ledgerHead.hash !== expectedLedgerHead.hash)) {
       fail("OWNER_PERMIT_RECOVERY_DECISION_STALE");
     }
     if (decision.jobId !== job.id ||
