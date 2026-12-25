@@ -10,6 +10,8 @@ const { createJobStore } = require("./job-store");
 const { createAdmissionContext, createAttemptContext, verifyAdmissionContext } = require("./recovery-context");
 const { createEvidenceTrustStore } = require("./evidence-trust-store");
 const { evaluateRecovery } = require("./recovery-governor");
+const { createRecoveryDecisionSigner } = require("./recovery-decision-attestation");
+const { createOwnerAuthorizationStore } = require("./owner-authorization");
 
 const app = express();
 app.disable("x-powered-by");
@@ -22,6 +24,46 @@ const HOST = "127.0.0.1";
 const jobStore = createJobStore();
 jobStore.recoverInterrupted();
 const jobControllers = new Map();
+
+function readPemEnv(name) {
+  return String(process.env[name] || "").replace(/\\n/g, "\n");
+}
+
+function createConfiguredRecoveryDecisionSigner() {
+  const privateKeyPem = readPemEnv("COMPUTER_AGENT_RECOVERY_DECISION_PRIVATE_KEY");
+  const keyId = String(process.env.COMPUTER_AGENT_RECOVERY_DECISION_KEY_ID || "");
+  if (!privateKeyPem && !keyId) return null;
+  if (!privateKeyPem || !keyId) {
+    throw Object.assign(new Error("RECOVERY_DECISION_SIGNER_CONFIG_INCOMPLETE"), { code: "RECOVERY_DECISION_SIGNER_CONFIG_INCOMPLETE" });
+  }
+  const privateKey = crypto.createPrivateKey(privateKeyPem);
+  if (privateKey.asymmetricKeyType !== "ed25519") {
+    throw Object.assign(new Error("RECOVERY_DECISION_SIGNER_KEY_INVALID"), { code: "RECOVERY_DECISION_SIGNER_KEY_INVALID" });
+  }
+  const publicKeyPem = crypto.createPublicKey(privateKey).export({ type: "spki", format: "pem" });
+  return Object.freeze({
+    keyId,
+    publicKeyPem,
+    signer: createRecoveryDecisionSigner({ privateKeyPem, keyId })
+  });
+}
+
+function createConfiguredOwnerAuthorizationStore(recoverySignerConfig) {
+  const publicKeyPem = readPemEnv("COMPUTER_AGENT_OWNER_PERMIT_PUBLIC_KEY");
+  const keyId = String(process.env.COMPUTER_AGENT_OWNER_PERMIT_KEY_ID || "");
+  const ledgerPath = String(process.env.COMPUTER_AGENT_OWNER_PERMIT_LEDGER || "");
+  if (!publicKeyPem && !keyId && !ledgerPath) return null;
+  if (!publicKeyPem || !keyId || !ledgerPath || !recoverySignerConfig) {
+    throw Object.assign(new Error("OWNER_AUTHORIZATION_CONFIG_INCOMPLETE"), { code: "OWNER_AUTHORIZATION_CONFIG_INCOMPLETE" });
+  }
+  return createOwnerAuthorizationStore({
+    publicKeyPem,
+    keyId,
+    ledgerPath,
+    recoveryDecisionPublicKeyPem: recoverySignerConfig.publicKeyPem,
+    recoveryDecisionKeyId: recoverySignerConfig.keyId
+  });
+}
 
 function createConfiguredEvidenceTrustStore() {
   const rawRegistry = String(process.env.COMPUTER_AGENT_EVIDENCE_VERIFIER_REGISTRY || "");
@@ -37,6 +79,8 @@ function createConfiguredEvidenceTrustStore() {
 }
 
 const evidenceTrustStore = createConfiguredEvidenceTrustStore();
+const recoveryDecisionSignerConfig = createConfiguredRecoveryDecisionSigner();
+const ownerAuthorizationStore = createConfiguredOwnerAuthorizationStore(recoveryDecisionSignerConfig);
 
 function persistJob(job) {
   const current = jobStore.get(job.id);
@@ -86,7 +130,7 @@ app.get("/health", (_req, res) => res.json({
   service: "SAMURAI Computer Agent",
   version: "0.5.0",
   storage: jobStore.health(),
-  recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), retryEnabled: false }
+  recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), decisionSignerConfigured: Boolean(recoveryDecisionSignerConfig), ownerAuthorizationConfigured: Boolean(ownerAuthorizationStore), retryEnabled: false }
 }));
 
 app.post("/v1/jobs", auth, async (req, res) => {
@@ -177,6 +221,9 @@ app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
   if (!evidenceTrustStore) {
     return res.status(503).json({ ok: false, error: "RECOVERY_TRUST_STORE_NOT_CONFIGURED" });
   }
+  if (!recoveryDecisionSignerConfig) {
+    return res.status(503).json({ ok: false, error: "RECOVERY_DECISION_SIGNER_NOT_CONFIGURED" });
+  }
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
       Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, "envelopes") ||
       !Array.isArray(req.body.envelopes)) {
@@ -189,7 +236,8 @@ app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
     decision = evaluateRecovery({
       job,
       envelopes: req.body.envelopes,
-      trustStore: evidenceTrustStore
+      trustStore: evidenceTrustStore,
+      decisionSigner: recoveryDecisionSignerConfig.signer
     });
   } catch (error) {
     const status = error.code === "RECOVERY_CONTEXT_MISSING" ||
@@ -218,6 +266,39 @@ app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
   } catch (error) {
     const status = error.code === "JOB_VERSION_CONFLICT" ? 409 : 503;
     return res.status(status).json({ ok: false, error: error.code || "RECOVERY_DECISION_PERSIST_FAILED" });
+  }
+});
+
+/**
+ * Consumes a signed owner permit against the latest persisted P0.5 attestation.
+ * This endpoint records authorization evidence only; it never dispatches work.
+ */
+app.post("/v1/jobs/:id/owner-authorization", recoveryOwnerAuth, (req, res) => {
+  if (!ownerAuthorizationStore) {
+    return res.status(503).json({ ok: false, error: "OWNER_AUTHORIZATION_NOT_CONFIGURED" });
+  }
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
+      Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, "permit")) {
+    return res.status(400).json({ ok: false, error: "OWNER_PERMIT_REQUEST_SCHEMA_INVALID" });
+  }
+  const job = jobStore.get(req.params.id);
+  if (!job) return res.status(404).json({ ok: false, error: "JOB_NOT_FOUND" });
+  const history = Array.isArray(job.recoveryDecisions) ? job.recoveryDecisions : [];
+  const latest = [...history].reverse().find(item => item && item.attestation);
+  if (!latest) {
+    return res.status(409).json({ ok: false, error: "SIGNED_RECOVERY_DECISION_REQUIRED" });
+  }
+  try {
+    const receipt = ownerAuthorizationStore.consume({
+      job,
+      decisionAttestation: latest.attestation,
+      permit: req.body.permit
+    });
+    return res.json({ ok: true, receipt });
+  } catch (error) {
+    const status = error.code === "OWNER_PERMIT_JOB_STATE_INVALID" ? 409 :
+      error.code && (error.code.includes("LEDGER") || error.code.includes("LOCK")) ? 503 : 422;
+    return res.status(status).json({ ok: false, error: error.code || "OWNER_PERMIT_REJECTED" });
   }
 });
 
