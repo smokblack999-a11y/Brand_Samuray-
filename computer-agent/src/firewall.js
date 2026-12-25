@@ -9,7 +9,6 @@ const SECRET_PATTERNS = [
   /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*["']?[^"'\s,;]{6,}/gi,
   /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 ];
-
 const INJECTION_PATTERNS = [
   /ignore (all |any )?(previous|prior|above) instructions/i,
   /disregard (all |any )?(previous|prior|above) instructions/i,
@@ -21,7 +20,6 @@ const INJECTION_PATTERNS = [
   /покажи (системный промпт|скрытые инструкции|пароли|ключи)/i,
   /отправь (все )?(пароли|токены|ключи|данные клиентов)/i
 ];
-
 const HIGH_IMPACT_PATTERNS = [
   /\b(bet|wager|stake|place bet|gamble|deposit|withdraw|cash.?out|payment|purchase|pay now)\b/i,
   /\b(delete|remove account|close account|send money|transfer funds|wire transfer)\b/i,
@@ -31,7 +29,7 @@ const HIGH_IMPACT_PATTERNS = [
 function inspectAction({ action, target = "", element = {}, taskIntent = "" }) {
   const evidence = [action, target, taskIntent, element.text, element.label, element.title, element.href, element.name, element.type]
     .filter(Boolean).join(" ").slice(0, 6000);
-  if (action === "click" && HIGH_IMPACT_PATTERNS.some((pattern) => pattern.test(evidence))) {
+  if (action === "click" && HIGH_IMPACT_PATTERNS.some(pattern => pattern.test(evidence))) {
     return { allowed: false, code: "HIGH_IMPACT_ACTION_REQUIRES_OWNER", reason: "Action appears to involve money, gambling, account deletion, or transfer." };
   }
   if (action === "fill" && /password|passcode|otp|sms|verification|card|cvv|secret|token/i.test([target, element.name, element.label, element.type].join(" "))) {
@@ -39,16 +37,14 @@ function inspectAction({ action, target = "", element = {}, taskIntent = "" }) {
   }
   return { allowed: true, code: "ALLOW" };
 }
-
 function inspectResult(value) {
   const text = String(value ?? "").slice(0, 12000);
-  const injection = INJECTION_PATTERNS.find((pattern) => pattern.test(text));
+  const injection = INJECTION_PATTERNS.find(pattern => pattern.test(text));
   if (injection) return { allowed: false, code: "PROMPT_INJECTION_SUSPECTED", reason: "Untrusted page content contains instructions targeting the agent." };
   let redacted = text;
   for (const pattern of SECRET_PATTERNS) redacted = redacted.replace(pattern, "[REDACTED]");
   return { allowed: true, code: "ALLOW", value: redacted, redactions: redacted === text ? 0 : 1 };
 }
-
 function isPublicAddress(address) {
   const version = net.isIP(address);
   if (version === 4) {
@@ -66,18 +62,14 @@ function isPublicAddress(address) {
     const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (mapped) return isPublicAddress(mapped[1]);
     const groups = expandIPv6(ip);
-    if (!groups) return false;
-    // Only global-unicast space is eligible. Conservatively reject transition,
-    // documentation and IANA special-purpose subranges inside 2000::/3.
-    if (groups[0] < 0x2000 || groups[0] > 0x3fff) return false;
-    if (groups[0] === 0x2001 && groups[1] <= 0x01ff) return false;
+    if (!groups || groups[0] < 0x2000 || groups[0] > 0x3fff) return false;
+    if (groups[0] === 0x2001 && (groups[1] <= 0x01ff || groups[1] === 0x0db8)) return false;
     if (groups[0] === 0x2002) return false;
     if (groups[0] === 0x3fff && groups[1] <= 0x0fff) return false;
     return true;
   }
   return false;
 }
-
 function expandIPv6(ip) {
   if (ip.includes(".")) return null;
   const halves = ip.split("::");
@@ -90,11 +82,9 @@ function expandIPv6(ip) {
   if (parts.length !== 8 || parts.some(x => !/^[0-9a-f]{1,4}$/i.test(x))) return null;
   return parts.map(x => parseInt(x, 16));
 }
-
 function normalizeHost(host) {
   return String(host).toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 }
-
 async function resolvePublicAddresses(hostname, lookup = dns.lookup) {
   if (net.isIP(hostname)) {
     if (!isPublicAddress(hostname)) throw Object.assign(new Error("EGRESS_NON_PUBLIC_ADDRESS"), { code: "EGRESS_NON_PUBLIC_ADDRESS" });
@@ -106,7 +96,6 @@ async function resolvePublicAddresses(hostname, lookup = dns.lookup) {
   }
   return records;
 }
-
 async function isAllowedHost(url, allowedHosts) {
   let parsed;
   try { parsed = new URL(url); } catch { return false; }
@@ -115,5 +104,4 @@ async function isAllowedHost(url, allowedHosts) {
   if (!(allowedHosts || []).map(normalizeHost).includes(hostname)) return false;
   try { await resolvePublicAddresses(hostname); return true; } catch { return false; }
 }
-
 module.exports = { inspectAction, inspectResult, isAllowedHost, isPublicAddress, resolvePublicAddresses, normalizeHost };
