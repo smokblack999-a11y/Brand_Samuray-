@@ -8,6 +8,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createOwnerAuthorizationStore, SCHEMA } = require("../src/owner-authorization");
 const { canonical } = require("../src/evidence-trust-store");
+const { createRecoveryDecisionSigner } = require("../src/recovery-decision-attestation");
 
 const now = Date.parse("2026-12-24T08:00:00.000Z");
 const job = {
@@ -33,6 +34,13 @@ function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-owner-permit-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pair = crypto.generateKeyPairSync("ed25519");
+  const decisionPair = crypto.generateKeyPairSync("ed25519");
+  const decisionSigner = createRecoveryDecisionSigner({
+    keyId: "recovery-key-1",
+    privateKeyPem: decisionPair.privateKey.export({ type: "pkcs8", format: "pem" }),
+    clock: () => now
+  });
+  const decisionAttestation = decisionSigner.sign(decision);
   const store = createOwnerAuthorizationStore({
     keyId: "owner-key-1",
     publicKeyPem: pair.publicKey.export({ type: "spki", format: "pem" }),
@@ -59,18 +67,18 @@ function setup(t) {
       signature: crypto.sign(null, Buffer.from(canonical(payload)), pair.privateKey).toString("base64url")
     };
   }
-  return { store, permit, ledgerPath: path.join(dir, "permits.jsonl") };
+  return { store, permit, decisionAttestation, decisionSigner, ledgerPath: path.join(dir, "permits.jsonl") };
 }
 
 test("valid owner permit is consumed once and never authorizes execution", t => {
-  const { store, permit } = setup(t);
+  const { store, permit, decisionAttestation } = setup(t);
   const signed = permit();
-  const receipt = store.consume({ job, decision, permit: signed });
+  const receipt = store.consume({ job, decisionAttestation, permit: signed });
   assert.equal(receipt.executionAuthorized, false);
   assert.equal(receipt.retryAuthorized, false);
   assert.equal(receipt.externalWritesAllowed, false);
   assert.equal(receipt.ledgerSequence, 1);
-  assert.throws(() => store.consume({ job, decision, permit: signed }), { code: "OWNER_PERMIT_REPLAY_DETECTED" });
+  assert.throws(() => store.consume({ job, decisionAttestation, permit: signed }), { code: "OWNER_PERMIT_REPLAY_DETECTED" });
   assert.equal(store.inspect().headSequence, 1);
 });
 
@@ -85,11 +93,11 @@ test("same idempotency key cannot be consumed for a second permit", t => {
 test("job, operation and target are cryptographically bound", t => {
   const { store, permit } = setup(t);
   assert.throws(() => store.consume({
-    job: { ...job, id: "different-job" }, decision: { ...decision, jobId: "different-job" }, permit: permit()
+    job: { ...job, id: "different-job" }, decisionAttestation, permit: permit()
   }), { code: "OWNER_PERMIT_SCOPE_MISMATCH" });
   assert.throws(() => store.consume({
     job: { ...job, recoveryContext: { ...job.recoveryContext, operationFingerprint: "sha256:" + "c".repeat(64) } },
-    decision, permit: permit()
+    decisionAttestation, permit: permit()
   }), { code: "OWNER_PERMIT_SCOPE_MISMATCH" });
   assert.equal(store.inspect().headSequence, 0);
 });
@@ -98,13 +106,13 @@ test("invalid decision, job state, action class and expired permits fail closed"
   const { store, permit } = setup(t);
   assert.throws(() => store.consume({ job: { ...job, status: "running" }, decision, permit: permit() }),
     { code: "OWNER_PERMIT_JOB_STATE_INVALID" });
-  assert.throws(() => store.consume({ job, decision: { ...decision, decision: "ambiguous" }, permit: permit() }),
+  assert.throws(() => store.consume({ job, decisionAttestation: { ...decisionAttestation, decision: { ...decisionAttestation.decision, decision: "ambiguous" } }, permit: permit() }),
     { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
-  assert.throws(() => store.consume({ job, decision: { ...decision, jobId: "forged-job" }, permit: permit() }),
+  assert.throws(() => store.consume({ job, decisionAttestation: { ...decisionAttestation, decision: { ...decisionAttestation.decision, jobId: "forged-job" } }, permit: permit() }),
     { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
-  assert.throws(() => store.consume({ job, decision, permit: permit({ actionClass: "provider_write" }) }),
+  assert.throws(() => store.consume({ job, decisionAttestation, permit: permit({ actionClass: "provider_write" }) }),
     { code: "OWNER_PERMIT_ACTION_NOT_ALLOWED" });
-  assert.throws(() => store.consume({ job, decision, permit: permit({
+  assert.throws(() => store.consume({ job, decisionAttestation, permit: permit({
     issuedAt: new Date(now - 600000).toISOString(),
     expiresAt: new Date(now + 600000).toISOString()
   }) }), { code: "OWNER_PERMIT_EXPIRED_OR_INVALID_WINDOW" });
@@ -115,10 +123,10 @@ test("tampered signature and wrong key are rejected", t => {
   const { store, permit } = setup(t);
   const signed = permit();
   assert.throws(() => store.consume({
-    job, decision, permit: { ...signed, actionClass: "resume_read_only" }
+    job, decisionAttestation, permit: { ...signed, actionClass: "resume_read_only" }
   }), { code: "OWNER_PERMIT_SIGNATURE_INVALID" });
   assert.throws(() => store.consume({
-    job, decision, permit: { ...permit(), keyId: "attacker-key" }
+    job, decisionAttestation, permit: { ...permit(), keyId: "attacker-key" }
   }), { code: "OWNER_PERMIT_KEY_MISMATCH" });
   assert.equal(store.inspect().headSequence, 0);
 });
