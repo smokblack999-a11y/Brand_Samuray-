@@ -55,7 +55,7 @@ test("PostgreSQL store rejects stale writers and bad chain links", async () => {
 });
 test("PostgreSQL store validates before acquiring a connection", async () => {
   const pool = fakePool(), store = createPostgresCheckpointAuthorityStore({ pool });
-  assert.throws(() => store.appendIfCurrent({ ledgerId: "", expectedAuthoritySequence: -1 }),
+  await assert.rejects(() => store.appendIfCurrent({ ledgerId: "", expectedAuthoritySequence: -1 }),
     { code: "CHECKPOINT_AUTHORITY_APPEND_INVALID" });
   assert.equal(pool.released(), 0);
 });
