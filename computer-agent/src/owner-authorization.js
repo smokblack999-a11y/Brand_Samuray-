@@ -98,7 +98,10 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
     // Never trust a caller-supplied plain decision object. Verify the P0.5
     // Ed25519 attestation against a separately provisioned public key.
     const decision = decisionVerifier.verify(decisionAttestation);
-    if (decision.jobId !== job.id || decision.decision !== "confirmed_not_applied" ||
+    if (decision.jobId !== job.id ||
+        decision.operationFingerprint !== job.recoveryContext.operationFingerprint ||
+        decision.targetFingerprint !== job.recoveryContext.targetFingerprint ||
+        decision.decision !== "confirmed_not_applied" ||
         decision.action !== "owner_review_required" ||
         decision.retryAuthorized !== false || decision.externalWritesAllowed !== false ||
         decision.browserReplayAllowed !== false ||
