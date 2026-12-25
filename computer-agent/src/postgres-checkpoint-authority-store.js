@@ -14,14 +14,16 @@ function createPostgresCheckpointAuthorityStore({ pool } = {}) {
     fail("CHECKPOINT_AUTHORITY_POSTGRES_POOL_INVALID");
   async function getLatest(ledgerId) {
     if (!validId(ledgerId)) fail("CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
-    const r = await pool.query(\`SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash
-      FROM \${TABLE} WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1\`, [ledgerId]);
+    const sql = "SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash FROM " + TABLE +
+      " WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1";
+    const r = await pool.query(sql, [ledgerId]);
     return r.rows.length ? mapRow(r.rows[0]) : null;
   }
   async function getHistory(ledgerId) {
     if (!validId(ledgerId)) fail("CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
-    const r = await pool.query(\`SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash
-      FROM \${TABLE} WHERE ledger_id = $1 ORDER BY authority_sequence ASC LIMIT 1001\`, [ledgerId]);
+    const sql = "SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash FROM " + TABLE +
+      " WHERE ledger_id = $1 ORDER BY authority_sequence ASC LIMIT 1001";
+    const r = await pool.query(sql, [ledgerId]);
     if (r.rows.length > 1000) fail("CHECKPOINT_AUTHORITY_HISTORY_LIMIT");
     return r.rows.map(mapRow);
   }
@@ -39,8 +41,9 @@ function createPostgresCheckpointAuthorityStore({ pool } = {}) {
     try {
       await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE"); began = true;
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [ledgerId]);
-      const r = await client.query(\`SELECT authority_sequence, checkpoint_hash FROM \${TABLE}
-        WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1 FOR UPDATE\`, [ledgerId]);
+      const currentSql = "SELECT authority_sequence, checkpoint_hash FROM " + TABLE +
+        " WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1 FOR UPDATE";
+      const r = await client.query(currentSql, [ledgerId]);
       const current = r.rows[0] || null;
       const actualSequence = current ? Number(current.authority_sequence) : 0;
       const actualHash = current ? current.checkpoint_hash : ZERO_HASH;
@@ -48,13 +51,14 @@ function createPostgresCheckpointAuthorityStore({ pool } = {}) {
           record.checkpoint.previousCheckpointHash !== actualHash) {
         await client.query("ROLLBACK"); began = false; return { ok: false };
       }
-      await client.query(\`INSERT INTO \${TABLE}
-        (ledger_id, authority_sequence, ledger_sequence, ledger_head_hash,
-         previous_checkpoint_hash, checkpoint_hash, checkpoint)
-        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)\`,
-      [ledgerId, record.checkpoint.authoritySequence, record.checkpoint.ledgerSequence,
-        record.checkpoint.ledgerHeadHash, record.checkpoint.previousCheckpointHash,
-        record.checkpointHash, JSON.stringify(record.checkpoint)]);
+      const insertSql = "INSERT INTO " + TABLE +
+        " (ledger_id, authority_sequence, ledger_sequence, ledger_head_hash," +
+        " previous_checkpoint_hash, checkpoint_hash, checkpoint)" +
+        " VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)";
+      await client.query(insertSql,
+        [ledgerId, record.checkpoint.authoritySequence, record.checkpoint.ledgerSequence,
+          record.checkpoint.ledgerHeadHash, record.checkpoint.previousCheckpointHash,
+          record.checkpointHash, JSON.stringify(record.checkpoint)]);
       await client.query("COMMIT"); began = false; return { ok: true };
     } catch (error) {
       if (began) { try { await client.query("ROLLBACK"); } catch {} }
