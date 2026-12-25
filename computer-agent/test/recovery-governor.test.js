@@ -8,6 +8,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createEvidenceTrustStore, canonical } = require("../src/evidence-trust-store");
 const { evaluateRecovery } = require("../src/recovery-governor");
+const { createRecoveryDecisionSigner, createRecoveryDecisionVerifier } = require("../src/recovery-decision-attestation");
 
 const now = "2026-12-23T12:00:00.000Z";
 const job = {
@@ -31,6 +32,17 @@ function setup(t) {
       publicKeyPem: pair.publicKey.export({ type: "spki", format: "pem" }),
       keyId: "key-" + index
     };
+  });
+  const decisionPair = crypto.generateKeyPairSync("ed25519");
+  const decisionSigner = createRecoveryDecisionSigner({
+    keyId: "recovery-signing-key",
+    privateKeyPem: decisionPair.privateKey.export({ type: "pkcs8", format: "pem" }),
+    clock: () => Date.parse(now)
+  });
+  const decisionVerifier = createRecoveryDecisionVerifier({
+    keyId: "recovery-signing-key",
+    publicKeyPem: decisionPair.publicKey.export({ type: "spki", format: "pem" }),
+    clock: () => Date.parse(now)
   });
   const trustStore = createEvidenceTrustStore({
     ledgerPath: path.join(dir, "evidence.jsonl"),
@@ -62,7 +74,7 @@ function setup(t) {
       signature: crypto.sign(null, Buffer.from(canonical(payload)), key.privateKey).toString("base64url")
     };
   }
-  return { trustStore, keys, envelope };
+  return { trustStore, keys, envelope, decisionSigner, decisionVerifier };
 }
 
 test("two signed independent observations confirm applied without replay permission", t => {
@@ -91,6 +103,24 @@ test("confirmed not_applied still requires owner review and never authorizes ret
   assert.equal(result.decision, "confirmed_not_applied");
   assert.equal(result.action, "owner_review_required");
   assert.equal(result.retryAuthorized, false);
+});
+
+
+test("recovery decision is signed and verifier rejects modified decision fields", t => {
+  const { trustStore, keys, envelope, decisionSigner, decisionVerifier } = setup(t);
+  const result = evaluateRecovery({
+    job, trustStore, decisionSigner,
+    envelopes: [envelope(keys[0], "not_applied", "a"), envelope(keys[1], "not_applied", "b")],
+    now
+  });
+  const verified = decisionVerifier.verify(result.attestation);
+  assert.equal(verified.jobId, job.id);
+  assert.equal(verified.decision, "confirmed_not_applied");
+  assert.equal(verified.ledgerHead.sequence, 2);
+  assert.throws(() => decisionVerifier.verify({
+    ...result.attestation,
+    decision: { ...result.attestation.decision, jobId: "forged-job" }
+  }), { code: "RECOVERY_ATTESTATION_SIGNATURE_INVALID" });
 });
 
 test("repeated evidence from one verifier cannot satisfy independent quorum", t => {
