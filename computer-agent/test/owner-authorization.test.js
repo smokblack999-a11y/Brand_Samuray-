@@ -117,7 +117,7 @@ test("job, operation and target are cryptographically bound", t => {
 });
 
 test("invalid decision, job state, action class and expired permits fail closed", t => {
-  const { store, permit } = setup(t);
+  const { store, permit, decisionAttestation, decisionSigner } = setup(t);
   assert.throws(() => store.consume({ job: { ...job, status: "running" }, decisionAttestation, permit: permit() }),
     { code: "OWNER_PERMIT_JOB_STATE_INVALID" });
   assert.throws(() => store.consume({ job, decisionAttestation: { ...decisionAttestation, decision: { ...decisionAttestation.decision, decision: "ambiguous" } }, permit: permit() }),
@@ -137,7 +137,7 @@ test("invalid decision, job state, action class and expired permits fail closed"
 });
 
 test("tampered signature and wrong key are rejected", t => {
-  const { store, permit } = setup(t);
+  const { store, permit, decisionAttestation } = setup(t);
   const signed = permit();
   assert.throws(() => store.consume({
     job, decisionAttestation, permit: { ...signed, actionClass: "resume_read_only" }
