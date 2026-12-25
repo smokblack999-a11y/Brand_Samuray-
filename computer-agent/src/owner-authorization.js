@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { canonical } = require("./evidence-trust-store");
+const { createRecoveryDecisionVerifier } = require("./recovery-decision-attestation");
 
 const SCHEMA = "samurai-x10-owner-permit/v1";
 const LEDGER_SCHEMA = "samurai-x10-owner-permit-ledger/v1";
@@ -77,20 +78,30 @@ function withLock(lockDir, fn) {
  * idempotency key. It authorizes a narrowly scoped review permit only; it does
  * not execute, retry, replay a browser, or perform provider writes.
  */
-function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, clock = Date.now } = {}) {
+function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recoveryDecisionPublicKeyPem, recoveryDecisionKeyId, clock = Date.now } = {}) {
   text(keyId, "OWNER_PERMIT_KEY_ID_INVALID", 128);
   text(ledgerPath, "OWNER_PERMIT_LEDGER_PATH_INVALID", 4096);
   if (typeof publicKeyPem !== "string" || !publicKeyPem.trim() || publicKeyPem.length > 8192) fail("OWNER_PERMIT_KEY_INVALID");
   let publicKey;
   try { publicKey = crypto.createPublicKey(publicKeyPem); } catch { fail("OWNER_PERMIT_KEY_INVALID"); }
   if (publicKey.asymmetricKeyType !== "ed25519") fail("OWNER_PERMIT_KEY_INVALID");
+  const decisionVerifier = createRecoveryDecisionVerifier({
+    publicKeyPem: recoveryDecisionPublicKeyPem,
+    keyId: recoveryDecisionKeyId,
+    clock
+  });
   const file = path.resolve(ledgerPath);
   const lockDir = file + ".lock";
 
-  function consume({ job, decision, permit } = {}) {
+  function consume({ job, decisionAttestation, permit } = {}) {
     if (!job || job.status !== "outcome_unknown" || !job.recoveryContext) fail("OWNER_PERMIT_JOB_STATE_INVALID");
-    if (!decision || decision.schema !== "samurai-x10-recovery-decision/v1" ||
-        decision.jobId !== job.id || decision.decision !== "confirmed_not_applied" ||
+    // Never trust a caller-supplied plain decision object. Verify the P0.5
+    // Ed25519 attestation against a separately provisioned public key.
+    const decision = decisionVerifier.verify(decisionAttestation);
+    if (decision.jobId !== job.id ||
+        decision.operationFingerprint !== job.recoveryContext.operationFingerprint ||
+        decision.targetFingerprint !== job.recoveryContext.targetFingerprint ||
+        decision.decision !== "confirmed_not_applied" ||
         decision.action !== "owner_review_required" ||
         decision.retryAuthorized !== false || decision.externalWritesAllowed !== false ||
         decision.browserReplayAllowed !== false ||
@@ -137,8 +148,12 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, clock 
       if (records.some(r => r.entry.idempotencyKey === permit.idempotencyKey)) {
         fail("OWNER_PERMIT_IDEMPOTENCY_CONFLICT");
       }
+      if (records.some(r => r.entry.recoveryAttestationId === decisionAttestation.attestationId)) {
+        fail("OWNER_PERMIT_RECOVERY_ATTESTATION_REPLAY");
+      }
       const entry = {
-        permitId: permit.permitId, nonce: permit.nonce, jobId: job.id,
+        permitId: permit.permitId, nonce: permit.nonce,
+        recoveryAttestationId: decisionAttestation.attestationId, jobId: job.id,
         operationFingerprint: permit.operationFingerprint, targetFingerprint: permit.targetFingerprint,
         actionClass: permit.actionClass, idempotencyKey: permit.idempotencyKey,
         consumedAt: new Date(now).toISOString()
