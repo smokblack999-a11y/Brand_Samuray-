@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 const { canonical } = require("./evidence-trust-store");
-const { KEYSET_SCHEMA, RESPONSE_SCHEMA, CHECKPOINT_SCHEMA } = require("./checkpoint-authority-client");
+const { RESPONSE_SCHEMA, CHECKPOINT_SCHEMA } = require("./checkpoint-authority-client");
 
 const ZERO_HASH = "0".repeat(64);
 function fail(code) { throw Object.assign(new Error(code), { code }); }
@@ -19,36 +19,13 @@ function edPrivate(pem) {
 function digest(value) { return crypto.createHash("sha256").update(canonical(value)).digest("hex"); }
 
 function createCheckpointAuthority({
-  authorityId, keyId, signingPrivateKeyPem, rootPrivateKeyPem, keysetVersion = 1,
-  store, clock = Date.now, keysetTtlMs = 30 * 24 * 60 * 60 * 1000
+  authorityId, keyId, signingPrivateKeyPem, store, clock = Date.now
 } = {}) {
   text(authorityId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
   text(keyId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
   if (!store || typeof store.getLatest !== "function" || typeof store.appendIfCurrent !== "function" ||
       !Number.isSafeInteger(keysetVersion) || keysetVersion < 1) fail("CHECKPOINT_AUTHORITY_STORE_INVALID");
   const signingKey = edPrivate(signingPrivateKeyPem);
-  const rootKey = edPrivate(rootPrivateKeyPem);
-  if (!Number.isSafeInteger(keysetTtlMs) || keysetTtlMs < 60_000 || keysetTtlMs > 90 * 24 * 60 * 60 * 1000) fail("CHECKPOINT_AUTHORITY_KEYSET_TTL_INVALID");
-
-  function createKeyset({ publicKeyPem, notBefore, notAfter, revokedAt = null, keys } = {}) {
-    const issuedAt = new Date(Number(clock())).toISOString();
-    const normalizedKeys = Array.isArray(keys) ? keys : [{
-      keyId, publicKeyPem: text(publicKeyPem, 8192, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
-      notBefore, notAfter, revokedAt
-    }];
-    if (normalizedKeys.length < 1 || normalizedKeys.length > 32) fail("CHECKPOINT_AUTHORITY_KEYSET_INVALID");
-    const payload = {
-      schema: KEYSET_SCHEMA, authorityId, version: keysetVersion, issuedAt,
-      expiresAt: new Date(Number(clock()) + keysetTtlMs).toISOString(),
-      keys: normalizedKeys.map(item => ({
-        keyId: text(item.keyId, 128, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
-        publicKeyPem: text(item.publicKeyPem, 8192, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
-        notBefore: item.notBefore, notAfter: item.notAfter, revokedAt: item.revokedAt == null ? null : item.revokedAt
-      }))
-    };
-    const signature = crypto.sign(null, Buffer.from(canonical(payload)), rootKey).toString("base64url");
-    return Object.freeze({ ...payload, signature });
-  }
 
   function publish({ ledgerId, ledgerSequence, ledgerHeadHash } = {}) {
     text(ledgerId, 128, "CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
@@ -87,7 +64,7 @@ function createCheckpointAuthority({
       signature: crypto.sign(null, Buffer.from(canonical(payload)), signingKey).toString("base64url") });
   }
 
-  return Object.freeze({ createKeyset, publish, getCurrent });
+  return Object.freeze({ publish, getCurrent });
 }
 
 module.exports = { createCheckpointAuthority };
