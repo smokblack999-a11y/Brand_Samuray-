@@ -53,6 +53,7 @@ function createRecoveryDecisionSigner({ privateKeyPem, keyId, clock = Date.now, 
     const payload = {
       schema: SCHEMA,
       keyId,
+      attestationId: crypto.randomUUID(),
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + ttlMs).toISOString(),
       decision
@@ -74,13 +75,15 @@ function createRecoveryDecisionVerifier({ publicKeyPem, keyId, clock = Date.now 
   if (publicKey.asymmetricKeyType !== "ed25519") fail("RECOVERY_ATTESTATION_VERIFIER_KEY_INVALID");
 
   function verify(attestation) {
-    const required = ["schema", "keyId", "issuedAt", "expiresAt", "decision", "signature"];
+    const required = ["schema", "keyId", "attestationId", "issuedAt", "expiresAt", "decision", "signature"];
     if (!attestation || typeof attestation !== "object" || Array.isArray(attestation) ||
         Object.keys(attestation).length !== required.length ||
         required.some(key => !Object.hasOwn(attestation, key))) {
       fail("RECOVERY_ATTESTATION_FIELDS_INVALID");
     }
-    if (attestation.schema !== SCHEMA || attestation.keyId !== keyId) {
+    if (attestation.schema !== SCHEMA || attestation.keyId !== keyId ||
+        typeof attestation.attestationId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(attestation.attestationId)) {
       fail("RECOVERY_ATTESTATION_KEY_MISMATCH");
     }
     const issued = parseTime(attestation.issuedAt, "RECOVERY_ATTESTATION_TIME_INVALID");
@@ -102,6 +105,7 @@ function createRecoveryDecisionVerifier({ publicKeyPem, keyId, clock = Date.now 
     const payload = {
       schema: attestation.schema,
       keyId: attestation.keyId,
+      attestationId: attestation.attestationId,
       issuedAt: attestation.issuedAt,
       expiresAt: attestation.expiresAt,
       decision: attestation.decision
