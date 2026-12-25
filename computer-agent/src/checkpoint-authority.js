@@ -30,13 +30,21 @@ function createCheckpointAuthority({
   const rootKey = edPrivate(rootPrivateKeyPem);
   if (!Number.isSafeInteger(keysetTtlMs) || keysetTtlMs < 60_000 || keysetTtlMs > 90 * 24 * 60 * 60 * 1000) fail("CHECKPOINT_AUTHORITY_KEYSET_TTL_INVALID");
 
-  function createKeyset({ publicKeyPem, notBefore, notAfter, revokedAt = null }) {
+  function createKeyset({ publicKeyPem, notBefore, notAfter, revokedAt = null, keys } = {}) {
     const issuedAt = new Date(Number(clock())).toISOString();
+    const normalizedKeys = Array.isArray(keys) ? keys : [{
+      keyId, publicKeyPem: text(publicKeyPem, 8192, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
+      notBefore, notAfter, revokedAt
+    }];
+    if (normalizedKeys.length < 1 || normalizedKeys.length > 32) fail("CHECKPOINT_AUTHORITY_KEYSET_INVALID");
     const payload = {
       schema: KEYSET_SCHEMA, authorityId, version: keysetVersion, issuedAt,
       expiresAt: new Date(Number(clock()) + keysetTtlMs).toISOString(),
-      keys: [{ keyId, publicKeyPem: text(publicKeyPem, 8192, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
-        notBefore, notAfter, revokedAt }]
+      keys: normalizedKeys.map(item => ({
+        keyId: text(item.keyId, 128, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
+        publicKeyPem: text(item.publicKeyPem, 8192, "CHECKPOINT_AUTHORITY_KEY_INVALID"),
+        notBefore: item.notBefore, notAfter: item.notAfter, revokedAt: item.revokedAt == null ? null : item.revokedAt
+      }))
     };
     const signature = crypto.sign(null, Buffer.from(canonical(payload)), rootKey).toString("base64url");
     return Object.freeze({ ...payload, signature });
