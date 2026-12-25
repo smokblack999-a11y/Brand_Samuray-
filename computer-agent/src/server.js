@@ -174,7 +174,7 @@ app.get("/health", (_req, res) => res.json({
   service: "SAMURAI Computer Agent",
   version: "0.5.0",
   storage: jobStore.health(),
-  recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), decisionSignerConfigured: Boolean(recoveryDecisionSignerConfig), ownerAuthorizationConfigured: Boolean(ownerAuthorizationStore), retryEnabled: false }
+  recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), decisionSignerConfigured: Boolean(recoveryDecisionSignerConfig), ownerAuthorizationConfigured: Boolean(ownerAuthorizationStore), checkpointAuthorityConfigured: Boolean(process.env.COMPUTER_AGENT_CHECKPOINT_AUTHORITY_URL), retryEnabled: false }
 }));
 
 app.post("/v1/jobs", auth, async (req, res) => {
@@ -363,7 +363,8 @@ app.post("/v1/jobs/:id/owner-authorization", recoveryOwnerAuth, async (req, res)
   try {
     liveLedgerHead = await assertLedgerFreshness(latest.ledgerHead);
   } catch (error) {
-    return res.status(409).json({ ok: false, error: error.code || "EVIDENCE_CHECKPOINT_INVALID" });
+    const unavailable = error.code && (error.code.includes("UNAVAILABLE") || error.code.includes("HTTP_ERROR") || error.code.includes("RESPONSE_INVALID"));
+    return res.status(unavailable ? 503 : 409).json({ ok: false, error: error.code || "EVIDENCE_CHECKPOINT_INVALID" });
   }
   try {
     const receipt = ownerAuthorizationStore.consume({
