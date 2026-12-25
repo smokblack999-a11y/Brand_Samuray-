@@ -93,6 +93,8 @@ function evaluateRecovery({ job, envelopes, trustStore, now, decisionSigner } = 
   const decision = Object.freeze({
     schema: "samurai-x10-recovery-decision/v1",
     jobId: job.id,
+    operationFingerprint,
+    targetFingerprint,
     decision: result.decision,
     action,
     retryAuthorized: false,
