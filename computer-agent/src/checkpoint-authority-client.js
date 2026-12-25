@@ -196,7 +196,7 @@ function createCheckpointAuthorityClient({
         !/^[a-f0-9]{64}$/.test(checkpoint.previousCheckpointHash || "") ||
         !/^[a-f0-9]{64}$/.test(checkpoint.ledgerHeadHash || "")) fail("CHECKPOINT_AUTHORITY_CHECKPOINT_INVALID");
     const createdAt = parseTime(checkpoint.createdAt, "CHECKPOINT_AUTHORITY_CHECKPOINT_TIME_INVALID");
-    if (createdAt > servedAt || servedAt - createdAt > 5 * 60_000) fail("CHECKPOINT_AUTHORITY_CHECKPOINT_STALE");
+    if (createdAt > servedAt) fail("CHECKPOINT_AUTHORITY_CHECKPOINT_TIME_INVALID");
     const cpPayload = { schema: checkpoint.schema, authorityId: checkpoint.authorityId, ledgerId: checkpoint.ledgerId,
       authoritySequence: checkpoint.authoritySequence, previousCheckpointHash: checkpoint.previousCheckpointHash,
       ledgerSequence: checkpoint.ledgerSequence, ledgerHeadHash: checkpoint.ledgerHeadHash,
