@@ -85,7 +85,7 @@ test("same idempotency key cannot be consumed for a second permit", t => {
 test("job, operation and target are cryptographically bound", t => {
   const { store, permit } = setup(t);
   assert.throws(() => store.consume({
-    job: { ...job, id: "different-job" }, decision, permit: permit()
+    job: { ...job, id: "different-job" }, decision: { ...decision, jobId: "different-job" }, permit: permit()
   }), { code: "OWNER_PERMIT_SCOPE_MISMATCH" });
   assert.throws(() => store.consume({
     job: { ...job, recoveryContext: { ...job.recoveryContext, operationFingerprint: "sha256:" + "c".repeat(64) } },
