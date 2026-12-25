@@ -124,6 +124,9 @@ test("invalid decision, job state, action class and expired permits fail closed"
     { code: "RECOVERY_ATTESTATION_SIGNATURE_INVALID" });
   assert.throws(() => store.consume({ job, decisionAttestation: { ...decisionAttestation, decision: { ...decisionAttestation.decision, jobId: "forged-job" } }, permit: permit() }),
     { code: "RECOVERY_ATTESTATION_SIGNATURE_INVALID" });
+  const wrongScope = decisionSigner.sign({ ...decisionAttestation.decision, targetFingerprint: "sha256:" + "d".repeat(64) });
+  assert.throws(() => store.consume({ job, decisionAttestation: wrongScope, permit: permit() }),
+    { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
   assert.throws(() => store.consume({ job, decisionAttestation, permit: permit({ actionClass: "provider_write" }) }),
     { code: "OWNER_PERMIT_ACTION_NOT_ALLOWED" });
   assert.throws(() => store.consume({ job, decisionAttestation, permit: permit({
