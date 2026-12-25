@@ -22,6 +22,8 @@ const job = {
 const decision = {
   schema: "samurai-x10-recovery-decision/v1",
   jobId: job.id,
+  operationFingerprint: job.recoveryContext.operationFingerprint,
+  targetFingerprint: job.recoveryContext.targetFingerprint,
   decision: "confirmed_not_applied",
   action: "owner_review_required",
   retryAuthorized: false,
