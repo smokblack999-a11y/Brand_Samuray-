@@ -93,11 +93,18 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
   const file = path.resolve(ledgerPath);
   const lockDir = file + ".lock";
 
-  function consume({ job, decisionAttestation, permit } = {}) {
+  function consume({ job, decisionAttestation, permit, expectedLedgerHead } = {}) {
     if (!job || job.status !== "outcome_unknown" || !job.recoveryContext) fail("OWNER_PERMIT_JOB_STATE_INVALID");
     // Never trust a caller-supplied plain decision object. Verify the P0.5
     // Ed25519 attestation against a separately provisioned public key.
     const decision = decisionVerifier.verify(decisionAttestation);
+    if (expectedLedgerHead !== undefined && (
+        !expectedLedgerHead || !Number.isSafeInteger(expectedLedgerHead.sequence) ||
+        !/^[a-f0-9]{64}$/.test(expectedLedgerHead.hash || "") ||
+        decision.ledgerHead.sequence !== expectedLedgerHead.sequence ||
+        decision.ledgerHead.hash !== expectedLedgerHead.hash)) {
+      fail("OWNER_PERMIT_RECOVERY_DECISION_STALE");
+    }
     if (decision.jobId !== job.id ||
         decision.operationFingerprint !== job.recoveryContext.operationFingerprint ||
         decision.targetFingerprint !== job.recoveryContext.targetFingerprint ||
