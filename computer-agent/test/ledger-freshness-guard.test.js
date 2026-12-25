@@ -69,3 +69,23 @@ test("fails closed on malformed or wrong-key checkpoint configuration", () => {
     trustStore, checkpointPublicKeyPem: pub, checkpointKeyId: "k", checkpointJson: JSON.stringify({ keyId: "other" })
   }), { code: "LEDGER_FRESHNESS_CHECKPOINT_KEY_MISMATCH" });
 });
+
+test("remote authority freshness is checked against the live ledger head", async () => {
+  let observed;
+  const guard = createLedgerFreshnessGuard({
+    trustStore: { inspect: () => ({ ok: true, headSequence: 9, headHash: "9".repeat(64) }) },
+    authorityClient: {
+      async fetchCurrent(head) {
+        observed = head;
+        return { authoritySequence: 4, keyId: "authority-key", keysetVersion: 2 };
+      }
+    }
+  });
+  const result = await guard.assertCurrentWithAuthority({ sequence: 9, hash: "9".repeat(64) });
+  assert.deepEqual(observed, { sequence: 9, headHash: "9".repeat(64) });
+  assert.equal(result.authoritySequence, 4);
+  await assert.rejects(
+    () => guard.assertCurrentWithAuthority({ sequence: 8, hash: "8".repeat(64) }),
+    { code: "LEDGER_FRESHNESS_DECISION_STALE" }
+  );
+});
