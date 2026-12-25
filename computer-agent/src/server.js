@@ -236,6 +236,25 @@ app.get("/v1/jobs/:id", auth, (req, res) => {
  * The request supplies signed envelopes only; verifier registry and ledger
  * location are loaded from process configuration, never from request data.
  */
+app.get("/v1/recovery/evidence-ledger-head", recoveryOwnerAuth, (req, res) => {
+  if (!evidenceTrustStore) {
+    return res.status(503).json({ ok: false, error: "RECOVERY_TRUST_STORE_NOT_CONFIGURED" });
+  }
+  try {
+    const head = evidenceTrustStore.inspect();
+    return res.json({
+      ok: true,
+      schema: head.schema,
+      sequence: head.headSequence,
+      headHash: head.headHash,
+      checkpointRequired: true,
+      note: "Sign this exact head with the offline checkpoint key, then update the pinned checkpoint configuration before owner permit consumption."
+    });
+  } catch (error) {
+    return res.status(503).json({ ok: false, error: error.code || "EVIDENCE_LEDGER_UNAVAILABLE" });
+  }
+});
+
 app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
   if (!evidenceTrustStore) {
     return res.status(503).json({ ok: false, error: "RECOVERY_TRUST_STORE_NOT_CONFIGURED" });
