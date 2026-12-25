@@ -12,13 +12,18 @@ function pem(pair, kind) {
 }
 function memoryStore() {
   const records = new Map();
+  const history = new Map();
   return {
     getLatest(id) { return records.get(id) || null; },
+    getHistory(id) { return (history.get(id) || []).slice(); },
     appendIfCurrent({ ledgerId, expectedAuthoritySequence, record }) {
       const current = records.get(ledgerId) || null;
       const sequence = current ? current.checkpoint.authoritySequence : 0;
       if (sequence !== expectedAuthoritySequence) return { ok: false };
       records.set(ledgerId, record);
+      const list = history.get(ledgerId) || [];
+      list.push(record);
+      history.set(ledgerId, list);
       return { ok: true };
     }
   };
@@ -75,6 +80,8 @@ test("authority enforces monotonic ledger heads and root-signed key rotation", a
     if (url.pathname === "/v1/keys") body = rotatedKeyset;
     else if (url.pathname === "/v1/checkpoints/current") {
       body = rotated.getCurrent({ ledgerId: url.searchParams.get("ledgerId"), nonce: url.searchParams.get("nonce") });
+    } else if (url.pathname === "/v1/checkpoints/history") {
+      body = rotated.getHistory({ ledgerId: url.searchParams.get("ledgerId"), nonce: url.searchParams.get("nonce") });
     } else throw new Error("unexpected route");
     return { ok: true, text: async () => JSON.stringify(body) };
   };
@@ -86,6 +93,10 @@ test("authority enforces monotonic ledger heads and root-signed key rotation", a
   assert.equal(current.authoritySequence, 2);
   assert.equal(current.keyId, "authority-key-2");
   assert.equal(current.keysetVersion, 2);
+  const history = await client.fetchHistory();
+  assert.equal(history.records.length, 2);
+  assert.equal(history.records[0].keyId, "authority-key-1");
+  assert.equal(history.records[1].keyId, "authority-key-2");
   await assert.rejects(() => client.fetchCurrent({ sequence: 4, headHash: "a".repeat(64) }),
     { code: "CHECKPOINT_AUTHORITY_LEDGER_HEAD_MISMATCH" });
 });
