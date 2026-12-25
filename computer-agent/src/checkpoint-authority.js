@@ -23,8 +23,7 @@ function createCheckpointAuthority({
 } = {}) {
   text(authorityId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
   text(keyId, 128, "CHECKPOINT_AUTHORITY_CONFIG_INVALID");
-  if (!store || typeof store.getLatest !== "function" || typeof store.appendIfCurrent !== "function" ||
-      !Number.isSafeInteger(keysetVersion) || keysetVersion < 1) fail("CHECKPOINT_AUTHORITY_STORE_INVALID");
+  if (!store || typeof store.getLatest !== "function" || typeof store.appendIfCurrent !== "function") fail("CHECKPOINT_AUTHORITY_STORE_INVALID");
   const signingKey = edPrivate(signingPrivateKeyPem);
 
   function publish({ ledgerId, ledgerSequence, ledgerHeadHash } = {}) {
