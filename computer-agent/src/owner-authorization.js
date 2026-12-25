@@ -142,14 +142,14 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     return withLock(lockDir, () => {
       const records = readLedger(file);
-      if (records.some(r => r.entry.recoveryAttestationId === decisionAttestation.attestationId)) {
-        fail("OWNER_PERMIT_RECOVERY_ATTESTATION_REPLAY");
-      }
       if (records.some(r => r.entry.nonce === permit.nonce || r.entry.permitId === permit.permitId)) {
         fail("OWNER_PERMIT_REPLAY_DETECTED");
       }
       if (records.some(r => r.entry.idempotencyKey === permit.idempotencyKey)) {
         fail("OWNER_PERMIT_IDEMPOTENCY_CONFLICT");
+      }
+      if (records.some(r => r.entry.recoveryAttestationId === decisionAttestation.attestationId)) {
+        fail("OWNER_PERMIT_RECOVERY_ATTESTATION_REPLAY");
       }
       const entry = {
         permitId: permit.permitId, nonce: permit.nonce,
