@@ -123,6 +123,37 @@ test("recovery decision is signed and verifier rejects modified decision fields"
   }), { code: "RECOVERY_ATTESTATION_SIGNATURE_INVALID" });
 });
 
+
+test("recovery attestations enforce key pinning and short expiry", t => {
+  const { trustStore, keys, envelope, decisionSigner } = setup(t);
+  const result = evaluateRecovery({
+    job, trustStore, decisionSigner,
+    envelopes: [envelope(keys[0], "not_applied", "a"), envelope(keys[1], "not_applied", "b")],
+    now
+  });
+  const wrongKeyPair = crypto.generateKeyPairSync("ed25519");
+  const wrongKeyVerifier = createRecoveryDecisionVerifier({
+    keyId: "different-key-id",
+    publicKeyPem: wrongKeyPair.publicKey.export({ type: "spki", format: "pem" }),
+    clock: () => Date.parse(now)
+  });
+  assert.throws(() => wrongKeyVerifier.verify(result.attestation),
+    { code: "RECOVERY_ATTESTATION_KEY_MISMATCH" });
+  const expiredVerifier = createRecoveryDecisionVerifier({
+    keyId: "recovery-signing-key",
+    publicKeyPem: wrongKeyPair.publicKey.export({ type: "spki", format: "pem" }),
+    clock: () => Date.parse(now) + 180_000
+  });
+  // Expiry is checked before signature verification.
+  assert.throws(() => expiredVerifier.verify(result.attestation),
+    { code: "RECOVERY_ATTESTATION_EXPIRED_OR_INVALID" });
+  assert.throws(() => createRecoveryDecisionSigner({
+    keyId: "too-long",
+    privateKeyPem: wrongKeyPair.privateKey.export({ type: "pkcs8", format: "pem" }),
+    ttlMs: 180_000
+  }), { code: "RECOVERY_ATTESTATION_TTL_INVALID" });
+});
+
 test("repeated evidence from one verifier cannot satisfy independent quorum", t => {
   const { trustStore, keys, envelope } = setup(t);
   const result = evaluateRecovery({
