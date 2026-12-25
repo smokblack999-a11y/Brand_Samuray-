@@ -21,6 +21,8 @@ function validateDecision(decision) {
   if (!decision || typeof decision !== "object" || Array.isArray(decision) ||
       decision.schema !== "samurai-x10-recovery-decision/v1" ||
       typeof decision.jobId !== "string" || !decision.jobId.trim() ||
+      !/^sha256:[a-f0-9]{64}$/.test(decision.operationFingerprint || "") ||
+      !/^sha256:[a-f0-9]{64}$/.test(decision.targetFingerprint || "") ||
       !["confirmed_applied", "confirmed_not_applied", "ambiguous", "conflict"].includes(decision.decision) ||
       !["continue_from_confirmed_result", "owner_review_required", "halt_and_escalate"].includes(decision.action) ||
       decision.retryAuthorized !== false || decision.externalWritesAllowed !== false ||
