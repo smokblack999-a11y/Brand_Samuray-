@@ -84,6 +84,16 @@ test("valid owner permit is consumed once and never authorizes execution", t => 
   assert.equal(store.inspect().headSequence, 1);
 });
 
+
+test("plain caller-supplied decisions and missing attestations are rejected", t => {
+  const { store, permit } = setup(t);
+  assert.throws(() => store.consume({ job, decision, permit: permit() }),
+    { code: "RECOVERY_ATTESTATION_FIELDS_INVALID" });
+  assert.throws(() => store.consume({ job, permit: permit() }),
+    { code: "RECOVERY_ATTESTATION_FIELDS_INVALID" });
+  assert.equal(store.inspect().headSequence, 0);
+});
+
 test("same idempotency key cannot be consumed for a second permit", t => {
   const { store, permit, decisionAttestation } = setup(t);
   const first = permit({ idempotencyKey: "idem-shared-123" });
@@ -93,9 +103,9 @@ test("same idempotency key cannot be consumed for a second permit", t => {
 });
 
 test("job, operation and target are cryptographically bound", t => {
-  const { store, permit } = setup(t);
+  const { store, permit, decisionAttestation } = setup(t);
   assert.throws(() => store.consume({
-    job: { ...job, id: "different-job" }, decisionAttestation, permit: permit()
+    job, decisionAttestation, permit: permit({ jobId: "different-job" })
   }), { code: "OWNER_PERMIT_SCOPE_MISMATCH" });
   assert.throws(() => store.consume({
     job: { ...job, recoveryContext: { ...job.recoveryContext, operationFingerprint: "sha256:" + "c".repeat(64) } },
