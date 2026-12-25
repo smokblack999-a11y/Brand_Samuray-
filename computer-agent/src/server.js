@@ -12,6 +12,7 @@ const { createEvidenceTrustStore } = require("./evidence-trust-store");
 const { evaluateRecovery } = require("./recovery-governor");
 const { createRecoveryDecisionSigner } = require("./recovery-decision-attestation");
 const { createOwnerAuthorizationStore } = require("./owner-authorization");
+const { createLedgerFreshnessGuard } = require("./ledger-freshness-guard");
 
 const app = express();
 app.disable("x-powered-by");
@@ -81,6 +82,24 @@ function createConfiguredEvidenceTrustStore() {
 const evidenceTrustStore = createConfiguredEvidenceTrustStore();
 const recoveryDecisionSignerConfig = createConfiguredRecoveryDecisionSigner();
 const ownerAuthorizationStore = createConfiguredOwnerAuthorizationStore(recoveryDecisionSignerConfig);
+
+function createConfiguredLedgerFreshnessGuard() {
+  const publicKeyPem = readPemEnv("COMPUTER_AGENT_EVIDENCE_CHECKPOINT_PUBLIC_KEY");
+  const keyId = String(process.env.COMPUTER_AGENT_EVIDENCE_CHECKPOINT_KEY_ID || "");
+  const checkpointJson = String(process.env.COMPUTER_AGENT_EVIDENCE_CHECKPOINT_JSON || "");
+  if (!publicKeyPem && !keyId && !checkpointJson) return null;
+  if (!publicKeyPem || !keyId || !checkpointJson || !evidenceTrustStore) {
+    throw Object.assign(new Error("LEDGER_FRESHNESS_CONFIG_INCOMPLETE"), { code: "LEDGER_FRESHNESS_CONFIG_INCOMPLETE" });
+  }
+  return createLedgerFreshnessGuard({
+    trustStore: evidenceTrustStore,
+    checkpointPublicKeyPem: publicKeyPem,
+    checkpointKeyId: keyId,
+    checkpointJson
+  });
+}
+
+const ledgerFreshnessGuard = createConfiguredLedgerFreshnessGuard();
 
 function persistJob(job) {
   const current = jobStore.get(job.id);
@@ -224,6 +243,11 @@ app.post("/v1/jobs/:id/reconcile", recoveryOwnerAuth, (req, res) => {
   if (!recoveryDecisionSignerConfig) {
     return res.status(503).json({ ok: false, error: "RECOVERY_DECISION_SIGNER_NOT_CONFIGURED" });
   }
+  if (!ledgerFreshnessGuard) {
+    return res.status(503).json({ ok: false, error: "EVIDENCE_CHECKPOINT_NOT_CONFIGURED" });
+  }
+  try { ledgerFreshnessGuard.assertCurrent(); }
+  catch (error) { return res.status(503).json({ ok: false, error: error.code || "EVIDENCE_CHECKPOINT_INVALID" }); }
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
       Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, "envelopes") ||
       !Array.isArray(req.body.envelopes)) {
@@ -277,6 +301,9 @@ app.post("/v1/jobs/:id/owner-authorization", recoveryOwnerAuth, (req, res) => {
   if (!ownerAuthorizationStore) {
     return res.status(503).json({ ok: false, error: "OWNER_AUTHORIZATION_NOT_CONFIGURED" });
   }
+  if (!ledgerFreshnessGuard) {
+    return res.status(503).json({ ok: false, error: "EVIDENCE_CHECKPOINT_NOT_CONFIGURED" });
+  }
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
       Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, "permit")) {
     return res.status(400).json({ ok: false, error: "OWNER_PERMIT_REQUEST_SCHEMA_INVALID" });
@@ -288,11 +315,18 @@ app.post("/v1/jobs/:id/owner-authorization", recoveryOwnerAuth, (req, res) => {
   if (!latest) {
     return res.status(409).json({ ok: false, error: "SIGNED_RECOVERY_DECISION_REQUIRED" });
   }
+  let liveLedgerHead;
+  try {
+    liveLedgerHead = ledgerFreshnessGuard.assertCurrent(latest.ledgerHead);
+  } catch (error) {
+    return res.status(409).json({ ok: false, error: error.code || "EVIDENCE_CHECKPOINT_INVALID" });
+  }
   try {
     const receipt = ownerAuthorizationStore.consume({
       job,
       decisionAttestation: latest.attestation,
-      permit: req.body.permit
+      permit: req.body.permit,
+      expectedLedgerHead: { sequence: liveLedgerHead.sequence, hash: liveLedgerHead.headHash }
     });
     return res.json({ ok: true, receipt });
   } catch (error) {
