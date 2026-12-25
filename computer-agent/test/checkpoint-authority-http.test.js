@@ -70,4 +70,7 @@ test("HTTP adapter exposes read endpoints and protects checkpoint publication", 
   const current = await fetch(base + "/v1/checkpoints/current?ledgerId=ledger-http&nonce=" + "e".repeat(48));
   assert.equal(current.status, 200);
   assert.equal((await current.json()).checkpoint.ledgerSequence, 1);
+  const history = await fetch(base + "/v1/checkpoints/history?ledgerId=ledger-http&nonce=" + "f".repeat(48));
+  assert.equal(history.status, 200);
+  assert.equal((await history.json()).records.length, 1);
 });
