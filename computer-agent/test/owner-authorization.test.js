@@ -121,7 +121,7 @@ test("job, operation and target are cryptographically bound", t => {
   assert.throws(() => store.consume({
     job: { ...job, recoveryContext: { ...job.recoveryContext, operationFingerprint: "sha256:" + "c".repeat(64) } },
     decisionAttestation, permit: permit()
-  }), { code: "OWNER_PERMIT_SCOPE_MISMATCH" });
+  }), { code: "OWNER_PERMIT_RECOVERY_DECISION_REQUIRED" });
   assert.equal(store.inspect().headSequence, 0);
 });
 
