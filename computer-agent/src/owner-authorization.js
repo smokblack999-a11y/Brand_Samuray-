@@ -142,6 +142,9 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     return withLock(lockDir, () => {
       const records = readLedger(file);
+      if (records.some(r => r.entry.recoveryAttestationId === decisionAttestation.attestationId)) {
+        fail("OWNER_PERMIT_RECOVERY_ATTESTATION_REPLAY");
+      }
       if (records.some(r => r.entry.nonce === permit.nonce || r.entry.permitId === permit.permitId)) {
         fail("OWNER_PERMIT_REPLAY_DETECTED");
       }
@@ -149,7 +152,8 @@ function createOwnerAuthorizationStore({ publicKeyPem, keyId, ledgerPath, recove
         fail("OWNER_PERMIT_IDEMPOTENCY_CONFLICT");
       }
       const entry = {
-        permitId: permit.permitId, nonce: permit.nonce, jobId: job.id,
+        permitId: permit.permitId, nonce: permit.nonce,
+        recoveryAttestationId: decisionAttestation.attestationId, jobId: job.id,
         operationFingerprint: permit.operationFingerprint, targetFingerprint: permit.targetFingerprint,
         actionClass: permit.actionClass, idempotencyKey: permit.idempotencyKey,
         consumedAt: new Date(now).toISOString()
