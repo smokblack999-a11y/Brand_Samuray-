@@ -1,0 +1,29 @@
+name: SAMURAI Computer Agent
+
+on:
+  pull_request:
+    paths:
+      - "computer-agent/**"
+      - ".github/workflows/computer-agent.yml"
+  push:
+    branches:
+      - "integration/x10-p0-task-browser-evidence-20261216"
+    paths:
+      - "computer-agent/**"
+      - ".github/workflows/computer-agent.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: computer-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: npm test
+        env:
+          COMPUTER_AGENT_ALLOWED_HOSTS: "example.com,accounts.example.org"
