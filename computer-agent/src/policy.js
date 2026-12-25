@@ -4,7 +4,7 @@ const { normalizeHost } = require("./firewall");
 
 function validateTask(task) {
   if (!task || typeof task !== "object") throw new Error("TASK_REQUIRED");
-  if (typeof task.url !== "string" || !/^https:\\/\\//i.test(task.url)) throw new Error("HTTPS_URL_REQUIRED");
+  if (typeof task.url !== "string" || !/^https:\/\//i.test(task.url)) throw new Error("HTTPS_URL_REQUIRED");
   const parsed = new URL(task.url);
   if (parsed.username || parsed.password) throw new Error("URL_CREDENTIALS_FORBIDDEN");
   if (parsed.port && parsed.port !== "443") throw new Error("HTTPS_PORT_443_REQUIRED");

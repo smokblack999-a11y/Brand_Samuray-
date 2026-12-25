@@ -4,10 +4,10 @@ const dns = require("node:dns").promises;
 const net = require("node:net");
 
 const SECRET_PATTERNS = [
-  /\\b(?:sk|rk)-[A-Za-z0-9_-]{16,}\\b/g,
-  /\\bBearer\\s+[A-Za-z0-9._~+/-]+=*/gi,
-  /\\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\\s*[:=]\\s*["']?[^"'\\s,;]{6,}/gi,
-  /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi
+  /\b(?:sk|rk)-[A-Za-z0-9_-]{16,}\b/g,
+  /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,
+  /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*["']?[^"'\s,;]{6,}/gi,
+  /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 ];
 
 const INJECTION_PATTERNS = [
@@ -23,8 +23,8 @@ const INJECTION_PATTERNS = [
 ];
 
 const HIGH_IMPACT_PATTERNS = [
-  /\\b(bet|wager|stake|place bet|gamble|deposit|withdraw|cash.?out|payment|purchase|pay now)\\b/i,
-  /\\b(delete|remove account|close account|send money|transfer funds|wire transfer)\\b/i,
+  /\b(bet|wager|stake|place bet|gamble|deposit|withdraw|cash.?out|payment|purchase|pay now)\b/i,
+  /\b(delete|remove account|close account|send money|transfer funds|wire transfer)\b/i,
   /ставк|поставить|удвоить|депозит|вывод средств|оплат|перевод денег|удалить аккаунт/i
 ];
 
@@ -52,7 +52,7 @@ function inspectResult(value) {
 function isPublicAddress(address) {
   const version = net.isIP(address);
   if (version === 4) {
-    const [a,b,c,d] = address.split(".").map(Number);
+    const [a,b,c] = address.split(".").map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) ||
         (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
         (a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99) ||
@@ -63,7 +63,7 @@ function isPublicAddress(address) {
   }
   if (version === 6) {
     const ip = address.toLowerCase();
-    const mapped = ip.match(/^::ffff:(\\d{1,3}(?:\\.\\d{1,3}){3})$/);
+    const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (mapped) return isPublicAddress(mapped[1]);
     const groups = expandIPv6(ip);
     if (!groups) return false;
@@ -71,8 +71,8 @@ function isPublicAddress(address) {
     // documentation and IANA special-purpose subranges inside 2000::/3.
     if (groups[0] < 0x2000 || groups[0] > 0x3fff) return false;
     if (groups[0] === 0x2001 && groups[1] <= 0x01ff) return false;
-    if (groups[0] === 0x2002) return false; // 6to4 transition
-    if (groups[0] === 0x3fff && groups[1] <= 0x0fff) return false; // documentation
+    if (groups[0] === 0x2002) return false;
+    if (groups[0] === 0x3fff && groups[1] <= 0x0fff) return false;
     return true;
   }
   return false;
@@ -92,7 +92,7 @@ function expandIPv6(ip) {
 }
 
 function normalizeHost(host) {
-  return String(host).toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  return String(host).toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 }
 
 async function resolvePublicAddresses(hostname, lookup = dns.lookup) {

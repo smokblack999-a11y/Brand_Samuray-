@@ -7,9 +7,9 @@ const { startEgressProxy } = require("../src/egress-proxy");
 
 function connect(port, authority) {
   return new Promise((resolve, reject) => {
-    const socket = net.connect(port, "127.0.0.1", () => socket.write(`CONNECT ${authority} HTTP/1.1\\r\\nHost: ${authority}\\r\\n\\r\\n`));
+    const socket = net.connect(port, "127.0.0.1", () => socket.write(\`CONNECT \${authority} HTTP/1.1\r\nHost: \${authority}\r\n\r\n\`));
     let data = "";
-    socket.on("data", chunk => { data += chunk.toString(); if (data.includes("\\r\\n\\r\\n")) { socket.destroy(); resolve(data); } });
+    socket.on("data", chunk => { data += chunk.toString(); if (data.includes("\r\n\r\n")) { socket.destroy(); resolve(data); } });
     socket.on("error", reject);
     setTimeout(() => { socket.destroy(); reject(new Error("TEST_TIMEOUT")); }, 2000).unref();
   });
