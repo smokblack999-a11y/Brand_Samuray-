@@ -39,6 +39,13 @@ class LauncherActivity : ComponentActivity() {
     private var tasks = JSONArray()
     private var healthText = "ENGINE NOT CHECKED"
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
+    private val depthViews=mutableListOf<DeckDepthIconView>()
+    private fun depthIcon(kind:DeckDepthIconView.Kind):DeckDepthIconView {
+        val view=depthIcon(kind)
+        depthViews.add(view)
+        if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
+        return view
+    }
 
     private fun playUiSound(kind:String="CLICK", force:Boolean=false) {
         val prefs=getSharedPreferences("samurai_launcher",0)
@@ -350,9 +357,13 @@ class LauncherActivity : ComponentActivity() {
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
     private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{playUiSound();fn()}}
     override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
-    override fun onDestroy(){io.shutdownNow();runCatching{soundGenerator.release()};super.onDestroy()}
+    override fun onPause(){depthViews.forEach{runCatching{it.onPause()}};super.onPause()}
+    override fun onResume(){super.onResume();depthViews.forEach{runCatching{it.onResume()}}}
+    override fun onDestroy(){depthViews.forEach{runCatching{it.onPause()}};depthViews.clear();io.shutdownNow();runCatching{soundGenerator.release()};super.onDestroy()}
 
     private fun render(){
+        depthViews.forEach{runCatching{it.onPause()}}
+        depthViews.clear()
         val p=c()
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(17),dp(17),dp(17),dp(9));setBackground(wallpaperBackground() ?: ColorDrawable(p.bg))}
         val head=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
@@ -381,7 +392,7 @@ class LauncherActivity : ComponentActivity() {
                     setStroke(dp(1),if(selected)p.accent else 0x334A7180)
                 }
                 setOnClickListener{playUiSound("NAV");page=tab;render()}
-                addView(DeckDepthIconView(this@LauncherActivity,kind),LinearLayout.LayoutParams(dp(30),dp(30)))
+                addView(depthIcon(kind),LinearLayout.LayoutParams(dp(30),dp(30)))
                 addView(txt(label,8f,if(selected)p.accent else p.muted,true).apply{gravity=Gravity.CENTER})
             }
         }
@@ -428,7 +439,7 @@ class LauncherActivity : ComponentActivity() {
             if(fn!=null)setOnClickListener{playUiSound("NAV");fn()}
         }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        row.addView(DeckDepthIconView(this,semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
+        row.addView(depthIcon(semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         labels.addView(txt(title,15f,p.text,true))
         labels.addView(txt(tag.uppercase(),8f,p.accent,true).apply{setPadding(0,dp(4),0,0)})
@@ -511,7 +522,7 @@ class LauncherActivity : ComponentActivity() {
                 background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),0x664A7180)}
                 setOnClickListener{playUiSound("NAV");action()}
             }
-            tile.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(size),dp(size)))
+            tile.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(size),dp(size)))
             tile.addView(txt(title,11f,p.text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,dp(2))})
             tile.addView(txt(tag,8f,p.accent,true).apply{gravity=Gravity.CENTER})
             return tile
@@ -543,7 +554,7 @@ class LauncherActivity : ComponentActivity() {
             }
             setOnClickListener{page="STYLE";render()}
         }
-        appearance.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(68),dp(68)).apply{marginEnd=dp(14)})
+        appearance.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(68),dp(68)).apply{marginEnd=dp(14)})
         val appearanceText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         appearanceText.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),10f,p.accent,true))
         appearanceText.addView(txt(s("Иконки · цвета · шрифты","Icons · colors · typefaces"),14f,p.text,true).apply{setPadding(0,dp(5),0,dp(3))})
@@ -607,7 +618,7 @@ class LauncherActivity : ComponentActivity() {
             }
         }
         val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        top.addView(depthIcon(DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
         val identity=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         identity.addView(txt("SAMURAI AUTONOMOUS ENGINE",10f,p.accent,true))
         identity.addView(txt(if(ready)"CONNECTION RESPONDING" else "CONNECTION UNVERIFIED",15f,if(ready)0xFF75F0B0.toInt() else p.text,true).apply{setPadding(0,dp(4),0,0)})
@@ -682,7 +693,7 @@ class LauncherActivity : ComponentActivity() {
             }
         }
         val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        top.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(12)})
+        top.addView(depthIcon(DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(12)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         labels.addView(txt("ANDROID DEVICE BRIDGE",10f,p.accent,true))
         labels.addView(txt(if(configured)s("КОНФИГУРАЦИЯ СОХРАНЕНА","CONFIGURATION STORED") else s("ТРЕБУЕТ НАСТРОЙКИ","SETUP REQUIRED"),14f,p.text,true).apply{setPadding(0,dp(4),0,0)})
@@ -700,7 +711,7 @@ class LauncherActivity : ComponentActivity() {
                 setPadding(dp(13),dp(12),dp(13),dp(12))
                 background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.panel,p.raised)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),0x334A7180)}
             }
-            row.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+            row.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
             val text=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
             text.addView(txt(title,13f,p.text,true))
             text.addView(txt(detail,10f,p.muted).apply{setPadding(0,dp(3),0,0)})
@@ -847,7 +858,7 @@ class LauncherActivity : ComponentActivity() {
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
         }
         val previewTop=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        previewTop.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        previewTop.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
         val previewNames=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         previewNames.addView(txt(s("ТЕКУЩАЯ ТЕМА","ACTIVE THEME"),9f,p.accent,true))
         previewNames.addView(txt(selected,17f,p.text,true).apply{setPadding(0,dp(4),0,0)})
@@ -912,7 +923,7 @@ class LauncherActivity : ComponentActivity() {
 
         heading("TYPE / ICONOGRAPHY",s("ТИПОГРАФИКА И ЗНАКИ","TYPE & ICONOGRAPHY"),s("Предпросмотр шрифтов и выбор набора значков интерфейса.","Preview bundled typefaces and choose the interface icon pack."))
         val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
-        typeRow.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
+        typeRow.addView(depthIcon(DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
         val typeLabels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         typeLabels.addView(txt(s("АКТИВНЫЙ ШРИФТ","ACTIVE TYPEFACE"),9f,p.accent,true))
         typeLabels.addView(txt(prefs.getString("font_family","SANS") ?: "SANS",14f,p.text,true))
