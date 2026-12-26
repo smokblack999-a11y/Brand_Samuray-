@@ -16,7 +16,7 @@ import kotlin.math.sin
  * Lightweight cinematic reactor for the SAMURAI X home command deck.
  * Uses Canvas primitives and bounded frame pacing; no external assets or GPU loop.
  */
-class ForgeCoreView(context: Context) : View(context) {
+class ForgeCoreView(context: Context, private val themeAccent: Int) : View(context) {
     private val prefs = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -30,8 +30,9 @@ class ForgeCoreView(context: Context) : View(context) {
     private var phase = 0f
     private val bounds = RectF()
     private val accent: Int
-        get() = runCatching { Color.parseColor(prefs.getString("custom_accent", "#41BEFF")) }
-            .getOrDefault(Color.rgb(65, 190, 255))
+        get() = if (prefs.getString("theme", "OBSIDIAN") == "CUSTOM") {
+            runCatching { Color.parseColor(prefs.getString("custom_accent", "#41BEFF")) }.getOrDefault(themeAccent)
+        } else themeAccent
 
     private fun profile() = prefs.getString("forge_profile", "BALANCED") ?: "BALANCED"
 
