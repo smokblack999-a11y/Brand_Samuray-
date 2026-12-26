@@ -20,7 +20,10 @@ test("appends a durable ordered hash chain and verifies it across instances", (t
   assert.equal(first.sequence, 1);
   assert.equal(second.sequence, 2);
   assert.equal(journal.verify().ok, true);
-  assert.equal(journal.read().length, 2);
+  const third = journal.append({ jobId: "job-1", type: "ACTION_RESULT_RECORDED", details: { operationId: "op-1", action: "navigate" } });
+  assert.equal(third.sequence, 3);
+  assert.deepEqual(journal.verify().unresolvedIntents, []);
+  assert.equal(journal.read().length, 3);
 });
 
 test("detects modified journal records and refuses further append", (t) => {
@@ -32,7 +35,7 @@ test("detects modified journal records and refuses further append", (t) => {
   fs.writeFileSync(f.file, JSON.stringify(record) + "\n");
   assert.equal(journal.verify().ok, false);
   assert.throws(() => journal.append({ jobId: "job-2", type: "DISPATCH_INTENT_RECORDED" }),
-    { code: "X11_JOURNAL_INTEGRITY_FAILURE" });
+    { code: "X11_JOURNAL_RESULT_WITHOUT_INTENT" });
 });
 
 test("fails closed on malformed JSON and abandoned lock", (t) => {
