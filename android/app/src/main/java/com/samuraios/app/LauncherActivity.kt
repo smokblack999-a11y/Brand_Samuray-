@@ -123,6 +123,17 @@ class LauncherActivity : ComponentActivity() {
             "VENOM" -> C(Color.rgb(3,10,8),Color.rgb(7,25,18),Color.rgb(12,43,28),Color.rgb(190,255,0),Color.rgb(239,255,224),Color.rgb(139,177,132))
             "VENOM_DEEP" -> C(Color.rgb(1,5,4),Color.rgb(4,16,12),Color.rgb(8,31,22),Color.rgb(174,255,0),Color.rgb(235,255,241),Color.rgb(112,157,132))
             "DEEP_ABYSS" -> C(Color.rgb(3,7,18),Color.rgb(7,15,32),Color.rgb(13,27,51),Color.rgb(66,220,205),Color.rgb(232,246,255),Color.rgb(126,157,184))
+
+            "CYBER_AURORA" -> C(Color.rgb(3,8,20),Color.rgb(10,20,48),Color.rgb(20,39,75),Color.rgb(0,255,210),Color.rgb(236,250,255),Color.rgb(126,185,211))
+            "NEON_TIDE" -> C(Color.rgb(2,12,18),Color.rgb(5,30,43),Color.rgb(9,54,68),Color.rgb(0,238,255),Color.rgb(230,255,255),Color.rgb(110,185,195))
+            "ULTRAVIOLET" -> C(Color.rgb(10,4,25),Color.rgb(27,10,55),Color.rgb(48,18,85),Color.rgb(214,72,255),Color.rgb(255,242,255),Color.rgb(184,140,210))
+            "PRISM" -> C(Color.rgb(10,6,24),Color.rgb(27,16,52),Color.rgb(48,25,80),Color.rgb(255,70,180),Color.rgb(255,246,252),Color.rgb(190,155,205))
+            "SOLAR_FLARE" -> C(Color.rgb(22,7,5),Color.rgb(49,17,12),Color.rgb(76,29,18),Color.rgb(255,105,25),Color.rgb(255,247,229),Color.rgb(215,165,130))
+            "TOXIC_CIRCUIT" -> C(Color.rgb(4,12,5),Color.rgb(13,34,10),Color.rgb(25,59,15),Color.rgb(194,255,0),Color.rgb(246,255,225),Color.rgb(165,194,115))
+            "ARCTIC_FIRE" -> C(Color.rgb(3,12,25),Color.rgb(9,29,55),Color.rgb(16,48,82),Color.rgb(56,190,255),Color.rgb(241,250,255),Color.rgb(140,185,220))
+            "MAGENTA_STORM" -> C(Color.rgb(18,4,22),Color.rgb(43,10,52),Color.rgb(68,17,83),Color.rgb(255,35,210),Color.rgb(255,241,255),Color.rgb(199,139,204))
+            "EMERALD_PULSE" -> C(Color.rgb(2,15,12),Color.rgb(6,39,29),Color.rgb(10,65,46),Color.rgb(0,255,150),Color.rgb(229,255,242),Color.rgb(125,198,163))
+            "BLUE_NOVA" -> C(Color.rgb(3,8,26),Color.rgb(10,21,58),Color.rgb(18,38,88),Color.rgb(65,105,255),Color.rgb(239,244,255),Color.rgb(147,165,220))
             "CUSTOM" -> C(colorPref("custom_bg","#060B17"),colorPref("custom_panel","#0D1527"),colorPref("custom_raised","#141F36"),colorPref("custom_accent","#41BEFF"),colorPref("custom_text","#F0F6FF"),colorPref("custom_muted","#8B9DB8"))
             else -> C(Color.rgb(6,11,23),Color.rgb(13,21,39),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(240,246,255),Color.rgb(139,157,184))
         }
@@ -589,14 +600,24 @@ class LauncherActivity : ComponentActivity() {
         preview.addView(sample)
         content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
 
-        heading("COLOR SYSTEM",s("ГОТОВЫЕ ПАЛИТРЫ","PRESET PALETTES"),s("Выбери базовую тональность. Своя палитра настраивается отдельно по шести каналам.","Select a base tone. Custom palettes expose six independent color channels."))
+        heading("COLOR SPECTRUM · X10",s("НАСЫЩЕННЫЕ ЦВЕТОВЫЕ СИСТЕМЫ","SATURATED COLOR SYSTEMS"),s("16 глубоких неоновых тем. В каждой — собственный спектр из шести выразительных оттенков.","16 deep neon themes. Each has its own spectrum of six vivid tones."))
         val themes=listOf(
-            Triple("OBSIDIAN",s("Графит · электрический синий","Graphite · electric blue"),intArrayOf(Color.rgb(6,11,23),Color.rgb(20,31,54),Color.rgb(65,190,255))),
-            Triple("VIOLET",s("Аметист · холодный циан","Amethyst · cold cyan"),intArrayOf(Color.rgb(12,8,25),Color.rgb(39,24,62),Color.rgb(180,125,255))),
-            Triple("CRIMSON",s("Бордо · раскалённый алый","Burgundy · hot crimson"),intArrayOf(Color.rgb(20,7,16),Color.rgb(53,18,37),Color.rgb(255,91,119))),
-            Triple("VENOM",s("Ядовитый лайм · изумруд","Toxic lime · emerald"),intArrayOf(Color.rgb(3,10,8),Color.rgb(12,43,28),Color.rgb(190,255,0))),
-            Triple("VENOM_DEEP",s("Чёрный нефрит · кислотный лайм","Black jade · acid lime"),intArrayOf(Color.rgb(1,5,4),Color.rgb(8,31,22),Color.rgb(174,255,0))),
-            Triple("DEEP_ABYSS",s("Чернильная бездна · ледяная бирюза","Ink abyss · ice teal"),intArrayOf(Color.rgb(3,7,18),Color.rgb(13,27,51),Color.rgb(66,220,205)))
+            Triple("OBSIDIAN",s("Графит · электрический синий","Graphite · electric blue"),intArrayOf(Color.rgb(6,11,23),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(0,255,220),Color.rgb(145,95,255),Color.rgb(240,246,255))),
+            Triple("VIOLET",s("Аметист · холодный циан","Amethyst · cold cyan"),intArrayOf(Color.rgb(12,8,25),Color.rgb(39,24,62),Color.rgb(180,125,255),Color.rgb(0,225,255),Color.rgb(255,70,190),Color.rgb(247,242,255))),
+            Triple("CRIMSON",s("Бордо · раскалённый алый","Burgundy · hot crimson"),intArrayOf(Color.rgb(20,7,16),Color.rgb(53,18,37),Color.rgb(255,45,90),Color.rgb(255,125,35),Color.rgb(255,0,150),Color.rgb(255,242,244))),
+            Triple("VENOM",s("Ядовитый лайм · изумруд","Toxic lime · emerald"),intArrayOf(Color.rgb(3,10,8),Color.rgb(12,43,28),Color.rgb(190,255,0),Color.rgb(0,255,130),Color.rgb(0,220,210),Color.rgb(239,255,224))),
+            Triple("VENOM_DEEP",s("Чёрный нефрит · кислотный лайм","Black jade · acid lime"),intArrayOf(Color.rgb(1,5,4),Color.rgb(8,31,22),Color.rgb(174,255,0),Color.rgb(0,255,95),Color.rgb(0,200,150),Color.rgb(235,255,241))),
+            Triple("DEEP_ABYSS",s("Индиго · ледяная бирюза","Indigo · ice teal"),intArrayOf(Color.rgb(3,7,18),Color.rgb(13,27,51),Color.rgb(66,220,205),Color.rgb(0,255,230),Color.rgb(50,120,255),Color.rgb(232,246,255))),
+            Triple("CYBER_AURORA",s("Северное сияние · бирюза и лайм","Aurora · teal and lime"),intArrayOf(Color.rgb(3,8,20),Color.rgb(10,20,48),Color.rgb(0,255,210),Color.rgb(60,255,125),Color.rgb(120,100,255),Color.rgb(236,250,255))),
+            Triple("NEON_TIDE",s("Морская глубина · электрический циан","Ocean depth · electric cyan"),intArrayOf(Color.rgb(2,12,18),Color.rgb(5,30,43),Color.rgb(0,238,255),Color.rgb(0,150,255),Color.rgb(0,255,190),Color.rgb(230,255,255))),
+            Triple("ULTRAVIOLET",s("Ультрафиолет · фуксия","Ultraviolet · fuchsia"),intArrayOf(Color.rgb(10,4,25),Color.rgb(27,10,55),Color.rgb(214,72,255),Color.rgb(255,35,190),Color.rgb(75,80,255),Color.rgb(255,242,255))),
+            Triple("PRISM",s("Призма · спектр розового и синего","Prism · pink and blue spectrum"),intArrayOf(Color.rgb(10,6,24),Color.rgb(27,16,52),Color.rgb(255,70,180),Color.rgb(80,90,255),Color.rgb(0,230,255),Color.rgb(255,246,252))),
+            Triple("SOLAR_FLARE",s("Плазма · огонь и золото","Plasma · fire and gold"),intArrayOf(Color.rgb(22,7,5),Color.rgb(49,17,12),Color.rgb(255,105,25),Color.rgb(255,205,35),Color.rgb(255,55,90),Color.rgb(255,247,229))),
+            Triple("TOXIC_CIRCUIT",s("Токсичный контур · кислотные тона","Toxic circuit · acid tones"),intArrayOf(Color.rgb(4,12,5),Color.rgb(13,34,10),Color.rgb(194,255,0),Color.rgb(70,255,0),Color.rgb(0,255,150),Color.rgb(246,255,225))),
+            Triple("ARCTIC_FIRE",s("Арктика · лёд и лазурь","Arctic · ice and azure"),intArrayOf(Color.rgb(3,12,25),Color.rgb(9,29,55),Color.rgb(56,190,255),Color.rgb(0,255,255),Color.rgb(95,120,255),Color.rgb(241,250,255))),
+            Triple("MAGENTA_STORM",s("Магента · неоновая буря","Magenta · neon storm"),intArrayOf(Color.rgb(18,4,22),Color.rgb(43,10,52),Color.rgb(255,35,210),Color.rgb(150,45,255),Color.rgb(255,90,125),Color.rgb(255,241,255))),
+            Triple("EMERALD_PULSE",s("Изумруд · энергия зелёного","Emerald · green energy"),intArrayOf(Color.rgb(2,15,12),Color.rgb(6,39,29),Color.rgb(0,255,150),Color.rgb(0,230,190),Color.rgb(145,255,0),Color.rgb(229,255,242))),
+            Triple("BLUE_NOVA",s("Синяя сверхновая · кобальт","Blue nova · cobalt"),intArrayOf(Color.rgb(3,8,26),Color.rgb(10,21,58),Color.rgb(65,105,255),Color.rgb(0,210,255),Color.rgb(150,70,255),Color.rgb(239,244,255)))
         )
         fun themeTile(item:Triple<String,String,IntArray>):View{
             val id=item.first
@@ -612,9 +633,12 @@ class LauncherActivity : ComponentActivity() {
             if(active)titleRow.addView(txt("✓",14f,p.accent,true))
             tile.addView(titleRow)
             tile.addView(txt(item.second,10f,p.muted).apply{setPadding(0,dp(4),0,dp(9));minLines=2})
-            val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-            item.third.forEach{color->swatches.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(5).toFloat();setColor(color)}},LinearLayout.LayoutParams(0,dp(9),1f).apply{marginEnd=dp(4)})}
-            tile.addView(swatches)
+            val swatches=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;clipToOutline=true;background=GradientDrawable().apply{cornerRadius=dp(6).toFloat()}}
+            swatches.background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,item.third).apply{cornerRadius=dp(7).toFloat()}
+            tile.addView(swatches,LinearLayout.LayoutParams(-1,dp(15)))
+            val toneDots=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+            item.third.drop(2).forEach{color->toneDots.addView(View(this).apply{background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(color);setStroke(dp(1),0x557FFFFFFF)}},LinearLayout.LayoutParams(dp(13),dp(13)).apply{marginEnd=dp(5);topMargin=dp(7)})}
+            tile.addView(toneDots)
             return tile
         }
         for(i in themes.indices step 2){
