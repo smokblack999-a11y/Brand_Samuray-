@@ -4,12 +4,13 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const { canonical } = require("../src/evidence-trust-store");
 const { createPostgresCheckpointAuthorityStore } = require("../src/postgres-checkpoint-authority-store");
 
-test("live PostgreSQL migration, concurrent append, and committed-data reconnect", {
-  skip: !process.env.DATABASE_URL
+test("live PostgreSQL migration, concurrent append, crash recovery, and committed-data reconnect", {
+  skip: !process.env.DATABASE_URL || !process.env.POSTGRES_CONTAINER_ID
 }, async () => {
   const { Pool } = require("pg");
   const migration = fs.readFileSync(path.join(__dirname, "../migrations/001_checkpoint_authority.sql"), "utf8");
@@ -69,11 +70,34 @@ test("live PostgreSQL migration, concurrent append, and committed-data reconnect
       ledgerId, expectedAuthoritySequence: 2, record: invalidLedgerSequence
     }), { ok: false }, "ledger sequence must be strictly monotonic");
 
-    // A new connection pool must observe committed records independently of
-    // the pool that performed the writes.
+    // Simulate an abrupt PostgreSQL container/process loss, then start the
+    // same container. PostgreSQL must perform crash recovery from its data
+    // directory/WAL before accepting connections. This is stronger than
+    // reconnecting a new client pool to an uninterrupted server.
     await pool.end();
+    execFileSync("docker", ["kill", "--signal=KILL", process.env.POSTGRES_CONTAINER_ID], {
+      stdio: "pipe", timeout: 30000
+    });
+    execFileSync("docker", ["start", process.env.POSTGRES_CONTAINER_ID], {
+      stdio: "pipe", timeout: 30000
+    });
     const reconnectedPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
     try {
+      // Wait for PostgreSQL startup and crash recovery to complete.
+      let ready = false;
+      let lastConnectionError;
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        try {
+          await reconnectedPool.query("SELECT 1");
+          ready = true;
+          break;
+        } catch (error) {
+          lastConnectionError = error;
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      }
+      assert.equal(ready, true, "PostgreSQL must recover and accept connections after abrupt restart: " +
+        (lastConnectionError ? lastConnectionError.message : "not ready"));
       const reconnectedStore = createPostgresCheckpointAuthorityStore({ pool: reconnectedPool });
       const latest = await reconnectedStore.getLatest(ledgerId);
       assert.equal(latest.checkpoint.authoritySequence, 2);
