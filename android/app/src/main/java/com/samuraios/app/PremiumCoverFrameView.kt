@@ -49,7 +49,7 @@ class PremiumCoverFrameView(
             addRoundRect(inner, innerRadius, innerRadius, Path.Direction.CCW)
         }
 
-        val palette = when (style) {
+        val palette = when (this@PremiumCoverFrameView.style) {
             "AURORA" -> intArrayOf(0xFF062D39.toInt(), 0xFF27E9D2.toInt(), 0xFF8BFFF4.toInt(), 0xFF087A9C.toInt(), 0xFF061B31.toInt())
             "CORNER" -> intArrayOf(0xFF101F31.toInt(), 0xFF7BCBEB.toInt(), 0xFFE6F7FF.toInt(), 0xFF315B7C.toInt(), 0xFF101B2B.toInt())
             "ROYAL" -> intArrayOf(0xFF493018.toInt(), 0xFFFFD98A.toInt(), 0xFFFFF1C8.toInt(), 0xFFB87528.toInt(), 0xFF38200F.toInt())
@@ -72,7 +72,7 @@ class PremiumCoverFrameView(
         val innerEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(1.1f)
-            color = if (style == "ROYAL") 0xCCFFE7B0.toInt() else 0xCCBFEFFF.toInt()
+            color = if (this@PremiumCoverFrameView.style == "ROYAL") 0xCCFFE7B0.toInt() else 0xCCBFEFFF.toInt()
         }
         canvas.drawRoundRect(inner, innerRadius, innerRadius, innerEdge)
 
