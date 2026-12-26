@@ -31,24 +31,31 @@ function createPostgresCheckpointAuthorityStore({ pool } = {}) {
     if (!validId(ledgerId) || !Number.isSafeInteger(expectedAuthoritySequence) ||
         expectedAuthoritySequence < 0 || !record || !record.checkpoint ||
         record.checkpoint.ledgerId !== ledgerId ||
-        record.checkpoint.authoritySequence !== expectedAuthoritySequence + 1 ||
+        !Number.isSafeInteger(record.checkpoint.authoritySequence) ||
+        !Number.isSafeInteger(record.checkpoint.ledgerSequence) || record.checkpoint.ledgerSequence < 0 ||
         !validHash(record.checkpointHash) || !validHash(record.checkpoint.ledgerHeadHash) ||
-        (expectedAuthoritySequence === 0 && record.checkpoint.previousCheckpointHash !== ZERO_HASH) ||
         !validHash(record.checkpoint.previousCheckpointHash))
       fail("CHECKPOINT_AUTHORITY_APPEND_INVALID");
+    // A stale or incorrectly chained candidate is a compare-and-swap conflict,
+    // not a malformed storage request.
+    if (record.checkpoint.authoritySequence !== expectedAuthoritySequence + 1) return { ok: false };
+    if (expectedAuthoritySequence === 0 && record.checkpoint.previousCheckpointHash !== ZERO_HASH)
+      return { ok: false };
     const client = await pool.connect();
     let began = false;
     try {
       await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE"); began = true;
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [ledgerId]);
-      const currentSql = "SELECT authority_sequence, checkpoint_hash FROM " + TABLE +
+      const currentSql = "SELECT authority_sequence, ledger_sequence, checkpoint_hash FROM " + TABLE +
         " WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1 FOR UPDATE";
       const r = await client.query(currentSql, [ledgerId]);
       const current = r.rows[0] || null;
       const actualSequence = current ? Number(current.authority_sequence) : 0;
       const actualHash = current ? current.checkpoint_hash : ZERO_HASH;
+      const actualLedgerSequence = current ? Number(current.ledger_sequence) : -1;
       if (actualSequence !== expectedAuthoritySequence ||
-          record.checkpoint.previousCheckpointHash !== actualHash) {
+          record.checkpoint.previousCheckpointHash !== actualHash ||
+          record.checkpoint.ledgerSequence <= actualLedgerSequence) {
         await client.query("ROLLBACK"); began = false; return { ok: false };
       }
       const insertSql = "INSERT INTO " + TABLE +
