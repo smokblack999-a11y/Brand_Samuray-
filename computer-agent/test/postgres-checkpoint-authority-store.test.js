@@ -1,6 +1,8 @@
 "use strict";
+const crypto = require("node:crypto");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { canonical } = require("../src/evidence-trust-store");
 const { createPostgresCheckpointAuthorityStore } = require("../src/postgres-checkpoint-authority-store");
 function fakePool() {
   const ledgers = new Map(); let released = 0;
@@ -33,7 +35,8 @@ function record(n, prev, ch) {
     ledgerId: "ledger", authoritySequence: n, previousCheckpointHash: prev,
     ledgerSequence: n * 3, ledgerHeadHash: ch.repeat(64),
     createdAt: "2026-12-26T00:00:00.000Z", keyId: "key", signature: "signature" };
-  return { checkpoint, checkpointHash: String(n).padStart(64, "0") };
+  const checkpointHash = crypto.createHash("sha256").update(canonical(checkpoint)).digest("hex");
+  return { checkpoint, checkpointHash };
 }
 test("PostgreSQL store appends ordered history and reads latest", async () => {
   const pool = fakePool(), store = createPostgresCheckpointAuthorityStore({ pool });
@@ -53,6 +56,13 @@ test("PostgreSQL store rejects stale writers and bad chain links", async () => {
   assert.equal((await store.appendIfCurrent({ ledgerId: "ledger", expectedAuthoritySequence: 1,
     record: record(2, "f".repeat(64), "c") })).ok, false);
   assert.equal(pool.inspect("ledger").length, 1);
+});
+test("PostgreSQL store detects checkpoint and column tampering on reads", async () => {
+  const pool = fakePool(), store = createPostgresCheckpointAuthorityStore({ pool });
+  const a = record(1, "0".repeat(64), "a");
+  assert.equal((await store.appendIfCurrent({ ledgerId: "ledger", expectedAuthoritySequence: 0, record: a })).ok, true);
+  pool.inspect("ledger")[0].checkpoint.ledgerHeadHash = "b".repeat(64);
+  await assert.rejects(() => store.getLatest("ledger"), { code: "CHECKPOINT_AUTHORITY_STORAGE_CORRUPT" });
 });
 test("PostgreSQL store validates before acquiring a connection", async () => {
   const pool = fakePool(), store = createPostgresCheckpointAuthorityStore({ pool });
