@@ -229,8 +229,9 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     }
                 }
                 Kind.SHIELD -> {
-                    shieldMesh(rgb(111,151,190))
                     shieldMesh(accent)
+                    box(-0.78f,0.20f,0.19f,0.055f,0.62f,0.055f,rgb(205,225,242),0f,0f,-8f)
+                    box(0.78f,0.20f,0.19f,0.055f,0.62f,0.055f,rgb(205,225,242),0f,0f,8f)
                     box(0f,-0.05f,0.205f,0.10f,0.49f,0.055f,rgb(245,252,255),0f,0f,-42f)
                     box(0.16f,-0.20f,0.215f,0.10f,0.32f,0.055f,rgb(245,252,255),0f,0f,42f)
                     sphere(0f,0.45f,0.20f,0.055f,rgb(245,252,255))
