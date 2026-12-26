@@ -28,7 +28,10 @@ function privateEd25519(pem, code) {
   return key;
 }
 function verifyCheckpoint(checkpoint, checkpointHash, authorityPublicKey, expected) {
+  const required = ["schema", "authorityId", "ledgerId", "authoritySequence", "previousCheckpointHash",
+    "ledgerSequence", "ledgerHeadHash", "createdAt", "keyId", "signature"];
   if (!checkpoint || typeof checkpoint !== "object" || Array.isArray(checkpoint) ||
+      Object.keys(checkpoint).length !== required.length || required.some(key => !Object.hasOwn(checkpoint, key)) ||
       checkpoint.schema !== CHECKPOINT_SCHEMA ||
       checkpoint.authorityId !== expected.authorityId ||
       checkpoint.ledgerId !== expected.ledgerId ||
