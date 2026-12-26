@@ -2,6 +2,7 @@ package com.samuraios.app
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -20,6 +21,8 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
 
     init {
         setEGLContextClientVersion(2)
+        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        holder.setFormat(PixelFormat.TRANSLUCENT)
         setRenderer(MeshRenderer(kind, pack))
         renderMode = RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
