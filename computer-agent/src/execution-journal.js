@@ -70,6 +70,7 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
   function verify() {
     const records = readRecords();
     let previousHash = "GENESIS";
+    const pending = new Map();
     for (let i = 0; i < records.length; i += 1) {
       const record = records[i];
       if (!record || record.schema !== SCHEMA || record.sequence !== i + 1 ||
@@ -78,12 +79,25 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
           record.previousHash !== previousHash || typeof record.hash !== "string") {
         return { ok: false, reason: "X11_JOURNAL_RECORD_INVALID", records: records.length };
       }
+      const operationId = record.details && record.details.operationId;
+      const operationKey = record.jobId + ":" + operationId;
+      if (record.type === "DISPATCH_INTENT_RECORDED") {
+        if (typeof operationId !== "string" || !operationId || pending.has(operationKey)) {
+          return { ok: false, reason: "X11_JOURNAL_OPERATION_ID_INVALID", records: records.length };
+        }
+        pending.set(operationKey, { jobId: record.jobId, operationId, action: record.details.action || null, sequence: record.sequence });
+      } else if (record.type === "ACTION_RESULT_RECORDED") {
+        if (typeof operationId !== "string" || !pending.has(operationKey)) {
+          return { ok: false, reason: "X11_JOURNAL_RESULT_WITHOUT_INTENT", records: records.length };
+        }
+        pending.delete(operationKey);
+      }
       const { hash, ...body } = record;
       const expected = crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex");
       if (hash !== expected) return { ok: false, reason: "X11_JOURNAL_HASH_MISMATCH", records: records.length };
       previousHash = hash;
     }
-    return { ok: true, records: records.length, head: previousHash };
+    return { ok: true, records: records.length, head: previousHash, unresolvedIntents: Array.from(pending.values()) };
   }
 
   function append({ jobId, type, details = {} } = {}) {
