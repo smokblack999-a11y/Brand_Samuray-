@@ -121,37 +121,88 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
     }
 
     private fun drawExtrudedShape(canvas: Canvas, path: Path) {
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xB9000000.toInt()
-            setShadowLayer(9f, 2f, 7f, 0xCC000000.toInt())
-        }
-        canvas.save()
-        canvas.translate(0f, 6f)
-        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = when (pack) {
-                "SAMURAI" -> 0xFF35121B.toInt()
-                "MINIMAL" -> 0xFF344656.toInt()
-                "MONO" -> 0xFF252B34.toInt()
-                else -> 0xFF061421.toInt()
+        // Deep, perspective-like side wall: stacked shaded slices create real edge thickness.
+        val depth = if (pack == "MINIMAL") 7 else 11
+        for (layer in depth downTo 1) {
+            val offset = layer * 0.72f
+            val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    8f, 8f + offset, 88f, 94f + offset,
+                    intArrayOf(0xFF263B50.toInt(), 0xFF0B1726.toInt(), 0xFF02060D.toInt()),
+                    floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+                )
+                style = Paint.Style.FILL
             }
-            setShadowLayer(5f, 1f, 3f, 0xCC000000.toInt())
-        })
-        canvas.restore()
+            canvas.save()
+            canvas.translate(offset * 0.30f, offset)
+            canvas.drawPath(path, sidePaint)
+            canvas.restore()
+        }
+
+        // Ambient occlusion and a soft contact shadow under the icon.
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x99000000.toInt()
+            setShadowLayer(10f, 2f, 8f, 0xDD000000.toInt())
+        }
         canvas.drawPath(path, shadow)
+
+        // Dark metal undercut, then the machined outer bevel.
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF050B13.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 7f
+            strokeJoin = Paint.Join.ROUND
+        })
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                15f, 7f, 80f, 95f,
+                intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF34485C.toInt(), 0xFF080F19.toInt()),
+                floatArrayOf(0f, 0.24f, 0.68f, 1f), Shader.TileMode.CLAMP
+            )
+        })
+
+        // Bevel catches the upper-left key light; lower-right edge stays dark.
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.2f
+            strokeJoin = Paint.Join.ROUND
+            shader = LinearGradient(10f, 4f, 84f, 92f,
+                intArrayOf(0xFFF8FDFF.toInt(), 0xBFFFFFFF.toInt(), 0x553D536A, 0xFF08111D.toInt()),
+                floatArrayOf(0f, 0.22f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        })
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.25f
+            strokeJoin = Paint.Join.ROUND
+            color = 0xBFFFFFFF.toInt()
+        })
+
+        // Brushed-metal top face with a restrained specular band.
         canvas.drawPath(path, metalPaint())
         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-            color = 0xDFFFFFFF.toInt()
+            strokeWidth = 1.4f
+            strokeJoin = Paint.Join.ROUND
+            shader = LinearGradient(8f, 5f, 72f, 62f,
+                intArrayOf(0xF2FFFFFF.toInt(), 0x66FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.38f, 1f), Shader.TileMode.CLAMP)
         })
+
+        // Narrow hot highlight on the top edge and cool reflected light at the base.
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.9f
+            color = 0x88FFFFFF.toInt()
+        }
         canvas.save()
-        canvas.translate(-2.2f, -3.2f)
+        canvas.translate(-1.1f, -1.4f)
+        canvas.drawPath(path, rim)
+        canvas.restore()
         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-            color = 0xAAFFFFFF.toInt()
+            strokeWidth = 1.1f
+            color = (accent and 0x00FFFFFF) or 0x55000000
         })
-        canvas.restore()
     }
 
     private fun drawSemanticDetails(canvas: Canvas) {
