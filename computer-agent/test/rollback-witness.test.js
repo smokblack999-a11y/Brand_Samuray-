@@ -38,6 +38,7 @@ function makeCheckpoint(k, sequence, previousHash, ledgerSequence, marker) {
 function memoryStore() {
   const rows = new Map();
   return {
+    rows,
     async getLatest(id) { return rows.get(id) || null; },
     async appendIfCurrent({ ledgerId, expectedWitnessSequence, checkpoint, checkpointHash, receipt }) {
       const current = rows.get(ledgerId);
@@ -50,6 +51,7 @@ function memoryStore() {
 }
 function fixture() {
   const k = keys();
+  const store = memoryStore();
   const witness = createRollbackWitness({
     witnessId: "witness-independent-1",
     authorityId: "authority-a",
@@ -57,10 +59,10 @@ function fixture() {
     authorityPublicKeyPem: k.authorityPublicKeyPem,
     witnessKeyId: "witness-key",
     witnessPrivateKeyPem: k.witnessPrivateKeyPem,
-    store: memoryStore(),
+    store,
     clock: () => 1700001000000
   });
-  return { k, witness };
+  return { k, witness, store };
 }
 
 test("witness accepts signed first checkpoint and returns independently signed receipt", async () => {
@@ -115,6 +117,34 @@ test("witness rejects tampered checkpoint and foreign authority or ledger", asyn
     { code: "ROLLBACK_WITNESS_CHECKPOINT_INVALID" });
   const foreign = { ...first, checkpoint: { ...first.checkpoint, ledgerId: "other-ledger" } };
   await assert.rejects(() => witness.attest(foreign), { code: "ROLLBACK_WITNESS_CHECKPOINT_INVALID" });
+});
+
+
+test("witness detects persisted receipt tampering on inspect and before next attest", async () => {
+  const { k, witness, store } = fixture();
+  const first = makeCheckpoint(k, 1, ZERO_HASH, 10, "a");
+  await witness.attest(first);
+  const current = store.rows.get("ledger-a");
+  store.rows.set("ledger-a", {
+    ...current,
+    receipt: { ...current.receipt, witnessHash: "f".repeat(64) }
+  });
+  await assert.rejects(() => witness.inspect(), { code: "ROLLBACK_WITNESS_STORAGE_CORRUPT" });
+  const second = makeCheckpoint(k, 2, first.checkpointHash, 20, "b");
+  await assert.rejects(() => witness.attest(second), { code: "ROLLBACK_WITNESS_STORAGE_CORRUPT" });
+});
+
+test("witness rejects an invalid clock without appending state", async () => {
+  const k = keys();
+  const store = memoryStore();
+  const witness = createRollbackWitness({
+    witnessId: "witness-independent-1", authorityId: "authority-a", ledgerId: "ledger-a",
+    authorityPublicKeyPem: k.authorityPublicKeyPem, witnessKeyId: "witness-key",
+    witnessPrivateKeyPem: k.witnessPrivateKeyPem, store, clock: () => NaN
+  });
+  const first = makeCheckpoint(k, 1, ZERO_HASH, 10, "a");
+  await assert.rejects(() => witness.attest(first), { code: "ROLLBACK_WITNESS_CLOCK_INVALID" });
+  assert.equal(store.rows.size, 0);
 });
 
 test("witness fails closed on concurrent append conflict", async () => {
