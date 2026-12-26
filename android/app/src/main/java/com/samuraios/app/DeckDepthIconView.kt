@@ -53,6 +53,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
         private val normalMatrix = FloatArray(16)
         private var glowLoc = 0
         private var metalLoc = 0
+        private var normalLoc = 0
         private val stack = ArrayList<FloatArray>()
         private var angle = -17f
 
@@ -135,6 +136,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             normal=GLES20.glGetAttribLocation(program,"aNormal")
             mvpLoc=GLES20.glGetUniformLocation(program,"uMvp")
             modelLoc=GLES20.glGetUniformLocation(program,"uModel")
+            normalLoc=GLES20.glGetUniformLocation(program,"uNormalMatrix")
             glowLoc=GLES20.glGetUniformLocation(program,"uGlow")
             metalLoc=GLES20.glGetUniformLocation(program,"uMetal")
             colorLoc=GLES20.glGetUniformLocation(program,"uColor")
@@ -155,6 +157,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             Matrix.setIdentityM(model,0)
             Matrix.rotateM(model,0,angle,0f,1f,0f)
             Matrix.rotateM(model,0,-9f,1f,0f,0f)
+            Matrix.scaleM(model,0,1f,1f,0.86f+depth*0.28f)
             if (motion) angle = (angle + 0.32f) % 360f
             drawScene()
         }
@@ -227,7 +230,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             val local=FloatArray(16); Matrix.setIdentityM(local,0)
             Matrix.translateM(local,0,x,y,z); Matrix.rotateM(local,0,rx,1f,0f,0f)
             Matrix.rotateM(local,0,ry,0f,1f,0f); Matrix.rotateM(local,0,rz,0f,0f,1f)
-            Matrix.scaleM(local,0,sx,sy,sz * (0.82f + depth*0.36f)); drawMesh(Cube.data,Cube.buffer,c,local)
+            Matrix.scaleM(local,0,sx,sy,sz); drawMesh(Cube.data,Cube.buffer,c,local)
         }
         private fun sphere(x:Float,y:Float,z:Float,r:Float,c:FloatArray) {
             val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,r,r)
@@ -253,7 +256,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             Matrix.transposeM(normalMatrix,0,inverseModel,0)
             GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0)
             GLES20.glUniformMatrix4fv(modelLoc,1,false,world,0)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uNormalMatrix"),1,false,normalMatrix,0)
+            GLES20.glUniformMatrix4fv(normalLoc,1,false,normalMatrix,0)
             GLES20.glUniform1f(glowLoc,glow)
             GLES20.glUniform1f(metalLoc,when(material){"GLASS"->0.28f;"OBSIDIAN"->0.72f;else->1.0f})
             GLES20.glUniform4f(colorLoc,c[0],c[1],c[2],1f)
