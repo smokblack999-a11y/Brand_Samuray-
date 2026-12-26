@@ -23,7 +23,7 @@ The inspected base contains:
 - `computer-agent/src/recovery-governor.js`: decision-only recovery gate; does not retry or perform external writes.
 - Existing P0.4–P0.7 trust, checkpoint authority, freshness and rollback-witness components.
 
-Important known limitation: `core/x10-engine/README.md` describes the X10 Engine as a limited runtime with one supported health-inspection intent and no arbitrary shell, filesystem, network, app-control, payment, or account operations. `core/x10-engine/P0-HARDENING.md` explicitly states that Computer Agent jobs remain in an in-memory Map in the relevant server path and that durable job storage / crash recovery are not yet proven end-to-end. The Computer Agent job-store module exists, but its existence alone does not prove the server is using it for all job transitions.
+Important baseline limits: `core/x10-engine/README.md` describes X10 as a bounded runtime with one supported health-inspection intent and no arbitrary shell, filesystem, network, app-control, payment, or account operations. In the inspected `computer-agent/src/server.js`, the server actually creates `createJobStore()`, calls `recoverInterrupted()` at startup, persists admission, persists the immutable recovery attempt context before browser launch, and uses the store for job reads and writes. The server's `Map` contains cancellation controllers, not the authoritative job records. This makes the statement in `core/x10-engine/P0-HARDENING.md` that jobs remain only in an in-memory Map stale relative to the inspected server implementation. The existing Job Store provides durable snapshots and version checks, but not a dedicated append-only per-action dispatch journal.
 
 ## 3. Architectural ownership
 
@@ -232,10 +232,10 @@ Do not fabricate monetary cost when provider pricing or usage is unavailable. Di
 - No behavior change.
 
 ### Slice B — Durable dispatch journal
-- Add a journal through an existing storage owner or a narrowly scoped adapter.
-- Persist intent before dispatch.
-- Add crash-injection tests at every boundary.
-- Prove no duplicate external effect under retries and restarts for each adapter that claims idempotency.
+- **Implemented as an initial code slice:** `computer-agent/src/execution-journal.js` provides an append-only JSONL event stream with exclusive directory locking, monotonic global sequence, SHA-256 predecessor chain, bounded event payloads, fsync, and fail-closed integrity checks.
+- **Integrated at the Computer Agent boundary:** admission and attempt-start events are recorded; navigation, fill, and click dispatch intents are fsynced before the browser action; action-return events are recorded afterward. The journal is verified before the server recovers or accepts jobs.
+- **Tests added, execution pending:** focused tests cover ordering, hash tampering, corrupt records, abandoned locks, and invalid/oversized events. They have not yet been run in a verified CI result.
+- Remaining: crash-injection tests at every boundary; independent checkpoint/witness anchoring; task-version and envelope binding across X10, NEXUS and this journal; provider idempotency/reconciliation proof. No exactly-once claim.
 
 ### Slice C — NEXUS transaction integration
 - Reserve before dispatch.
@@ -286,7 +286,8 @@ This contract does not:
 
 ## 14. Current status
 
-- **CODE EXISTS:** X10 Engine, local task store/CAS, explicit read-only tool registry, Computer Agent job-store module, reconciliation classifier, recovery governor, P0.4–P0.7 trust components.
-- **SPECIFICATION:** this unified execution transaction contract.
-- **NOT VERIFIED:** end-to-end wiring of X10 task lifecycle, durable Computer Agent jobs, NEXUS reservations, external dispatch journal, evidence and settlement.
-- **BLOCKED:** production-grade execution claims until crash, concurrency, replay, trust-continuity and isolation acceptance tests pass.
+- **CODE EXISTS:** X10 Engine, local task store/CAS, explicit read-only tool registry, Computer Agent Job Store and server integration, reconciliation classifier, recovery governor, P0.4–P0.7 trust components, and the X11 execution journal module.
+- **INTEGRATED (code inspection):** Computer Agent server persists job snapshots and recovery context; the X11 journal is verified at startup and records admission, attempt start, pre-action dispatch intent, and post-action return for navigation/fill/click.
+- **TESTS ADDED / NOT RUN HERE:** focused execution-journal tests exist. No successful CI run has yet been confirmed for this commit.
+- **NOT IMPLEMENTED / NOT VERIFIED:** atomic cross-store transaction across X10, NEXUS, Computer Agent and evidence; NEXUS reservation/settlement; task-version binding into every journal event; independent witness/checkpoint anchoring of the new journal; crash-injection and end-to-end external-effect reconciliation.
+- **BLOCKED:** production-grade execution claims until those gaps and concurrency, replay, trust-continuity and isolation acceptance tests pass.
