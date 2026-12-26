@@ -71,6 +71,29 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
   const table = name => `"${schema}"."${name}"`;
   const passports = table("passports");
   const versions = table("passport_versions");
+  const outbox = table("witness_outbox");
+
+  async function enqueueWitnessEvent(client, version) {
+    const eventId = `${version.passportId}#${version.version}`;
+    const payload = {
+      schema: "samurai-dpp-witness-event/v1",
+      eventId,
+      passportId: version.passportId,
+      passportVersion: version.version,
+      contentHash: version.contentHash,
+      previousContentHash: version.previousVersionHash,
+      createdAt: version.createdAt
+    };
+    await client.query(
+      `INSERT INTO ${outbox}
+       (event_id, passport_id, passport_version, content_hash, previous_content_hash, payload)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [eventId, version.passportId, version.version, version.contentHash,
+        version.previousVersionHash, JSON.stringify(payload)]
+    );
+  }
+
+
 
   async function withClient(work) {
     const client = await pool.connect();
@@ -96,6 +119,7 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
             [version.passportId, version.version, version.previousVersionHash,
               version.contentHash, version.actorId, version.createdAt, JSON.stringify(version.snapshot)]
           );
+          await enqueueWitnessEvent(client, version);
           await client.query("COMMIT");
           return { ok: true };
         } catch (error) {
@@ -184,6 +208,7 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
             await client.query("ROLLBACK");
             return { ok: false };
           }
+          await enqueueWitnessEvent(client, version);
           await client.query("COMMIT");
           return { ok: true };
         } catch (error) {
