@@ -6,6 +6,7 @@ import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
 import kotlin.math.*
 
 /**
@@ -16,22 +17,26 @@ import kotlin.math.*
 class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceView(context) {
     enum class Kind { HOME, ENGINE, DEVICE, TASKS, SHIELD, MODULES, LOGS, PALETTE }
 
-    private val pack = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
-        .getString("icon_pack", "NEON") ?: "NEON"
+    private val prefs = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
+    private val pack = prefs.getString("icon_pack", "NEON") ?: "NEON"
+    private val motion = prefs.getBoolean("icon_3d_motion", false)
+    private val glow = prefs.getInt("icon_3d_glow", 72).coerceIn(0, 100) / 100f
+    private val depth = prefs.getInt("icon_3d_depth", 75).coerceIn(0, 100) / 100f
+    private val material = prefs.getString("icon_3d_material", "TITANIUM") ?: "TITANIUM"
 
     init {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
-        setRenderer(MeshRenderer(kind, pack))
-        renderMode = RENDERMODE_WHEN_DIRTY
+        setRenderer(MeshRenderer(kind, pack, glow, depth, material, motion))
+        renderMode = if (motion) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
         contentDescription = kind.name.lowercase()
         setBackgroundColor(Color.TRANSPARENT)
         requestRender()
     }
 
-    private class MeshRenderer(private val kind: Kind, private val pack: String) : Renderer {
+    private class MeshRenderer(private val kind: Kind, private val pack: String, private val glow: Float, private val depth: Float, private val material: String, private val motion: Boolean) : GLSurfaceView.Renderer {
         private var program = 0
         private var pos = 0
         private var normal = 0
@@ -43,6 +48,11 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
         private val view = FloatArray(16)
         private val model = FloatArray(16)
         private val mvp = FloatArray(16)
+        private val pv = FloatArray(16)
+        private val inverseModel = FloatArray(16)
+        private val normalMatrix = FloatArray(16)
+        private var glowLoc = 0
+        private var metalLoc = 0
         private val stack = ArrayList<FloatArray>()
         private var angle = -17f
 
@@ -76,6 +86,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             val vertex = """
                 uniform mat4 uMvp;
                 uniform mat4 uModel;
+                uniform mat4 uNormalMatrix;
                 attribute vec3 aPosition;
                 attribute vec3 aNormal;
                 varying vec3 vNormal;
@@ -83,7 +94,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                 void main() {
                     vec4 world = uModel * vec4(aPosition,1.0);
                     vPosition = world.xyz;
-                    vNormal = normalize(mat3(uModel) * aNormal);
+                    vNormal = normalize((uNormalMatrix * vec4(aNormal,0.0)).xyz);
                     gl_Position = uMvp * vec4(aPosition,1.0);
                 }
             """.trimIndent()
@@ -91,6 +102,8 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                 precision mediump float;
                 uniform vec4 uColor;
                 uniform vec3 uLight;
+                uniform float uGlow;
+                uniform float uMetal;
                 varying vec3 vNormal;
                 varying vec3 vPosition;
                 void main() {
@@ -99,22 +112,31 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     vec3 v = normalize(vec3(0.0,0.0,4.0) - vPosition);
                     float diff = max(dot(n,l),0.0);
                     vec3 h = normalize(l+v);
-                    float spec = pow(max(dot(n,h),0.0),30.0);
-                    float rim = pow(1.0-max(dot(n,v),0.0),2.0);
-                    vec3 base = uColor.rgb * (0.25 + 0.72*diff);
-                    vec3 result = base + vec3(0.48*spec) + uColor.rgb*0.18*rim;
+                    float specPower = mix(18.0,72.0,uMetal);
+                    float spec = pow(max(dot(n,h),0.0),specPower);
+                    float rim = pow(1.0-max(dot(n,v),0.0),3.0);
+                    float ambient = mix(0.20,0.34,uMetal);
+                    vec3 base = uColor.rgb * (ambient + 0.70*diff);
+                    vec3 metalFlash = mix(vec3(0.82,0.91,1.0),uColor.rgb,0.34);
+                    vec3 result = base + metalFlash*(0.18+0.62*uMetal)*spec
+                                  + uColor.rgb*(0.06+0.34*uGlow)*rim;
                     gl_FragColor = vec4(result,uColor.a);
                 }
             """.trimIndent()
             program = GLES20.glCreateProgram().also { p ->
                 val vs=shader(GLES20.GL_VERTEX_SHADER,vertex)
                 val fs=shader(GLES20.GL_FRAGMENT_SHADER,fragment)
+                if(vs==0 || fs==0) return@also
                 GLES20.glAttachShader(p,vs); GLES20.glAttachShader(p,fs); GLES20.glLinkProgram(p)
+                val status=IntArray(1); GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,status,0)
+                if(status[0]==0){Log.e("Samurai3D","Program link failed: "+GLES20.glGetProgramInfoLog(p));GLES20.glDeleteProgram(p)}
             }
             pos=GLES20.glGetAttribLocation(program,"aPosition")
             normal=GLES20.glGetAttribLocation(program,"aNormal")
             mvpLoc=GLES20.glGetUniformLocation(program,"uMvp")
             modelLoc=GLES20.glGetUniformLocation(program,"uModel")
+            glowLoc=GLES20.glGetUniformLocation(program,"uGlow")
+            metalLoc=GLES20.glGetUniformLocation(program,"uMetal")
             colorLoc=GLES20.glGetUniformLocation(program,"uColor")
             lightLoc=GLES20.glGetUniformLocation(program,"uLight")
             Matrix.setLookAtM(view,0,0f,0f,4.4f,0f,0f,0f,0f,1f,0f)
@@ -128,10 +150,12 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
 
         override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            if(program==0) return
             GLES20.glUseProgram(program)
             Matrix.setIdentityM(model,0)
             Matrix.rotateM(model,0,angle,0f,1f,0f)
             Matrix.rotateM(model,0,-9f,1f,0f,0f)
+            if (motion) angle = (angle + 0.32f) % 360f
             drawScene()
         }
 
@@ -203,7 +227,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             val local=FloatArray(16); Matrix.setIdentityM(local,0)
             Matrix.translateM(local,0,x,y,z); Matrix.rotateM(local,0,rx,1f,0f,0f)
             Matrix.rotateM(local,0,ry,0f,1f,0f); Matrix.rotateM(local,0,rz,0f,0f,1f)
-            Matrix.scaleM(local,0,sx,sy,sz); drawMesh(Cube.data,Cube.buffer,c,local)
+            Matrix.scaleM(local,0,sx,sy,sz * (0.82f + depth*0.36f)); drawMesh(Cube.data,Cube.buffer,c,local)
         }
         private fun sphere(x:Float,y:Float,z:Float,r:Float,c:FloatArray) {
             val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,r,r)
@@ -223,10 +247,15 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
         }
         private fun drawMesh(data:FloatArray,buffer:java.nio.FloatBuffer,c:FloatArray,local:FloatArray) {
             val world=FloatArray(16); Matrix.multiplyMM(world,0,model,0,local,0)
-            Matrix.multiplyMM(mvp,0,projection,0,view,0)
-            Matrix.multiplyMM(mvp,0,mvp,0,world,0)
+            Matrix.multiplyMM(pv,0,projection,0,view,0)
+            Matrix.multiplyMM(mvp,0,pv,0,world,0)
+            if (!Matrix.invertM(inverseModel,0,world,0)) return
+            Matrix.transposeM(normalMatrix,0,inverseModel,0)
             GLES20.glUniformMatrix4fv(mvpLoc,1,false,mvp,0)
             GLES20.glUniformMatrix4fv(modelLoc,1,false,world,0)
+            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uNormalMatrix"),1,false,normalMatrix,0)
+            GLES20.glUniform1f(glowLoc,glow)
+            GLES20.glUniform1f(metalLoc,when(material){"GLASS"->0.28f;"OBSIDIAN"->0.72f;else->1.0f})
             GLES20.glUniform4f(colorLoc,c[0],c[1],c[2],1f)
             GLES20.glUniform3f(lightLoc,-2.5f,3.2f,4f)
             buffer.position(0)
@@ -239,7 +268,12 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             GLES20.glDisableVertexAttribArray(pos); GLES20.glDisableVertexAttribArray(normal)
         }
         private fun shader(type:Int,source:String):Int {
-            val id=GLES20.glCreateShader(type); GLES20.glShaderSource(id,source); GLES20.glCompileShader(id); return id
+            val id=GLES20.glCreateShader(type)
+            GLES20.glShaderSource(id,source)
+            GLES20.glCompileShader(id)
+            val status=IntArray(1); GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,status,0)
+            if(status[0]==0){Log.e("Samurai3D","Shader compile failed: "+GLES20.glGetShaderInfoLog(id));GLES20.glDeleteShader(id);return 0}
+            return id
         }
         private fun rgb(r:Int,g:Int,b:Int)=floatArrayOf(r/255f,g/255f,b/255f,1f)
 
