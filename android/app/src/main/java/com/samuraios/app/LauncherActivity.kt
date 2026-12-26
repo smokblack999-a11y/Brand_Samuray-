@@ -40,8 +40,8 @@ class LauncherActivity : ComponentActivity() {
     private var healthText = "ENGINE NOT CHECKED"
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
     private val depthViews=mutableListOf<DeckDepthIconView>()
-    private fun depthIcon(kind:DeckDepthIconView.Kind):DeckDepthIconView {
-        val view=DeckDepthIconView(this,kind)
+    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
+        val view=DeckDepthIconView(this,kind,packOverride)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -1174,20 +1174,51 @@ class LauncherActivity : ComponentActivity() {
     }
 
     private fun iconDialog(){
-        val packs=listOf("NEON" to "NEON · техно","MINIMAL" to "MINIMAL · геометрия","SAMURAI" to "SAMURAI · боевой знак","MONO" to "MONO · буквы")
+        val packs=listOf(
+            Triple("NEON",s("NEON / ПЛАЗМА","NEON / PLASMA"),s("Холодный свет и яркие акценты","Cold light and vivid accents")),
+            Triple("MINIMAL",s("MINIMAL / ТИТАН","MINIMAL / TITANIUM"),s("Сдержанный металл и чистые формы","Restrained metal and clean forms")),
+            Triple("SAMURAI",s("SAMURAI / КРАСНЫЙ КОД","SAMURAI / RED CODE"),s("Боевой янтарь и раскалённый красный","Warrior amber and hot crimson")),
+            Triple("MONO",s("MONO / МОНОХРОМ","MONO / MONOCHROME"),s("Стальной монохром без лишнего цвета","Steel monochrome, no excess color"))
+        )
         val prefs=getSharedPreferences("samurai_launcher",0)
         val current=prefs.getString("icon_pack","NEON") ?: "NEON"
-        val labels=packs.map{it.second}.toTypedArray()
-        AlertDialog.Builder(this).setTitle(s("НАБОР ИКОНОК · ВЫБОР","ICON SET · SELECT"))
-            .setSingleChoiceItems(labels,packs.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
-                val selected=packs[which].first
-                // Save internal glyph selection independently from launcher icon cache behavior.
-                prefs.edit().putString("icon_pack",selected).apply()
-                runCatching{applySystemIcon(selected)}.onFailure{
-                    toast(s("Внутренние иконки изменены; значок Android не обновился: ","Interface icons changed; Android icon did not refresh: ")+(it.message ?: ""))
+        val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(8),dp(13),dp(8))}
+        val dialog=AlertDialog.Builder(this)
+            .setTitle(s("3D ICON ARMORY · X10","3D ICON ARMORY · X10"))
+            .setView(ScrollView(this).apply{isFillViewport=true;addView(grid)})
+            .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).create()
+        packs.chunked(2).forEach{group->
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            group.forEachIndexed{index,item->
+                val selected=item.first==current
+                val tile=LinearLayout(this).apply{
+                    orientation=LinearLayout.VERTICAL
+                    gravity=Gravity.CENTER
+                    setPadding(dp(8),dp(10),dp(8),dp(10))
+                    background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(if(selected)c().raised else c().panel,c().bg)).apply{
+                        cornerRadius=dp(18).toFloat()
+                        setStroke(dp(if(selected)2 else 1),if(selected)c().accent else 0x557FBDD8)
+                    }
+                    setOnClickListener{
+                        prefs.edit().putString("icon_pack",item.first).apply()
+                        runCatching{applySystemIcon(item.first)}.onFailure{
+                            toast(s("Внутренние иконки изменены; значок Android не обновился: ","Interface icons changed; Android icon did not refresh: ")+(it.message ?: ""))
+                        }
+                        dialog.dismiss()
+                        render()
+                    }
                 }
-                dialog.dismiss();render()
-            }.setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).show()
+                tile.addView(depthIcon(DeckDepthIconView.Kind.SHIELD,item.first),LinearLayout.LayoutParams(dp(76),dp(76)))
+                tile.addView(txt(item.second,10f,if(selected)c().accent else c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(4),0,dp(2))})
+                tile.addView(txt(item.third,8.5f,c().muted).apply{gravity=Gravity.CENTER;minLines=2;maxLines=2})
+                if(selected)tile.addView(txt("✓  "+s("АКТИВЕН","ACTIVE"),8f,c().accent,true).apply{setPadding(0,dp(5),0,0)})
+                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(index<group.lastIndex)marginEnd=dp(8)})
+            }
+            if(group.size<2)row.addView(View(this),LinearLayout.LayoutParams(0,dp(1),1f))
+            grid.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        dialog.show()
     }
 
     private fun paletteDialog(){
