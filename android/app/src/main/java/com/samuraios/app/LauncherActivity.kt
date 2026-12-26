@@ -372,7 +372,27 @@ class LauncherActivity : ComponentActivity() {
         content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
-    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44FFFFFF.toInt()),bg(c().raised,c().accent),null);setOnClickListener{playUiSound();fn()};pressFeedback(this)}
+    private fun button(s:String,fn:()->Unit)=TextView(this).apply{
+        text=s
+        textSize=10.5f
+        typeface=Typeface.create(selectedTypeface(),Typeface.BOLD)
+        letterSpacing=0.055f
+        gravity=Gravity.CENTER
+        minHeight=dp(44)
+        setPadding(dp(12),dp(8),dp(12),dp(8))
+        setTextColor(c().text)
+        setShadowLayer(3f,0f,1f,0x66000000)
+        background=android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x55FFFFFF),
+            GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(c().raised,c().panel)).apply{
+                cornerRadius=dp(14).toFloat()
+                setStroke(dp(1),0x887FBDD8.toInt())
+            },null
+        )
+        elevation=dp(2).toFloat()
+        setOnClickListener{playUiSound();fn()}
+        pressFeedback(this)
+    }
     override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onPause(){depthViews.forEach{runCatching{it.onPause()}};super.onPause()}
     override fun onResume(){super.onResume();depthViews.forEach{runCatching{it.onResume()}}}
@@ -410,13 +430,26 @@ class LauncherActivity : ComponentActivity() {
                 }
                 setOnClickListener{playUiSound("NAV");page=tab;render()}
                 pressFeedback(this)
-                addView(depthIcon(kind),LinearLayout.LayoutParams(dp(30),dp(30)))
-                addView(txt(label,8f,if(selected)p.accent else p.muted,true).apply{gravity=Gravity.CENTER})
+                addView(depthIcon(kind),LinearLayout.LayoutParams(dp(31),dp(31)))
+                addView(txt(label,7.5f,if(selected)p.accent else p.muted,true).apply{
+                    gravity=Gravity.CENTER
+                    maxLines=1
+                    setPadding(0,dp(2),0,0)
+                    letterSpacing=0.015f
+                })
             }
         }
-        nav.addView(navItem("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
-        nav.addView(navItem("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
-        nav.addView(navItem("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(0,dp(58),1f))
+        val tabs=listOf(
+            Triple("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),
+            Triple("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),
+            Triple("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),
+            Triple("STYLE",s("ДИЗАЙН","STYLE"),DeckDepthIconView.Kind.PALETTE),
+            Triple("PRO","PRO",DeckDepthIconView.Kind.MODULES)
+        )
+        tabs.forEachIndexed{index,item->
+            nav.addView(navItem(item.first,item.second,item.third),
+                LinearLayout.LayoutParams(0,dp(64),1f).apply{if(index<tabs.lastIndex)marginEnd=dp(4)})
+        }
         root.addView(nav);setContentView(root)
         root.alpha=0f
         root.animate().alpha(1f).setDuration(180).start()
@@ -474,14 +507,27 @@ class LauncherActivity : ComponentActivity() {
             setPadding(dp(14),dp(13),dp(if(enabled)railWidth+23 else 14),dp(13))
         }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        row.addView(depthIcon(semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
+        val iconDock=FrameLayout(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.bg)).apply{
+                shape=GradientDrawable.RECTANGLE
+                cornerRadius=dp(17).toFloat()
+                setStroke(dp(1),0x667FBDD8)
+            }
+            elevation=dp(4).toFloat()
+            addView(depthIcon(semanticIconKind(title)),FrameLayout.LayoutParams(dp(58),dp(58),Gravity.CENTER))
+        }
+        row.addView(iconDock,LinearLayout.LayoutParams(dp(66),dp(66)).apply{marginEnd=dp(13)})
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        labels.addView(txt(title,15f,p.text,true))
-        labels.addView(txt(tag.uppercase(),8f,p.accent,true).apply{setPadding(0,dp(4),0,0)})
+        labels.addView(txt(title,16f,p.text,true).apply{setLetterSpacing(0.015f)})
+        labels.addView(txt(tag.uppercase(),8.5f,p.accent,true).apply{setPadding(0,dp(5),0,0);setLetterSpacing(0.10f)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         body.addView(row)
         body.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
         frame.addView(body,FrameLayout.LayoutParams(-1,-2))
+        frame.addView(View(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(p.accent,0x007FBDD8,0x007FBDD8))
+            alpha=0.82f
+        },FrameLayout.LayoutParams(-1,dp(2),Gravity.TOP))
         if(enabled && strength>0){
             val rail=View(this).apply{
                 background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,railColors).apply{
