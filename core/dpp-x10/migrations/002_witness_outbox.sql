@@ -28,6 +28,9 @@ CREATE INDEX IF NOT EXISTS witness_outbox_dispatch_idx
 CREATE OR REPLACE FUNCTION samurai_dpp.reject_witness_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'DPP_WITNESS_OUTBOX_EVENT_IMMUTABLE';
+  END IF;
   IF NEW.event_id IS DISTINCT FROM OLD.event_id
      OR NEW.passport_id IS DISTINCT FROM OLD.passport_id
      OR NEW.passport_version IS DISTINCT FROM OLD.passport_version
@@ -43,7 +46,7 @@ $$;
 
 DROP TRIGGER IF EXISTS witness_outbox_event_immutable ON samurai_dpp.witness_outbox;
 CREATE TRIGGER witness_outbox_event_immutable
-  BEFORE UPDATE ON samurai_dpp.witness_outbox
+  BEFORE UPDATE OR DELETE ON samurai_dpp.witness_outbox
   FOR EACH ROW EXECUTE FUNCTION samurai_dpp.reject_witness_event_mutation();
 
 COMMIT;
