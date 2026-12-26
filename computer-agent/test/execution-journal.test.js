@@ -16,7 +16,7 @@ test("appends a durable ordered hash chain and verifies it across instances", (t
   const f = fixture(); t.after(() => f.close());
   const journal = createExecutionJournal(f.file);
   const first = journal.append({ jobId: "job-1", type: "JOB_ADMITTED", details: { mode: "read-only" } });
-  const second = createExecutionJournal(f.file).append({ jobId: "job-1", type: "DISPATCH_INTENT_RECORDED", details: { action: "navigate" } });
+  const second = createExecutionJournal(f.file).append({ jobId: "job-1", type: "DISPATCH_INTENT_RECORDED", details: { operationId: "op-1", action: "navigate" } });
   assert.equal(first.sequence, 1);
   assert.equal(second.sequence, 2);
   assert.equal(journal.verify().ok, true);
@@ -44,6 +44,22 @@ test("fails closed on malformed JSON and abandoned lock", (t) => {
   fs.mkdirSync(f.file + ".lock");
   assert.throws(() => createExecutionJournal(f.file, { lockWaitMs: 100 }).append({ jobId: "x", type: "JOB_ADMITTED" }),
     { code: "X11_JOURNAL_LOCK_TIMEOUT" });
+});
+
+test("reports an unresolved dispatch intent after a crash boundary", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const journal = createExecutionJournal(f.file);
+  journal.append({ jobId: "job-pending", type: "DISPATCH_INTENT_RECORDED", details: { operationId: "op-pending", action: "click" } });
+  const result = journal.verify();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.unresolvedIntents, [{ jobId: "job-pending", operationId: "op-pending", action: "click", sequence: 1 }]);
+});
+
+test("rejects an action result without a preceding matching intent", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const journal = createExecutionJournal(f.file);
+  assert.throws(() => journal.append({ jobId: "job-orphan", type: "ACTION_RESULT_RECORDED", details: { operationId: "missing" } }),
+    { code: "X11_JOURNAL_INTEGRITY_FAILURE" });
 });
 
 test("rejects oversized or malformed events", (t) => {
