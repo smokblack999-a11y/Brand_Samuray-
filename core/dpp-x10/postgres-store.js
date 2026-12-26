@@ -236,8 +236,8 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
               WHERE available_at <= now()
                 AND (status = 'PENDING' OR (status = 'PROCESSING' AND lease_until < now()))
               ORDER BY created_at, event_id
-              FOR UPDATE SKIP LOCKED
               LIMIT $1
+              FOR UPDATE SKIP LOCKED
            )
            UPDATE ${outbox} AS event
               SET status = 'PROCESSING', attempts = event.attempts + 1,
