@@ -1,27 +1,45 @@
 "use strict";
+const crypto = require("node:crypto");
+const { canonical } = require("./evidence-trust-store");
 const ZERO_HASH = "0".repeat(64);
 const TABLE = "samurai_checkpoint_authority_records";
 function fail(code) { throw Object.assign(new Error(code), { code }); }
 function validId(v) { return typeof v === "string" && v.length > 0 && v.length <= 128 && v === v.trim(); }
 function validHash(v) { return typeof v === "string" && /^[a-f0-9]{64}$/.test(v); }
+function checkpointDigest(checkpoint) {
+  return crypto.createHash("sha256").update(canonical(checkpoint)).digest("hex");
+}
 function mapRow(row) {
-  if (!row || !row.checkpoint || typeof row.checkpoint !== "object" || !validHash(row.checkpoint_hash))
+  const cp = row && row.checkpoint;
+  if (!row || !cp || typeof cp !== "object" || Array.isArray(cp) ||
+      !validId(row.ledger_id) || !validHash(row.checkpoint_hash) ||
+      !Number.isSafeInteger(Number(row.authority_sequence)) ||
+      !Number.isSafeInteger(Number(row.ledger_sequence)) ||
+      !validHash(row.ledger_head_hash) || !validHash(row.previous_checkpoint_hash) ||
+      cp.ledgerId !== row.ledger_id ||
+      cp.authoritySequence !== Number(row.authority_sequence) ||
+      cp.ledgerSequence !== Number(row.ledger_sequence) ||
+      cp.ledgerHeadHash !== row.ledger_head_hash ||
+      cp.previousCheckpointHash !== row.previous_checkpoint_hash ||
+      checkpointDigest(cp) !== row.checkpoint_hash)
     fail("CHECKPOINT_AUTHORITY_STORAGE_CORRUPT");
-  return { checkpoint: row.checkpoint, checkpointHash: row.checkpoint_hash };
+  return { checkpoint: cp, checkpointHash: row.checkpoint_hash };
 }
 function createPostgresCheckpointAuthorityStore({ pool } = {}) {
   if (!pool || typeof pool.query !== "function" || typeof pool.connect !== "function")
     fail("CHECKPOINT_AUTHORITY_POSTGRES_POOL_INVALID");
   async function getLatest(ledgerId) {
     if (!validId(ledgerId)) fail("CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
-    const sql = "SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash FROM " + TABLE +
+    const sql = "SELECT ledger_id, authority_sequence, ledger_sequence, ledger_head_hash," +
+      " previous_checkpoint_hash, checkpoint, checkpoint_hash FROM " + TABLE +
       " WHERE ledger_id = $1 ORDER BY authority_sequence DESC LIMIT 1";
     const r = await pool.query(sql, [ledgerId]);
     return r.rows.length ? mapRow(r.rows[0]) : null;
   }
   async function getHistory(ledgerId) {
     if (!validId(ledgerId)) fail("CHECKPOINT_AUTHORITY_LEDGER_ID_INVALID");
-    const sql = "SELECT ledger_id, authority_sequence, checkpoint, checkpoint_hash FROM " + TABLE +
+    const sql = "SELECT ledger_id, authority_sequence, ledger_sequence, ledger_head_hash," +
+      " previous_checkpoint_hash, checkpoint, checkpoint_hash FROM " + TABLE +
       " WHERE ledger_id = $1 ORDER BY authority_sequence ASC LIMIT 1001";
     const r = await pool.query(sql, [ledgerId]);
     if (r.rows.length > 1000) fail("CHECKPOINT_AUTHORITY_HISTORY_LIMIT");
@@ -34,10 +52,9 @@ function createPostgresCheckpointAuthorityStore({ pool } = {}) {
         !Number.isSafeInteger(record.checkpoint.authoritySequence) ||
         !Number.isSafeInteger(record.checkpoint.ledgerSequence) || record.checkpoint.ledgerSequence < 0 ||
         !validHash(record.checkpointHash) || !validHash(record.checkpoint.ledgerHeadHash) ||
-        !validHash(record.checkpoint.previousCheckpointHash))
+        !validHash(record.checkpoint.previousCheckpointHash) ||
+        checkpointDigest(record.checkpoint) !== record.checkpointHash)
       fail("CHECKPOINT_AUTHORITY_APPEND_INVALID");
-    // A stale or incorrectly chained candidate is a compare-and-swap conflict,
-    // not a malformed storage request.
     if (record.checkpoint.authoritySequence !== expectedAuthoritySequence + 1) return { ok: false };
     if (expectedAuthoritySequence === 0 && record.checkpoint.previousCheckpointHash !== ZERO_HASH)
       return { ok: false };
