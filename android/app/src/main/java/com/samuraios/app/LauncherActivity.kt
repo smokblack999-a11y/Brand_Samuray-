@@ -595,6 +595,45 @@ class LauncherActivity : ComponentActivity() {
         hero.addView(PremiumCoverFrameView(this, prefs.getString("cover_frame_style","FORGED") ?: "FORGED", prefs.getInt("cover_frame_weight",3), p.accent),FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
 
+        // SAMURAI X / FORGE CORE — animated command-deck centerpiece.
+        val forgePanel=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(10),dp(9),dp(13),dp(9))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel, p.bg)).apply{
+                cornerRadius=dp(23).toFloat()
+                setStroke(dp(1),0x665B879E)
+            }
+        }
+        forgePanel.addView(ForgeCoreView(this),LinearLayout.LayoutParams(dp(154),dp(154)).apply{marginEnd=dp(8)})
+        val forgeInfo=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        forgeInfo.addView(txt("SAMURAI X",9f,p.accent,true))
+        forgeInfo.addView(txt("FORGE CORE",17f,p.text,true).apply{setPadding(0,dp(4),0,dp(3))})
+        forgeInfo.addView(txt(s("ЭНЕРГЕТИЧЕСКОЕ ЯДРО","ENERGY REACTOR"),8f,p.muted,true))
+        forgeInfo.addView(txt(s("Живые орбиты · импульс · световые слои","Live orbits · pulse · light layers"),9f,p.muted).apply{setPadding(0,dp(7),0,dp(8))})
+        val forgeProfiles=listOf("QUALITY","BALANCED","PERFORMANCE")
+        fun forgeProfileLabel(value:String)=when(value){
+            "QUALITY"->s("КАЧЕСТВО","QUALITY")
+            "PERFORMANCE"->s("ЭКОНОМИЯ","PERFORMANCE")
+            else->s("БАЛАНС","BALANCED")
+        }
+        val forgeMode=txt(forgeProfileLabel(prefs.getString("forge_profile","BALANCED")?:"BALANCED"),10f,p.accent,true).apply{
+            gravity=Gravity.CENTER
+            setPadding(dp(9),dp(9),dp(9),dp(9))
+            background=GradientDrawable().apply{cornerRadius=dp(12).toFloat();setColor(0x332E829B);setStroke(dp(1),0x8860C9DE.toInt())}
+            setOnClickListener{
+                val current=prefs.getString("forge_profile","BALANCED")?:"BALANCED"
+                val next=forgeProfiles[(forgeProfiles.indexOf(current).coerceAtLeast(0)+1)%forgeProfiles.size]
+                prefs.edit().putString("forge_profile",next).apply()
+                text=forgeProfileLabel(next)
+                playUiSound("NAV")
+            }
+        }
+        forgeInfo.addView(forgeMode,LinearLayout.LayoutParams(-1,dp(38)))
+        forgeInfo.addView(txt(s("Нажми режим для смены нагрузки","Tap mode to change rendering load"),8f,p.muted).apply{setPadding(0,dp(6),0,0)})
+        forgePanel.addView(forgeInfo,LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(forgePanel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(15)})
+
         content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
         val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
         fun metric(label:String,value:String,sub:String,accent:Int):View{
