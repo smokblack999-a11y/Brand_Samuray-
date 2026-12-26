@@ -320,6 +320,13 @@ class LauncherActivity : ComponentActivity() {
         overlay.addView(txt("COMMAND DECK",25f,p.text,true).apply { setShadowLayer(8f,0f,2f,Color.BLACK) })
         overlay.addView(txt(s("ДУМАЙ · ПРОВЕРЯЙ · ВЫПОЛНЯЙ","THINK · VERIFY · EXECUTE"),10f,p.text,true))
         frame.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+        // Main COMMAND DECK cover frame: independent overlay, controlled from Appearance Studio.
+        frame.addView(View(this).apply {
+            background=premiumCoverFrame(p)
+            isClickable=false
+            isFocusable=false
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },FrameLayout.LayoutParams(-1,-1))
         content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
