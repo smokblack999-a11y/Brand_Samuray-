@@ -124,13 +124,26 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     gl_FragColor = vec4(result,uColor.a);
                 }
             """.trimIndent()
-            program = GLES20.glCreateProgram().also { p ->
-                val vs=shader(GLES20.GL_VERTEX_SHADER,vertex)
-                val fs=shader(GLES20.GL_FRAGMENT_SHADER,fragment)
-                if(vs==0 || fs==0) return@also
-                GLES20.glAttachShader(p,vs); GLES20.glAttachShader(p,fs); GLES20.glLinkProgram(p)
-                val status=IntArray(1); GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,status,0)
-                if(status[0]==0){Log.e("Samurai3D","Program link failed: "+GLES20.glGetProgramInfoLog(p));GLES20.glDeleteProgram(p)}
+            program = GLES20.glCreateProgram()
+            val vs=shader(GLES20.GL_VERTEX_SHADER,vertex)
+            val fs=shader(GLES20.GL_FRAGMENT_SHADER,fragment)
+            if(vs==0 || fs==0){
+                GLES20.glDeleteProgram(program)
+                program=0
+                return
+            }
+            GLES20.glAttachShader(program,vs)
+            GLES20.glAttachShader(program,fs)
+            GLES20.glLinkProgram(program)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+            val linkStatus=IntArray(1)
+            GLES20.glGetProgramiv(program,GLES20.GL_LINK_STATUS,linkStatus,0)
+            if(linkStatus[0]==0){
+                Log.e("Samurai3D","Program link failed: "+GLES20.glGetProgramInfoLog(program))
+                GLES20.glDeleteProgram(program)
+                program=0
+                return
             }
             pos=GLES20.glGetAttribLocation(program,"aPosition")
             normal=GLES20.glGetAttribLocation(program,"aNormal")
