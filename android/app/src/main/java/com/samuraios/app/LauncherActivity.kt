@@ -1187,6 +1187,11 @@ class LauncherActivity : ComponentActivity() {
             .setTitle(s("3D ICON ARMORY · X10","3D ICON ARMORY · X10"))
             .setView(ScrollView(this).apply{isFillViewport=true;addView(grid)})
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).create()
+        val previewViews=mutableListOf<DeckDepthIconView>()
+        dialog.setOnDismissListener{
+            previewViews.forEach{view->runCatching{view.onPause()};depthViews.remove(view)}
+            previewViews.clear()
+        }
         packs.chunked(2).forEach{group->
             val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
             group.forEachIndexed{index,item->
@@ -1209,7 +1214,9 @@ class LauncherActivity : ComponentActivity() {
                         render()
                     }
                 }
-                tile.addView(depthIcon(DeckDepthIconView.Kind.SHIELD,item.first),LinearLayout.LayoutParams(dp(76),dp(76)))
+                val previewIcon=depthIcon(DeckDepthIconView.Kind.SHIELD,item.first)
+                previewViews.add(previewIcon)
+                tile.addView(previewIcon,LinearLayout.LayoutParams(dp(76),dp(76)))
                 tile.addView(txt(item.second,10f,if(selected)c().accent else c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(4),0,dp(2))})
                 tile.addView(txt(item.third,8.5f,c().muted).apply{gravity=Gravity.CENTER;minLines=2;maxLines=2})
                 if(selected)tile.addView(txt("✓  "+s("АКТИВЕН","ACTIVE"),8f,c().accent,true).apply{setPadding(0,dp(5),0,0)})
