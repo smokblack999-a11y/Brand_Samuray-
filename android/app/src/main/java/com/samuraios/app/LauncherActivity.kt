@@ -50,17 +50,94 @@ class LauncherActivity : ComponentActivity() {
         return (saved+valid).distinct()
     }
     private fun premiumCoverFrame(p:C):LayerDrawable {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val style=prefs.getString("cover_frame_style","FORGED") ?: "FORGED"
+        val weight=prefs.getInt("cover_frame_weight",3).coerceIn(1,6)
+        val inset=dp((weight+2).coerceAtLeast(3))
         val outer=GradientDrawable().apply {
             cornerRadius=dp(25).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(dp(2),p.accent)
+            when(style) {
+                "AURORA" -> setStroke(dp(weight),p.accent)
+                "CORNER" -> setStroke(dp(1),0x00FFFFFF)
+                "ROYAL" -> setStroke(dp(weight+1),0xFFFFD78A.toInt())
+                else -> setStroke(dp(weight),p.accent)
+            }
+        }
+        val mid=GradientDrawable().apply {
+            cornerRadius=dp(22).toFloat()
+            setColor(Color.TRANSPARENT)
+            when(style) {
+                "AURORA" -> setStroke(dp(2),0xAA71F6F0.toInt())
+                "CORNER" -> setStroke(dp(1),p.accent)
+                "ROYAL" -> setStroke(dp(1),0xCCFFF0C2.toInt())
+                else -> setStroke(dp(2),0xCCB7D8E8.toInt())
+            }
         }
         val inner=GradientDrawable().apply {
-            cornerRadius=dp(21).toFloat()
+            cornerRadius=dp(19).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(dp(1),0xBFFFFFFF.toInt())
+            setStroke(dp(1),if(style=="ROYAL") 0x88D69B43.toInt() else 0x88FFFFFF.toInt())
         }
-        return LayerDrawable(arrayOf(outer,android.graphics.drawable.InsetDrawable(inner,dp(5))))
+        val layers=when(style) {
+            "CORNER" -> arrayOf<android.graphics.drawable.Drawable>(
+                android.graphics.drawable.InsetDrawable(outer,dp(4)),
+                android.graphics.drawable.InsetDrawable(mid,dp(9))
+            )
+            "AURORA" -> arrayOf<android.graphics.drawable.Drawable>(
+                outer,android.graphics.drawable.InsetDrawable(mid,dp(3)),
+                android.graphics.drawable.InsetDrawable(inner,dp(8))
+            )
+            "ROYAL" -> arrayOf<android.graphics.drawable.Drawable>(
+                outer,android.graphics.drawable.InsetDrawable(mid,dp(4)),
+                android.graphics.drawable.InsetDrawable(inner,dp(8))
+            )
+            else -> arrayOf<android.graphics.drawable.Drawable>(
+                outer,android.graphics.drawable.InsetDrawable(mid,dp(4)),
+                android.graphics.drawable.InsetDrawable(inner,dp(9))
+            )
+        }
+        return LayerDrawable(layers).apply {
+            if(style=="CORNER") {
+                // Corner style is intentionally restrained; accent corner blocks are drawn by the host preview.
+            }
+        }
+    }
+    private fun frameStyleDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val styles=listOf(
+            "FORGED" to s("КОВАНЫЙ МЕТАЛЛ","FORGED METAL"),
+            "AURORA" to s("НЕОНОВАЯ АУРОРА","NEON AURORA"),
+            "CORNER" to s("УГЛОВОЙ ЭКЗОКАРКАС","CORNER EXOFRAME"),
+            "ROYAL" to s("ЗОЛОТОЙ ПРЕМИУМ","ROYAL GOLD")
+        )
+        val current=prefs.getString("cover_frame_style","FORGED") ?: "FORGED"
+        AlertDialog.Builder(this)
+            .setTitle(s("ВЫБОР РАМКИ","FRAME STYLE"))
+            .setSingleChoiceItems(styles.map{it.second}.toTypedArray(),styles.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
+                prefs.edit().putString("cover_frame_style",styles[which].first).apply()
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
+            .show()
+    }
+    private fun frameWeightDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
+        val value=txt("",12f,c().accent,true)
+        var weight=prefs.getInt("cover_frame_weight",3).coerceIn(1,6)
+        val bar=SeekBar(this).apply{max=5;progress=weight-1}
+        fun update(){value.text=s("ТОЛЩИНА РАМКИ: $weight","FRAME WEIGHT: $weight")}
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){weight=progress+1;update()}
+            override fun onStartTrackingTouch(seekBar:SeekBar?){}
+            override fun onStopTrackingTouch(seekBar:SeekBar?){}
+        })
+        update();panel.addView(value);panel.addView(bar)
+        AlertDialog.Builder(this).setTitle(s("РЕГУЛИРОВКА РАМКИ","FRAME ADJUSTMENT"))
+            .setView(panel).setPositiveButton(s("ПРИМЕНИТЬ","APPLY")){_,_->prefs.edit().putInt("cover_frame_weight",weight).apply();render()}
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null).show()
     }
     private fun manageQuickAccessIcons() {
         val prefs=getSharedPreferences("samurai_launcher",0)
@@ -697,7 +774,16 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
-        content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+        content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        heading("FRAME / MATERIAL",s("РАМКА И МАТЕРИАЛ","FRAME & MATERIAL"),s("Выбери форму рамки и настрой её толщину. Изменения применяются к обложке и верхнему блоку.","Choose a frame design and adjust its thickness. Applies to the cover and hero panel."))
+        val framePreview=FrameLayout(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(18).toFloat()}
+            addView(txt("SAMURAI X10  ·  PREMIUM FRAME",12f,p.text,true).apply{gravity=Gravity.CENTER},FrameLayout.LayoutParams(-1,dp(74)))
+            addView(View(this@LauncherActivity).apply{background=premiumCoverFrame(p);isClickable=false},FrameLayout.LayoutParams(-1,-1))
+        }
+        content.addView(framePreview,LinearLayout.LayoutParams(-1,dp(74)).apply{bottomMargin=dp(8)})
+        content.addView(button(s("ВЫБРАТЬ ДИЗАЙН РАМКИ","CHOOSE FRAME DESIGN")){frameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ТОЛЩИНА И ВЫРАЖЕННОСТЬ РАМКИ","FRAME THICKNESS & DEPTH")){frameWeightDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
 
         heading("IDENTITY / BACKDROP",s("ОБЛОЖКА И ИДЕНТИЧНОСТЬ","COVER & IDENTITY"),s("Измени никнейм, обложку, логотип и фон. Изображения выбираются из файлов устройства.","Change the nickname, cover, logo and wallpaper using images from your device."))
         val cover=imageDrawable("home_cover_uri")
