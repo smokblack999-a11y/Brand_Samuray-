@@ -178,7 +178,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
             }
             Kind.ENGINE -> {
                 canvas.drawCircle(50f, 50f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(27f, 28f, 72f, 72f, 0xFFE9F7FF.toInt(), accent, 0xFF172B43.toInt(), Shader.TileMode.CLAMP)
+                    shader = LinearGradient(27f, 28f, 72f, 72f, intArrayOf(0xFFE9F7FF.toInt(), accent, 0xFF172B43.toInt()), null, Shader.TileMode.CLAMP)
                 })
                 canvas.drawCircle(50f, 50f, 15f, dark)
                 canvas.drawCircle(50f, 50f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; setShadowLayer(8f, 0f, 0f, accent) })
@@ -220,7 +220,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
                     quadTo(64f, 70f, 50f, 79f); quadTo(36f, 70f, 31f, 55f); lineTo(28f, 28f); close()
                 }
                 canvas.drawPath(inner, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(30f, 20f, 70f, 80f, 0xFFF0FAFF.toInt(), accent, 0xFF17334F.toInt(), Shader.TileMode.CLAMP)
+                    shader = LinearGradient(30f, 20f, 70f, 80f, intArrayOf(0xFFF0FAFF.toInt(), accent, 0xFF17334F.toInt()), null, Shader.TileMode.CLAMP)
                 })
                 canvas.drawLine(40f, 49f, 47f, 57f, Paint(line).apply { strokeWidth = 5f; color = 0xFF082137.toInt() })
                 canvas.drawLine(47f, 57f, 62f, 39f, Paint(line).apply { strokeWidth = 5f; color = 0xFF082137.toInt() })
@@ -231,7 +231,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
                 for ((x, y) in listOf(25f to 29f, 59f to 57f)) {
                     canvas.drawRoundRect(x, y, x + 22f, y + 22f, 4f, 4f, dark)
                     canvas.drawRoundRect(x + 3f, y + 3f, x + 19f, y + 19f, 3f, 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = LinearGradient(x, y, x + 20f, y + 20f, 0xFFFFFFFF.toInt(), accent, 0xFF17283E.toInt(), Shader.TileMode.CLAMP)
+                        shader = LinearGradient(x, y, x + 20f, y + 20f, intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF17283E.toInt()), null, Shader.TileMode.CLAMP)
                     })
                     canvas.drawCircle(x + 11f, y + 11f, 3f, light)
                 }
