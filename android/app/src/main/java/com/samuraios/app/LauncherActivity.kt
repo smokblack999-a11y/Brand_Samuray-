@@ -42,8 +42,7 @@ class LauncherActivity : ComponentActivity() {
     private data class QuickIcon(val id:String,val ru:String,val en:String,val tag:String,val kind:DeckDepthIconView.Kind)
     private fun quickIcons() = listOf(
         QuickIcon("ENGINE", "Движок", "Engine", "RUNTIME", DeckDepthIconView.Kind.ENGINE),
-        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE),
-        QuickIcon("STYLE", "Оформление", "Style", "CUSTOMIZE", DeckDepthIconView.Kind.PALETTE)
+        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE)
     )
     private fun quickIconOrder(prefs:android.content.SharedPreferences):List<String> {
         val valid=quickIcons().map{it.id}
@@ -268,7 +267,7 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE")),"STYLE" to (glyph("style")+"  "+s("СТИЛЬ","STYLE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
@@ -412,6 +411,25 @@ class LauncherActivity : ComponentActivity() {
             content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         }
         content.addView(button(s("НАСТРОИТЬ ИКОНКИ · ВИДИМОСТЬ · ПОРЯДОК · РАЗМЕР","CUSTOMIZE ICONS · VISIBILITY · ORDER · SIZE")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(42)).apply{bottomMargin=dp(12)})
+
+        val appearance=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(15),dp(14),dp(15),dp(14))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(21).toFloat()
+                setStroke(dp(1),p.accent)
+            }
+            setOnClickListener{page="STYLE";render()}
+        }
+        appearance.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(68),dp(68)).apply{marginEnd=dp(14)})
+        val appearanceText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        appearanceText.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),10f,p.accent,true))
+        appearanceText.addView(txt(s("Иконки · цвета · шрифты","Icons · colors · typefaces"),14f,p.text,true).apply{setPadding(0,dp(5),0,dp(3))})
+        appearanceText.addView(txt(s("Отдельное пространство настройки интерфейса","A dedicated space to customize the interface"),10f,p.muted))
+        appearance.addView(appearanceText,LinearLayout.LayoutParams(0,-2,1f))
+        appearance.addView(txt("↗",22f,p.accent,true))
+        content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
 
         val voicePanel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
