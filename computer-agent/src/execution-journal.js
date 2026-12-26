@@ -111,6 +111,18 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
     return withLock(() => {
       const current = verify();
       if (!current.ok) fail("X11_JOURNAL_INTEGRITY_FAILURE");
+      if (type === "DISPATCH_INTENT_RECORDED") {
+        if (typeof safeDetails.operationId !== "string" || !safeDetails.operationId ||
+            current.unresolvedIntents.some(item => item.jobId === jobId && item.operationId === safeDetails.operationId)) {
+          fail("X11_JOURNAL_OPERATION_ID_INVALID");
+        }
+      }
+      if (type === "ACTION_RESULT_RECORDED") {
+        if (typeof safeDetails.operationId !== "string" ||
+            !current.unresolvedIntents.some(item => item.jobId === jobId && item.operationId === safeDetails.operationId)) {
+          fail("X11_JOURNAL_RESULT_WITHOUT_INTENT");
+        }
+      }
       const body = {
         schema: SCHEMA,
         sequence: current.records + 1,
