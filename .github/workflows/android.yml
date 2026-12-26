@@ -2,7 +2,7 @@ name: Build SamuraiOS APK
 
 on:
   push:
-    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d" ]
+    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d", "feat/samurai-x10-rebuild-layout" ]
   pull_request:
   workflow_dispatch:
 
@@ -46,13 +46,13 @@ jobs:
           set -euo pipefail
           mkdir -p android/app/src/main/assets/fonts
           cd android/app/src/main/assets/fonts
-          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/Orbitron%5Bwght%5D.ttf' -o orbitron.ttf
-          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/exo2/Exo2%5Bwght%5D.ttf' -o exo2.ttf
-          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Regular.ttf' -o rajdhani.ttf
-          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/oxanium/Oxanium%5Bwght%5D.ttf' -o oxanium.ttf
-          curl -fL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf' -o montserrat.ttf
+          curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 'https://raw.githubusercontent.com/google/fonts/main/ofl/orbitron/Orbitron%5Bwght%5D.ttf' -o orbitron.ttf
+          curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 'https://raw.githubusercontent.com/google/fonts/main/ofl/exo2/Exo2%5Bwght%5D.ttf' -o exo2.ttf
+          curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 'https://raw.githubusercontent.com/google/fonts/main/ofl/rajdhani/Rajdhani-Regular.ttf' -o rajdhani.ttf
+          curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 'https://raw.githubusercontent.com/google/fonts/main/ofl/oxanium/Oxanium%5Bwght%5D.ttf' -o oxanium.ttf
+          curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf' -o montserrat.ttf
           for family in orbitron exo2 rajdhani oxanium montserrat; do
-            curl -fL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/${family}/OFL.txt" -o "OFL-${family}.txt"
+            curl -fL --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 --connect-timeout 15 --max-time 120 "https://raw.githubusercontent.com/google/fonts/main/ofl/${family}/OFL.txt" -o "OFL-${family}.txt"
           done
           test -s orbitron.ttf && test -s exo2.ttf && test -s rajdhani.ttf && test -s oxanium.ttf && test -s montserrat.ttf
 
