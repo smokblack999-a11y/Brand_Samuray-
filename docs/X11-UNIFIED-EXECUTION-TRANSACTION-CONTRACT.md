@@ -182,7 +182,7 @@ Every state transition MUST append an event with:
 - prior event digest and payload digest;
 - evidence references, never raw secrets.
 
-The event journal must reject duplicate event IDs, sequence gaps, invalid predecessor hashes, and stale task versions. Hash chaining detects modification but does not by itself prevent whole-ledger replacement or deletion; independent checkpoint authority, rollback witness, protected keys, backups and access control remain required.
+The event journal must reject duplicate event IDs, sequence gaps, invalid predecessor hashes, and stale task versions. Each dispatch intent and action result is correlated by a unique operation ID; an unmatched intent remains visible as unresolved after a crash boundary, and a result without a prior matching intent is rejected. The initial X11-01A implementation enforces global sequence/hash continuity and intent/result pairing, but does not yet bind every event to X10 task-version CAS or an independent checkpoint. Hash chaining detects modification but does not by itself prevent whole-ledger replacement or deletion; independent checkpoint authority, rollback witness, protected keys, backups and access control remain required.
 
 ## 9. Failure and recovery invariants
 
@@ -232,9 +232,9 @@ Do not fabricate monetary cost when provider pricing or usage is unavailable. Di
 - No behavior change.
 
 ### Slice B — Durable dispatch journal
-- **Implemented as an initial code slice:** `computer-agent/src/execution-journal.js` provides an append-only JSONL event stream with exclusive directory locking, monotonic global sequence, SHA-256 predecessor chain, bounded event payloads, fsync, and fail-closed integrity checks.
+- **Implemented as an initial code slice:** `computer-agent/src/execution-journal.js` provides an append-only JSONL event stream with exclusive directory locking, monotonic global sequence, SHA-256 predecessor chain, bounded event payloads, fsync, and fail-closed integrity checks. Dispatch intents and action results are paired by operation ID; unresolved intents remain visible in verification output.
 - **Integrated at the Computer Agent boundary:** admission and attempt-start events are recorded; navigation, fill, and click dispatch intents are fsynced before the browser action; action-return events are recorded afterward. The journal is verified before the server recovers or accepts jobs.
-- **Tests added, execution pending:** focused tests cover ordering, hash tampering, corrupt records, abandoned locks, and invalid/oversized events. They have not yet been run in a verified CI result.
+- **Tests added, execution pending:** focused tests cover ordered append, intent/result pairing, unresolved intents, hash tampering, corrupt records, abandoned locks, and invalid/oversized events. They have not yet been run in a verified CI result.
 - Remaining: crash-injection tests at every boundary; independent checkpoint/witness anchoring; task-version and envelope binding across X10, NEXUS and this journal; provider idempotency/reconciliation proof. No exactly-once claim.
 
 ### Slice C — NEXUS transaction integration
