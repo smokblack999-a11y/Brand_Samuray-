@@ -41,6 +41,12 @@ test("PostgreSQL DPP adapter persists, serializes concurrent writes, and detects
     assert.equal(initialOutbox.length, 1);
     assert.equal(initialOutbox[0].status, "PENDING");
     assert.equal(initialOutbox[0].contentHash, first.passport.contentHash);
+    const outboxDelete = await pool.query(
+      "DELETE FROM samurai_dpp.witness_outbox WHERE event_id = $1",
+      [initialOutbox[0].eventId]
+    ).catch(error => error);
+    assert.equal(outboxDelete.code, "P0001");
+    assert.match(outboxDelete.message, /DPP_WITNESS_OUTBOX_EVENT_IMMUTABLE/);
     const claimed = await store.claimWitnessEvents({ limit: 10, leaseMs: 5000 });
     assert.equal(claimed.length, 1);
     assert.equal(claimed[0].eventId, initialOutbox[0].eventId);
