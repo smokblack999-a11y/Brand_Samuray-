@@ -38,6 +38,83 @@ class LauncherActivity : ComponentActivity() {
     private var healthText = "ENGINE NOT CHECKED"
 
     private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
+
+    private data class QuickIcon(val id:String,val ru:String,val en:String,val tag:String,val kind:DeckDepthIconView.Kind)
+    private fun quickIcons() = listOf(
+        QuickIcon("ENGINE", "Движок", "Engine", "RUNTIME", DeckDepthIconView.Kind.ENGINE),
+        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE),
+        QuickIcon("STYLE", "Оформление", "Style", "CUSTOMIZE", DeckDepthIconView.Kind.PALETTE)
+    )
+    private fun quickIconOrder(prefs:android.content.SharedPreferences):List<String> {
+        val valid=quickIcons().map{it.id}
+        val saved=prefs.getString("quick_icon_order","")?.split(",")?.filter{it in valid}.orEmpty()
+        return (saved+valid).distinct()
+    }
+    private fun premiumCoverFrame(p:C):LayerDrawable {
+        val outer=GradientDrawable().apply {
+            cornerRadius=dp(25).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2),p.accent)
+        }
+        val inner=GradientDrawable().apply {
+            cornerRadius=dp(21).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(1),0xBFFFFFFF.toInt())
+        }
+        return LayerDrawable(arrayOf(outer,android.graphics.drawable.InsetDrawable(inner,dp(5))))
+    }
+    private fun manageQuickAccessIcons() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val specs=quickIcons()
+        val order=quickIconOrder(prefs).toMutableList()
+        val hidden=prefs.getString("quick_icon_hidden","")?.split(",")?.filter{it.isNotBlank()}?.toMutableSet() ?: mutableSetOf()
+        var iconSize=prefs.getInt("quick_icon_size",48).coerceIn(34,64)
+        val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        val rows=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        val sizeLabel=txt("",11f,c().accent,true)
+        val sizeBar=SeekBar(this).apply{max=30;progress=iconSize-34}
+        fun rebuildRows() {
+            rows.removeAllViews()
+            order.forEachIndexed { index,id ->
+                val spec=specs.first{it.id==id}
+                val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(5),0,dp(5))}
+                val check=CheckBox(this).apply {
+                    text=if(prefs.getString("language","RU")=="RU")spec.ru else spec.en
+                    isChecked=id !in hidden
+                    setTextColor(c().text)
+                    typeface=selectedTypeface()
+                    setOnCheckedChangeListener{_,checked->if(checked)hidden.remove(id) else hidden.add(id)}
+                }
+                row.addView(check,LinearLayout.LayoutParams(0,-2,1f))
+                val up=button("↑"){if(index>0){java.util.Collections.swap(order,index,index-1);rebuildRows()}}
+                val down=button("↓"){if(index<order.lastIndex){java.util.Collections.swap(order,index,index+1);rebuildRows()}}
+                row.addView(up,LinearLayout.LayoutParams(dp(42),dp(38)).apply{marginEnd=dp(5)})
+                row.addView(down,LinearLayout.LayoutParams(dp(42),dp(38)))
+                rows.addView(row)
+            }
+        }
+        sizeLabel.text=s("РАЗМЕР ЗНАЧКОВ: $iconSize dp","ICON SIZE: $iconSize dp")
+        sizeBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){iconSize=34+value;sizeLabel.text=s("РАЗМЕР ЗНАЧКОВ: $iconSize dp","ICON SIZE: $iconSize dp")}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){}
+        })
+        rebuildRows()
+        form.addView(txt(s("ВИДИМОСТЬ И ПОРЯДОК","VISIBILITY & ORDER"),10f,c().accent,true))
+        form.addView(rows)
+        form.addView(View(this).apply{setBackgroundColor(c().raised)},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(8);bottomMargin=dp(8)})
+        form.addView(sizeLabel)
+        form.addView(sizeBar)
+        AlertDialog.Builder(this).setTitle(s("НАСТРОЙКА БЫСТРЫХ ИКОНОК","QUICK ICON SETTINGS"))
+            .setView(ScrollView(this).apply{addView(form)})
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+            .setPositiveButton(s("СОХРАНИТЬ","SAVE")){_,_->
+                prefs.edit().putString("quick_icon_order",order.joinToString(","))
+                    .putString("quick_icon_hidden",hidden.joinToString(","))
+                    .putInt("quick_icon_size",iconSize).apply()
+                render()
+            }.show()
+    }
     private fun c(): C {
         val prefs=getSharedPreferences("samurai_launcher",0)
         return when (prefs.getString("theme","OBSIDIAN")) {
@@ -274,6 +351,7 @@ class LauncherActivity : ComponentActivity() {
         heroActions.addView(button(s("ОБНОВИТЬ","REFRESH")){refresh()},LinearLayout.LayoutParams(dp(112),dp(44)))
         heroBody.addView(heroActions)
         hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
+        hero.addView(View(this).apply{background=premiumCoverFrame(p);isClickable=false;isFocusable=false},FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
 
         content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
@@ -294,24 +372,35 @@ class LauncherActivity : ComponentActivity() {
         content.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
 
         content.addView(txt(s("БЫСТРЫЙ ДОСТУП","QUICK ACCESS"),10f,p.accent,true).apply{setPadding(0,0,0,dp(9))})
-        fun shortcut(kind:DeckDepthIconView.Kind,title:String,detail:String,tag:String,action:()->Unit):View{
+        fun shortcut(kind:DeckDepthIconView.Kind,title:String,tag:String,size:Int,action:()->Unit):View{
             val tile=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL
                 gravity=Gravity.CENTER_HORIZONTAL
                 setPadding(dp(8),dp(12),dp(8),dp(11))
-                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),0x444A7180)}
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),0x664A7180)}
                 setOnClickListener{action()}
             }
-            tile.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(48),dp(48)))
+            tile.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(size),dp(size)))
             tile.addView(txt(title,11f,p.text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,dp(2))})
             tile.addView(txt(tag,8f,p.accent,true).apply{gravity=Gravity.CENTER})
             return tile
         }
-        val row1=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        row1.addView(shortcut(DeckDepthIconView.Kind.ENGINE,s("Движок","Engine"),"", "RUNTIME"){page="ENGINE";render()},LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
-        row1.addView(shortcut(DeckDepthIconView.Kind.DEVICE,s("Устройство","Device"),"","ANDROID"){page="DEVICE";render()},LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
-        row1.addView(shortcut(DeckDepthIconView.Kind.PALETTE,s("Оформление","Style"),"","CUSTOMIZE"){page="STYLE";render()},LinearLayout.LayoutParams(0,-2,1f))
-        content.addView(row1,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        val iconSize=prefs.getInt("quick_icon_size",48).coerceIn(34,64)
+        val hidden=prefs.getString("quick_icon_hidden","")?.split(",")?.toSet() ?: emptySet()
+        val specs=quickIcons().associateBy{it.id}
+        val visible=quickIconOrder(prefs).filter{it !in hidden}.mapNotNull{specs[it]}
+        visible.chunked(3).forEach { group ->
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            group.forEachIndexed { index,spec ->
+                val title=if(prefs.getString("language","RU")=="RU")spec.ru else spec.en
+                row.addView(shortcut(spec.kind,title,spec.tag,iconSize){
+                    when(spec.id){"ENGINE"->{page="ENGINE";render()} "DEVICE"->{page="DEVICE";render()} "STYLE"->{page="STYLE";render()}}
+                },LinearLayout.LayoutParams(0,-2,1f).apply{if(index<group.lastIndex)marginEnd=dp(7)})
+            }
+            if(group.size<3) repeat(3-group.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
+            content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+        }
+        content.addView(button(s("НАСТРОИТЬ ИКОНКИ · ВИДИМОСТЬ · ПОРЯДОК · РАЗМЕР","CUSTOMIZE ICONS · VISIBILITY · ORDER · SIZE")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(42)).apply{bottomMargin=dp(12)})
 
         val voicePanel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
@@ -548,6 +637,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+        content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
 
         heading("IDENTITY / BACKDROP",s("ОБЛОЖКА И ИДЕНТИЧНОСТЬ","COVER & IDENTITY"),s("Измени никнейм, обложку, логотип и фон. Изображения выбираются из файлов устройства.","Change the nickname, cover, logo and wallpaper using images from your device."))
         val cover=imageDrawable("home_cover_uri")
@@ -559,6 +649,7 @@ class LauncherActivity : ComponentActivity() {
         coverOverlay.addView(txt(s("ПРЕДПРОСМОТР ОБЛОЖКИ","COVER PREVIEW"),9f,Color.WHITE,true))
         coverOverlay.addView(txt(prefs.getString("nickname","SAMURAI") ?: "SAMURAI",19f,Color.WHITE,true))
         coverFrame.addView(coverOverlay,FrameLayout.LayoutParams(-1,-1))
+        coverFrame.addView(View(this).apply{background=premiumCoverFrame(p);isClickable=false;isFocusable=false},FrameLayout.LayoutParams(-1,-1))
         if(cover==null)coverFrame.addView(txt(s("Обложка ещё не выбрана","No cover image selected"),12f,p.muted).apply{gravity=Gravity.CENTER},FrameLayout.LayoutParams(-1,-1))
         content.addView(coverFrame,LinearLayout.LayoutParams(-1,dp(116)).apply{bottomMargin=dp(9)})
         content.addView(button(s("ИЗМЕНИТЬ НИКНЕЙМ","EDIT NICKNAME")){nicknameDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
