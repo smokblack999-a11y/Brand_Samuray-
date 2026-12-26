@@ -72,10 +72,51 @@ function createRollbackWitness({
   }
   const authorityPublicKey = publicEd25519(authorityPublicKeyPem, "ROLLBACK_WITNESS_AUTHORITY_KEY_INVALID");
   const witnessPrivateKey = privateEd25519(witnessPrivateKeyPem, "ROLLBACK_WITNESS_SIGNING_KEY_INVALID");
+  const witnessPublicKey = crypto.createPublicKey(witnessPrivateKey);
+
+  function verifyStoredRecord(record) {
+    const receipt = record && record.receipt;
+    const required = ["schema", "witnessId", "authorityId", "ledgerId", "witnessSequence",
+      "authoritySequence", "ledgerSequence", "checkpointHash", "previousWitnessHash",
+      "witnessedAt", "keyId", "signature", "witnessHash"];
+    if (!record || typeof record !== "object" || !receipt || typeof receipt !== "object" ||
+        Array.isArray(receipt) || Object.keys(receipt).length !== required.length ||
+        required.some(key => !Object.hasOwn(receipt, key)) ||
+        receipt.schema !== WITNESS_RECEIPT_SCHEMA || receipt.witnessId !== witnessId ||
+        receipt.authorityId !== authorityId || receipt.ledgerId !== ledgerId ||
+        !Number.isSafeInteger(receipt.witnessSequence) || receipt.witnessSequence < 1 ||
+        !Number.isSafeInteger(receipt.authoritySequence) || receipt.authoritySequence < 1 ||
+        !Number.isSafeInteger(receipt.ledgerSequence) || receipt.ledgerSequence < 0 ||
+        !validHash(receipt.checkpointHash) || !validHash(receipt.previousWitnessHash) ||
+        typeof receipt.witnessedAt !== "string" || !Number.isFinite(Date.parse(receipt.witnessedAt)) ||
+        receipt.keyId !== witnessKeyId || typeof receipt.signature !== "string" ||
+        !/^[A-Za-z0-9_-]+$/.test(receipt.signature) || !validHash(receipt.witnessHash) ||
+        !validHash(record.checkpointHash) || record.checkpointHash !== receipt.checkpointHash) {
+      fail("ROLLBACK_WITNESS_STORAGE_CORRUPT");
+    }
+    verifyCheckpoint(record.checkpoint, record.checkpointHash, authorityPublicKey, { authorityId, ledgerId });
+    if (receipt.authoritySequence !== record.checkpoint.authoritySequence ||
+        receipt.ledgerSequence !== record.checkpoint.ledgerSequence) {
+      fail("ROLLBACK_WITNESS_STORAGE_CORRUPT");
+    }
+    const { signature, witnessHash, ...payload } = receipt;
+    const signatureBytes = Buffer.from(signature, "base64url");
+    if (signatureBytes.length !== 64 || signatureBytes.toString("base64url") !== signature ||
+        !crypto.verify(null, Buffer.from(canonical(payload)), witnessPublicKey, signatureBytes) ||
+        digest({ ...payload, signature }) !== witnessHash) {
+      fail("ROLLBACK_WITNESS_STORAGE_CORRUPT");
+    }
+  }
+
+  async function readCurrent() {
+    const current = await store.getLatest(ledgerId);
+    if (current) verifyStoredRecord(current);
+    return current;
+  }
 
   async function attest({ checkpoint, checkpointHash } = {}) {
     verifyCheckpoint(checkpoint, checkpointHash, authorityPublicKey, { authorityId, ledgerId });
-    const current = await store.getLatest(ledgerId);
+    const current = await readCurrent();
     if (current) {
       const previous = current.checkpoint;
       if (checkpoint.authoritySequence < previous.authoritySequence ||
@@ -110,7 +151,14 @@ function createRollbackWitness({
       ledgerSequence: checkpoint.ledgerSequence,
       checkpointHash,
       previousWitnessHash: current ? current.receipt.witnessHash : ZERO_HASH,
-      witnessedAt: new Date(Number(clock())).toISOString(),
+      witnessedAt: (() => {
+        let now;
+        try { now = Number(clock()); } catch { fail("ROLLBACK_WITNESS_CLOCK_INVALID"); }
+        if (!Number.isFinite(now) || !Number.isFinite(new Date(now).getTime())) {
+          fail("ROLLBACK_WITNESS_CLOCK_INVALID");
+        }
+        return new Date(now).toISOString();
+      })(),
       keyId: witnessKeyId
     };
     const signature = crypto.sign(null, Buffer.from(canonical(payload)), witnessPrivateKey).toString("base64url");
@@ -128,7 +176,7 @@ function createRollbackWitness({
   }
 
   async function inspect() {
-    const current = await store.getLatest(ledgerId);
+    const current = await readCurrent();
     return current ? Object.freeze({
       witnessId, authorityId, ledgerId,
       witnessSequence: current.receipt.witnessSequence,
