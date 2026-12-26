@@ -1256,15 +1256,63 @@ class LauncherActivity : ComponentActivity() {
         val initial=runCatching{Color.parseColor(prefs.getString(key,fallback))}.getOrDefault(Color.parseColor(fallback))
         val hsv=FloatArray(3);Color.colorToHSV(initial,hsv)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(8))}
-        val preview=TextView(this).apply{text=s("ПРЕДПРОСМОТР","PREVIEW");typeface=selectedTypeface();textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(8),dp(18),dp(8),dp(18))}
-        val hex=txt("",12f,c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(8),0,dp(8))}
+        val preview=TextView(this).apply{
+            text=s("ЖИВОЙ ПРЕДПРОСМОТР","LIVE PREVIEW")
+            typeface=Typeface.create(selectedTypeface(),Typeface.BOLD)
+            textSize=18f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+            setPadding(dp(8),dp(18),dp(8),dp(18))
+            elevation=dp(3).toFloat()
+        }
+        val hex=txt("",11f,c().text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(7),0,dp(4))}
+        val hexInput=EditText(this).apply{
+            hint="#41BEFF"
+            setSingleLine(true)
+            gravity=Gravity.CENTER
+            textSize=14f
+            typeface=Typeface.create("monospace",Typeface.BOLD)
+            setTextColor(c().text);setHintTextColor(c().muted)
+            inputType=InputType.TYPE_CLASS_TEXT
+            background=bg(c().raised,c().accent)
+            setPadding(dp(12),dp(9),dp(12),dp(9))
+            contentDescription=s("HEX-код цвета","Color HEX code")
+        }
+        var syncingHex=false
         fun update(){
             val color=Color.HSVToColor(hsv)
-            preview.background=GradientDrawable().apply{cornerRadius=dp(12).toFloat();setColor(color);setStroke(dp(1),Color.WHITE)}
+            preview.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,Color.rgb(Color.red(color)/2,Color.green(color)/2,Color.blue(color)/2))).apply{
+                cornerRadius=dp(15).toFloat();setStroke(dp(1),Color.WHITE)
+            }
             hex.text=String.format("#%06X   RGB %d, %d, %d",0xFFFFFF and color,Color.red(color),Color.green(color),Color.blue(color))
+            if(!hexInput.hasFocus()){
+                syncingHex=true
+                hexInput.setText(String.format("#%06X",0xFFFFFF and color))
+                syncingHex=false
+            }
         }
-        panel.addView(preview,LinearLayout.LayoutParams(-1,dp(76)));panel.addView(hex)
-        panel.addView(View(this).apply{background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED)).apply{cornerRadius=dp(5).toFloat()}},LinearLayout.LayoutParams(-1,dp(13)).apply{bottomMargin=dp(3)})
+        hexInput.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(value:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(value:CharSequence?,start:Int,before:Int,count:Int){
+                if(syncingHex)return
+                val raw=value?.toString()?.trim().orEmpty()
+                if(raw.matches(Regex("#?[0-9A-Fa-f]{6}"))){
+                    runCatching{Color.parseColor(if(raw.startsWith("#"))raw else "#$raw")}.onSuccess{Color.colorToHSV(it,hsv);update()}
+                }
+            }
+            override fun afterTextChanged(value:android.text.Editable?){}
+        })
+        panel.addView(preview,LinearLayout.LayoutParams(-1,dp(82)))
+        panel.addView(hex)
+        panel.addView(hexInput,LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(9)})
+        panel.addView(View(this).apply{background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED)).apply{cornerRadius=dp(5).toFloat()}},LinearLayout.LayoutParams(-1,dp(13)).apply{bottomMargin=dp(5)})
+        val presetRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        listOf(0xFF41BEFF.toInt(),0xFF00E6B8.toInt(),0xFFC65CFF.toInt(),0xFFFF4F78.toInt(),0xFFFFB84D.toInt(),0xFFEAF4FF.toInt(),0xFF101827.toInt()).forEach{preset->
+            presetRow.addView(View(this).apply{
+                background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(preset);setStroke(dp(1),0x887FBDD8.toInt())}
+                setOnClickListener{Color.colorToHSV(preset,hsv);update()}
+                contentDescription=String.format("#%06X",0xFFFFFF and preset)
+            },LinearLayout.LayoutParams(dp(29),dp(29)).apply{marginEnd=dp(7);topMargin=dp(6);bottomMargin=dp(8)})
+        }
+        panel.addView(presetRow)
         fun slider(title:String,maxValue:Int,progress:Int,change:(Int)->Unit){
             panel.addView(txt(title,11f,c().text,true))
             val seek=SeekBar(this).apply{max=maxValue;this.progress=progress}
