@@ -451,8 +451,14 @@ class LauncherActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(0,dp(64),1f).apply{if(index<tabs.lastIndex)marginEnd=dp(4)})
         }
         root.addView(nav);setContentView(root)
+        val motionEnabled=getSharedPreferences("samurai_launcher",0).getBoolean("forge_motion",true)
         root.alpha=0f
-        root.animate().alpha(1f).setDuration(180).start()
+        root.translationY=if(motionEnabled)dp(12).toFloat() else 0f
+        root.scaleX=if(motionEnabled)0.992f else 1f
+        root.scaleY=if(motionEnabled)0.992f else 1f
+        root.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(if(motionEnabled)260L else 100L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
@@ -593,6 +599,11 @@ class LauncherActivity : ComponentActivity() {
         heroBody.addView(heroActions)
         hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
         hero.addView(PremiumCoverFrameView(this, prefs.getString("cover_frame_style","FORGED") ?: "FORGED", prefs.getInt("cover_frame_weight",3), p.accent),FrameLayout.LayoutParams(-1,-1))
+        hero.addView(ForgeAmbientView(this,p.accent).apply{
+            isClickable=false
+            isFocusable=false
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
 
         // SAMURAI X / FORGE CORE — animated command-deck centerpiece.
