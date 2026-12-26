@@ -80,7 +80,7 @@ function createDppRegistry({ store, clock = Date.now, idFactory = crypto.randomU
   }
 
   function makeVersion({ passportId, version, previousVersionHash, actorId, product, createdAt }) {
-    const snapshot = { product: validateProduct(product) };
+    const snapshot = { schema: SNAPSHOT_SCHEMA, product: validateProduct(product) };
     const payload = { passportId, version, previousVersionHash, actorId, createdAt, snapshot };
     return Object.freeze({ ...payload, contentHash: sha256(payload) });
   }
@@ -107,8 +107,8 @@ function createDppRegistry({ store, clock = Date.now, idFactory = crypto.randomU
           version.passportId !== passport.passportId || version.version !== index + 1 ||
           version.previousVersionHash !== previousHash || !validId(version.actorId) ||
           typeof version.createdAt !== "string" || !Number.isFinite(Date.parse(version.createdAt)) ||
-          !isPlainObject(version.snapshot) || Object.keys(version.snapshot).length !== 1 ||
-          !Object.hasOwn(version.snapshot, "product")) {
+          !isPlainObject(version.snapshot) || Object.keys(version.snapshot).length !== 2 ||
+          version.snapshot.schema !== SNAPSHOT_SCHEMA || !Object.hasOwn(version.snapshot, "product")) {
         fail("DPP_STORAGE_CORRUPT");
       }
       let product;
@@ -119,7 +119,7 @@ function createDppRegistry({ store, clock = Date.now, idFactory = crypto.randomU
         previousVersionHash: version.previousVersionHash,
         actorId: version.actorId,
         createdAt: version.createdAt,
-        snapshot: { product }
+        snapshot: { schema: SNAPSHOT_SCHEMA, product }
       };
       if (sha256(payload) !== version.contentHash) fail("DPP_STORAGE_CORRUPT");
       previousHash = version.contentHash;

@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://samurai.invalid/schemas/dpp-passport-v1.json",
+  "$id": "urn:samurai:dpp:schema:product-snapshot:v1",
   "title": "SAMURAI DPP Product Snapshot",
   "type": "object",
   "additionalProperties": false,
-  "required": ["product"],
+  "required": ["schema", "product"],
   "properties": {
+    "schema": { "const": "samurai-dpp-product-snapshot/v1" },
     "product": {
       "type": "object",
       "additionalProperties": false,
