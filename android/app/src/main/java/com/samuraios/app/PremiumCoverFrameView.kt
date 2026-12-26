@@ -65,7 +65,7 @@ class PremiumCoverFrameView(
         val topEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(1.2f)
-            shader = LinearGradient(0f, 0f, w, h, 0xF2FFFFFF.toInt(), 0x227FFFFFFF, Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, w, h, 0xF2FFFFFF.toInt(), 0x227FFFFF, Shader.TileMode.CLAMP)
         }
         canvas.drawRoundRect(outer, radius, radius, topEdge)
 
