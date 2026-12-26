@@ -245,8 +245,10 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             drawMesh(Torus.data,Torus.buffer,c,local)
         }
         private fun shieldMesh(c:FloatArray) {
-            box(0f,0.05f,0f,0.86f,0.96f,0.28f,c)
-            box(0f,-0.52f,0f,0.48f,0.26f,0.28f,c,0f,0f,0f)
+            val local=FloatArray(16)
+            Matrix.setIdentityM(local,0)
+            Matrix.scaleM(local,0,0.92f,0.98f,1f)
+            drawMesh(Shield.data,Shield.buffer,c,local)
         }
         private fun drawMesh(data:FloatArray,buffer:java.nio.FloatBuffer,c:FloatArray,local:FloatArray) {
             val world=FloatArray(16); Matrix.multiplyMM(world,0,model,0,local,0)
@@ -298,7 +300,10 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             val data=makeCylinder(24); val buffer=direct(data)
         }
         private object Torus {
-            val data=makeTorus(32,10); val buffer=direct(data)
+            val data=makeTorus(40,16); val buffer=direct(data)
+        }
+        private object Shield {
+            val data=makeShield(); val buffer=direct(data)
         }
         companion object Mesh {
             private fun direct(a:FloatArray):java.nio.FloatBuffer = java.nio.ByteBuffer.allocateDirect(a.size*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().apply{put(a);position(0)}
@@ -329,11 +334,51 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             }
             private fun makeTorus(n:Int,m:Int):FloatArray {
                 val out=ArrayList<Float>()
-                fun point(a:Double,b:Double):FloatArray { val q=0.72+0.28*cos(b); return floatArrayOf((q*cos(a)).toFloat(),(0.28*sin(b)).toFloat(),(q*sin(a)).toFloat()) }
+                fun point(a:Double,b:Double):FloatArray {
+                    val q=0.72+0.28*cos(b)
+                    val x=(q*cos(a)).toFloat()
+                    val y=(0.28*sin(b)).toFloat()
+                    val z=(q*sin(a)).toFloat()
+                    val nx=(cos(a)*cos(b)).toFloat()
+                    val ny=sin(b).toFloat()
+                    val nz=(sin(a)*cos(b)).toFloat()
+                    return floatArrayOf(x,y,z,nx,ny,nz)
+                }
                 for(i in 0 until n) for(j in 0 until m) {
                     val a=2*PI*i/n;val an=2*PI*(i+1)/n;val b=2*PI*j/m;val bn=2*PI*(j+1)/m
                     val ps=listOf(point(a,b),point(an,b),point(an,bn),point(a,b),point(an,bn),point(a,bn))
-                    for(p in ps){out.add(p[0]);out.add(p[1]);out.add(p[2]);out.add(p[0]);out.add(p[1]);out.add(p[2])}
+                    for(p in ps)for(v in p)out.add(v)
+                }
+                return out.toFloatArray()
+            }
+            private fun makeShield():FloatArray {
+                val out=ArrayList<Float>()
+                val points=arrayOf(
+                    floatArrayOf(-0.82f,-0.22f),floatArrayOf(0f,-0.96f),
+                    floatArrayOf(0.82f,-0.22f),floatArrayOf(0.82f,0.76f),
+                    floatArrayOf(-0.82f,0.76f)
+                )
+                val zf=0.18f; val zb=-0.18f
+                fun vertex(x:Float,y:Float,z:Float,nx:Float,ny:Float,nz:Float){
+                    out.add(x);out.add(y);out.add(z);out.add(nx);out.add(ny);out.add(nz)
+                }
+                fun tri(a:FloatArray,b:FloatArray,c:FloatArray,nx:Float,ny:Float,nz:Float){
+                    for(p in arrayOf(a,b,c))vertex(p[0],p[1],p[2],nx,ny,nz)
+                }
+                val front=points.map{floatArrayOf(it[0],it[1],zf)}.toTypedArray()
+                val back=points.map{floatArrayOf(it[0],it[1],zb)}.toTypedArray()
+                for(i in 1 until points.size-1){
+                    tri(front[0],front[i],front[i+1],0f,0f,1f)
+                    tri(back[0],back[i+1],back[i],0f,0f,-1f)
+                }
+                for(i in points.indices){
+                    val j=(i+1)%points.size
+                    val dx=points[j][0]-points[i][0]
+                    val dy=points[j][1]-points[i][1]
+                    val length=sqrt(dx*dx+dy*dy).coerceAtLeast(0.0001f)
+                    val nx=dy/length; val ny=-dx/length
+                    tri(front[i],back[i],back[j],nx,ny,0f)
+                    tri(front[i],back[j],front[j],nx,ny,0f)
                 }
                 return out.toFloatArray()
             }
