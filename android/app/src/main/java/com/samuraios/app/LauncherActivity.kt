@@ -637,7 +637,7 @@ class LauncherActivity : ComponentActivity() {
             swatches.background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,item.third).apply{cornerRadius=dp(7).toFloat()}
             tile.addView(swatches,LinearLayout.LayoutParams(-1,dp(15)))
             val toneDots=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-            item.third.drop(2).forEach{color->toneDots.addView(View(this).apply{background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(color);setStroke(dp(1),0x557FFFFFFF)}},LinearLayout.LayoutParams(dp(13),dp(13)).apply{marginEnd=dp(5);topMargin=dp(7)})}
+            item.third.drop(2).forEach{color->toneDots.addView(View(this).apply{background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(color);setStroke(dp(1),0x557FFFFFFFL.toInt())}},LinearLayout.LayoutParams(dp(13),dp(13)).apply{marginEnd=dp(5);topMargin=dp(7)})}
             tile.addView(toneDots)
             return tile
         }
