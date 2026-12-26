@@ -328,7 +328,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     val p1=floatArrayOf(cos(b).toFloat(),-1f,sin(b).toFloat())
                     val p2=floatArrayOf(cos(b).toFloat(),1f,sin(b).toFloat())
                     val p3=floatArrayOf(cos(a).toFloat(),1f,sin(a).toFloat())
-                    for(p in listOf(p0,p1,p2,p0,p2,p3)){out.add(p[0]);out.add(p[1]);out.add(p[2]);out.add(p[0]);out.add(0f);out.add(p[2])}
+                    for(p in listOf(p0,p2,p1,p0,p3,p2)){out.add(p[0]);out.add(p[1]);out.add(p[2]);out.add(p[0]);out.add(0f);out.add(p[2])}
                 }
                 return out.toFloatArray()
             }
@@ -346,7 +346,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                 }
                 for(i in 0 until n) for(j in 0 until m) {
                     val a=2*PI*i/n;val an=2*PI*(i+1)/n;val b=2*PI*j/m;val bn=2*PI*(j+1)/m
-                    val ps=listOf(point(a,b),point(an,b),point(an,bn),point(a,b),point(an,bn),point(a,bn))
+                    val ps=listOf(point(a,b),point(a,bn),point(an,bn),point(a,b),point(an,bn),point(an,b))
                     for(p in ps)for(v in p)out.add(v)
                 }
                 return out.toFloatArray()
