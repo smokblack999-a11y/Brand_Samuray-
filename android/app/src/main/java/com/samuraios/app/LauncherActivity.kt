@@ -41,7 +41,7 @@ class LauncherActivity : ComponentActivity() {
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
     private val depthViews=mutableListOf<DeckDepthIconView>()
     private fun depthIcon(kind:DeckDepthIconView.Kind):DeckDepthIconView {
-        val view=depthIcon(kind)
+        val view=DeckDepthIconView(this,kind)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -449,15 +449,29 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun card(title:String,detail:String,tag:String,fn:(()->Unit)?=null){
         val p=c()
-        val box=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            setPadding(dp(14),dp(13),dp(14),dp(13))
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val enabled=prefs.getBoolean("side_rail_enabled",true)
+        val strength=prefs.getInt("side_rail_strength",78).coerceIn(0,100)
+        val railWidth=prefs.getInt("side_rail_width",7).coerceIn(3,14)
+        val railStyle=prefs.getString("side_rail_style","FORGED") ?: "FORGED"
+        val alpha=(strength*2.25f).toInt().coerceIn(0,225)
+        val railColors=when(railStyle){
+            "NEON" -> intArrayOf(Color.argb(alpha,p.accent.let{Color.red(it)},p.accent.let{Color.green(it)},p.accent.let{Color.blue(it)}),Color.argb((alpha*0.34f).toInt(),Color.red(p.accent),Color.green(p.accent),Color.blue(p.accent)),Color.argb(alpha,Color.red(p.accent),Color.green(p.accent),Color.blue(p.accent)))
+            "TITANIUM" -> intArrayOf(0xFFE6F0F7.toInt(),0xFF667D91.toInt(),0xFF26394C.toInt(),0xFFB6C8D7.toInt())
+            else -> intArrayOf(0xFFE2E8EC.toInt(),0xFF64717D.toInt(),0xFF1B2733.toInt(),0xFF91A4B4.toInt())
+        }
+        val frame=FrameLayout(this).apply{
             background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{
                 cornerRadius=dp(19).toFloat()
-                setStroke(dp(1),0x334A7180)
+                setStroke(dp(1),0x554A7180)
             }
+            clipToOutline=true
             if(fn!=null)setOnClickListener{playUiSound("NAV");fn()}
             pressFeedback(this)
+        }
+        val body=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(13),dp(if(enabled)railWidth+23 else 14),dp(13))
         }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         row.addView(depthIcon(semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
@@ -465,9 +479,27 @@ class LauncherActivity : ComponentActivity() {
         labels.addView(txt(title,15f,p.text,true))
         labels.addView(txt(tag.uppercase(),8f,p.accent,true).apply{setPadding(0,dp(4),0,0)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-        box.addView(row)
-        box.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
-        content.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+        body.addView(row)
+        body.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
+        frame.addView(body,FrameLayout.LayoutParams(-1,-2))
+        if(enabled && strength>0){
+            val rail=View(this).apply{
+                background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,railColors).apply{
+                    cornerRadius=dp(railWidth/2).toFloat()
+                    setStroke(dp(1),0x667FBDD8)
+                }
+                alpha=(0.35f+strength/154f).coerceIn(0.35f,1f)
+                elevation=dp(5).toFloat()
+            }
+            frame.addView(rail,FrameLayout.LayoutParams(dp(railWidth),-1,Gravity.END).apply{
+                topMargin=dp(11);bottomMargin=dp(11);rightMargin=dp(9)
+            })
+            frame.addView(View(this).apply{
+                setBackgroundColor(if(railStyle=="NEON")p.accent else 0x99DCEAF4.toInt())
+                alpha=(strength/150f).coerceIn(0f,0.66f)
+            },FrameLayout.LayoutParams(dp(1),-1,Gravity.END).apply{topMargin=dp(17);bottomMargin=dp(17);rightMargin=dp(9+railWidth+2)})
+        }
+        content.addView(frame,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
     }
     private fun homePage(){
         val p=c()
@@ -867,6 +899,61 @@ class LauncherActivity : ComponentActivity() {
         content.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
     }
 
+    private fun sidePanelSettings(){
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val p=c()
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        val enabled=CheckBox(this).apply{
+            text=s("БОКОВОЙ 3D-КОНТУР","SIDE 3D RAIL")
+            setTextColor(p.text);buttonTintList=android.content.res.ColorStateList.valueOf(p.accent)
+            isChecked=prefs.getBoolean("side_rail_enabled",true)
+        }
+        panel.addView(enabled)
+        val styleValues=listOf("FORGED","TITANIUM","NEON")
+        val styleLabels=listOf(s("КОВАНЫЙ МЕТАЛЛ","FORGED METAL"),s("ТИТАНОВЫЙ СПЛАВ","TITANIUM ALLOY"),s("НЕОНОВАЯ КРОМКА","NEON EDGE"))
+        val styleButton=button(s("МАТЕРИАЛ БОКОВОЙ ГРАНИ","SIDE EDGE MATERIAL")){
+            val current=prefs.getString("side_rail_style","FORGED")
+            AlertDialog.Builder(this).setTitle(s("МАТЕРИАЛ БОКОВОЙ ГРАНИ","SIDE EDGE MATERIAL"))
+                .setSingleChoiceItems(styleLabels.toTypedArray(),styleValues.indexOf(current).coerceAtLeast(0)){dialog,which->
+                    prefs.edit().putString("side_rail_style",styleValues[which]).apply()
+                    dialog.dismiss();render()
+                }.setNegativeButton(s("ОТМЕНА","CANCEL"),null).show()
+        }
+        panel.addView(styleButton,LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(6)})
+        var strength=prefs.getInt("side_rail_strength",78).coerceIn(0,100)
+        val strengthLabel=txt("",10f,p.accent,true)
+        val strengthBar=SeekBar(this).apply{max=100;progress=strength;progressTintList=android.content.res.ColorStateList.valueOf(p.accent);thumbTintList=android.content.res.ColorStateList.valueOf(p.accent)}
+        fun updateStrength(){strengthLabel.text=s("ЯРКОСТЬ КРОМКИ: $strength%","EDGE INTENSITY: $strength%")}
+        updateStrength()
+        strengthBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){strength=value;updateStrength()}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){}
+        })
+        var width=prefs.getInt("side_rail_width",7).coerceIn(3,14)
+        val widthLabel=txt("",10f,p.accent,true)
+        val widthBar=SeekBar(this).apply{max=11;progress=width-3;progressTintList=android.content.res.ColorStateList.valueOf(p.accent);thumbTintList=android.content.res.ColorStateList.valueOf(p.accent)}
+        fun updateWidth(){widthLabel.text=s("ТОЛЩИНА ГРАНИ: $width dp","EDGE WIDTH: $width dp")}
+        updateWidth()
+        widthBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){width=value+3;updateWidth()}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){}
+        })
+        panel.addView(strengthLabel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+        panel.addView(strengthBar)
+        panel.addView(widthLabel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+        panel.addView(widthBar)
+        panel.addView(txt(s("Настройки влияют на боковую грань карточек. Вращение 3D остаётся выключенным отдельно для экономии батареи.","Controls the side edge on cards. 3D rotation remains a separate setting to preserve battery."),10f,p.muted))
+        AlertDialog.Builder(this).setTitle(s("БОКОВОЙ ДИЗАЙН · X10","SIDE DESIGN · X10")).setView(panel)
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+            .setPositiveButton(s("ПРИМЕНИТЬ","APPLY")){_,_->
+                prefs.edit().putBoolean("side_rail_enabled",enabled.isChecked)
+                    .putInt("side_rail_strength",strength).putInt("side_rail_width",width).apply()
+                render()
+            }.show()
+    }
+
     private fun stylePage(){
         val p=c()
         val prefs=getSharedPreferences("samurai_launcher",0)
@@ -956,6 +1043,8 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
         icon3dSettings()
+        heading("SIDE ARMOR / X10",s("БОКОВЫЕ 3D-ПАНЕЛИ","SIDE 3D PANELS"),s("Металлическая боковая грань, контурная подсветка и точная регулировка толщины.","Machined side rail, rim lighting and adjustable edge thickness."))
+        content.addView(button(s("НАСТРОИТЬ БОКОВЫЕ ГРАНИ","CUSTOMIZE SIDE EDGES")){sidePanelSettings()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         heading("FRAME / MATERIAL",s("РАМКА И МАТЕРИАЛ","FRAME & MATERIAL"),s("Выбери форму рамки и настрой её толщину. Изменения применяются к обложке и верхнему блоку.","Choose a frame design and adjust its thickness. Applies to the cover and hero panel."))
         val framePreview=FrameLayout(this).apply{
