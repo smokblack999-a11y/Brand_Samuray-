@@ -605,7 +605,7 @@ class LauncherActivity : ComponentActivity() {
                 setStroke(dp(1),0x665B879E)
             }
         }
-        forgePanel.addView(ForgeCoreView(this),LinearLayout.LayoutParams(dp(154),dp(154)).apply{marginEnd=dp(8)})
+        forgePanel.addView(ForgeCoreView(this,p.accent),LinearLayout.LayoutParams(dp(154),dp(154)).apply{marginEnd=dp(8)})
         val forgeInfo=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         forgeInfo.addView(txt("SAMURAI X",9f,p.accent,true))
         forgeInfo.addView(txt("FORGE CORE",17f,p.text,true).apply{setPadding(0,dp(4),0,dp(3))})
