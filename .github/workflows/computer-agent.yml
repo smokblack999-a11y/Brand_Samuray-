@@ -15,6 +15,21 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: samurai_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d samurai_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: computer-agent
@@ -27,3 +42,7 @@ jobs:
       - run: npm test
         env:
           COMPUTER_AGENT_ALLOWED_HOSTS: "example.com,accounts.example.org"
+      - run: npm run test:postgres
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/samurai_test
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
