@@ -53,8 +53,13 @@ historical evidence.
   (network namespace/container firewall/proxy with destination-IP validation
   at connect time) and test redirects, IPv4/IPv6, DNS changes, WebSockets,
   service workers, and browser subprocess traffic.
-- Computer Agent jobs still live in an in-memory `Map`; restart durability and
-  crash recovery are not implemented here.
+- Historical state at this document's 2026-12-20 snapshot: Computer Agent jobs
+  were described as in-memory only. On the later X11 integration branch, the
+  inspected `computer-agent/src/server.js` uses `createJobStore()`, persists
+  job snapshots and recovery context, and calls `recoverInterrupted()` at
+  startup. The server `Map` holds cancellation controllers, not authoritative
+  job records. See `docs/X11-UNIFIED-EXECUTION-TRANSACTION-CONTRACT.md` for
+  the later verified baseline and remaining gaps.
 - No real Samsung A54, production deployment, or external trust-anchor test is
   claimed by CI.
 - Browser actions remain read-only (`navigate` and `read`) by policy.
