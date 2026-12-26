@@ -267,7 +267,25 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        fun navItem(tab:String,label:String,kind:DeckDepthIconView.Kind):View {
+            val selected=page==tab
+            return LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                setPadding(dp(3),dp(5),dp(3),dp(4))
+                background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(if(selected)p.raised else p.panel,p.bg)).apply{
+                    cornerRadius=dp(13).toFloat()
+                    setStroke(dp(1),if(selected)p.accent else 0x334A7180)
+                }
+                setOnClickListener{page=tab;render()}
+                addView(DeckDepthIconView(this@LauncherActivity,kind),LinearLayout.LayoutParams(dp(30),dp(30)))
+                addView(txt(label,8f,if(selected)p.accent else p.muted,true).apply{gravity=Gravity.CENTER})
+            }
+        }
+        nav.addView(navItem("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
+        nav.addView(navItem("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
+        nav.addView(navItem("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(0,dp(58),1f))
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
