@@ -16,8 +16,11 @@ test("PostgreSQL DPP adapter persists, serializes concurrent writes, and detects
   let tamperId;
   try {
     const migration = fs.readFileSync(path.join(__dirname, "..", "migrations", "001_dpp_registry.sql"), "utf8");
+    const outboxMigration = fs.readFileSync(path.join(__dirname, "..", "migrations", "002_witness_outbox.sql"), "utf8");
     await pool.query(migration);
     await pool.query(migration); // migration must be safely repeatable
+    await pool.query(outboxMigration);
+    await pool.query(outboxMigration); // outbox migration must also be safely repeatable
 
     const store = createPostgresDppStore({ pool });
     const registry = createDppRegistry({ store });
@@ -33,6 +36,18 @@ test("PostgreSQL DPP adapter persists, serializes concurrent writes, and detects
     const first = await registry.create({ product, actorId: "ci:test" });
     assert.equal(first.passport.currentVersion, 1);
     assert.equal(first.versions.length, 1);
+
+    const initialOutbox = await store.listWitnessEvents({ passportId: first.passport.passportId });
+    assert.equal(initialOutbox.length, 1);
+    assert.equal(initialOutbox[0].status, "PENDING");
+    assert.equal(initialOutbox[0].contentHash, first.passport.contentHash);
+    const claimed = await store.claimWitnessEvents({ limit: 10, leaseMs: 5000 });
+    assert.equal(claimed.length, 1);
+    assert.equal(claimed[0].eventId, initialOutbox[0].eventId);
+    assert.equal(await store.finishWitnessEvent({
+      eventId: claimed[0].eventId, status: "PENDING", errorCode: "CI_RETRY"
+    }), true);
+    assert.equal((await store.getWitnessEvent(claimed[0].eventId)).status, "PENDING");
 
     const contenders = await Promise.allSettled([
       registry.appendVersion({
