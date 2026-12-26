@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 const { validateTask } = require("./policy");
 const { inspectAction, inspectResult, isAllowedHost } = require("./firewall");
 const { createJobStore } = require("./job-store");
+const { createExecutionJournal } = require("./execution-journal");
 const { createAdmissionContext, createAttemptContext, verifyAdmissionContext } = require("./recovery-context");
 const { createEvidenceTrustStore } = require("./evidence-trust-store");
 const { evaluateRecovery } = require("./recovery-governor");
@@ -24,6 +25,9 @@ const RECOVERY_OWNER_KEY = String(process.env.COMPUTER_AGENT_RECOVERY_OWNER_KEY 
 const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
 const jobStore = createJobStore();
+const executionJournal = createExecutionJournal();
+const journalStartup = executionJournal.verify();
+if (!journalStartup.ok) throw Object.assign(new Error("X11_EXECUTION_JOURNAL_INTEGRITY_FAILURE"), { code: "X11_EXECUTION_JOURNAL_INTEGRITY_FAILURE" });
 jobStore.recoverInterrupted();
 const jobControllers = new Map();
 
@@ -174,6 +178,7 @@ app.get("/health", (_req, res) => res.json({
   service: "SAMURAI Computer Agent",
   version: "0.5.0",
   storage: jobStore.health(),
+  executionJournal: executionJournal.health(),
   recovery: { evidenceTrustConfigured: Boolean(evidenceTrustStore), decisionSignerConfigured: Boolean(recoveryDecisionSignerConfig), ownerAuthorizationConfigured: Boolean(ownerAuthorizationStore), checkpointAuthorityConfigured: Boolean(process.env.COMPUTER_AGENT_CHECKPOINT_AUTHORITY_URL), retryEnabled: false }
 }));
 
@@ -195,8 +200,15 @@ app.post("/v1/jobs", auth, async (req, res) => {
     result: null
   };
   const controller = new AbortController();
-  try { Object.assign(job, jobStore.create(job)); }
-  catch (error) { return res.status(503).json({ ok: false, error: error.code || "JOB_STORE_UNAVAILABLE" }); }
+  try {
+    Object.assign(job, jobStore.create(job));
+    executionJournal.append({ jobId: id, type: "JOB_ADMITTED", details: { admissionFingerprint: admissionContext.operationFingerprint, targetFingerprint: admissionContext.targetFingerprint } });
+  } catch (error) {
+    if (job.version) {
+      try { Object.assign(job, jobStore.update({ ...job, status: "blocked", result: { error: "EXECUTION_JOURNAL_UNAVAILABLE" } })); } catch {}
+    }
+    return res.status(503).json({ ok: false, error: error.code || "JOB_ADMISSION_PERSIST_FAILED" });
+  }
   jobControllers.set(id, controller);
   res.status(202).json({ ok: true, job });
   runJob(job, task, controller.signal).catch(error => {
@@ -396,6 +408,7 @@ async function runJob(job, task, signal = null) {
   job.recoveryContext = createAttemptContext(job.admissionContext);
   // The attempt context is durably stored before browser launch or any network request.
   persistJob(job);
+  executionJournal.append({ jobId: job.id, type: "ATTEMPT_STARTED", details: { operationFingerprint: job.recoveryContext.operationFingerprint, targetFingerprint: job.recoveryContext.targetFingerprint } });
 
   const browser = await chromium.launch({ headless: true });
   const abortBrowser = () => { browser.close().catch(() => {}); };
@@ -415,7 +428,9 @@ async function runJob(job, task, signal = null) {
     });
     const page = await context.newPage();
     const journal = [];
+    executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "navigate", targetDigest: crypto.createHash("sha256").update(task.url).digest("hex") } });
     await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+    executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "navigate", outcome: "returned" } });
     const initialUrl = inspectResult(page.url());
     if (!initialUrl.allowed) throw gateError(initialUrl);
     journal.push({ action: "navigate", url: initialUrl.value, at: new Date().toISOString() });
@@ -423,7 +438,9 @@ async function runJob(job, task, signal = null) {
       if (step.action === "navigate") {
         const next = new URL(step.value, page.url());
         if (!(await isAllowedHost(next.toString(), task.allowedHosts))) throw new Error("NAVIGATION_OUTSIDE_ALLOWED_HOSTS");
+        executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "navigate", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(next.toString()).digest("hex") } });
         await page.goto(next.toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
+        executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "navigate", step: task.steps.indexOf(step), outcome: "returned" } });
       } else {
         const locator = page.locator(step.target).first();
         const element = await locator.evaluate(el => ({
@@ -437,9 +454,13 @@ async function runJob(job, task, signal = null) {
         const decision = inspectAction({ action: step.action, target: step.target, element, taskIntent: task.intent });
         if (!decision.allowed) throw gateError(decision);
         if (step.action === "fill") {
+          executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "fill", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(String(step.target)).digest("hex") } });
           await locator.fill(String(step.value ?? ""));
+          executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "fill", step: task.steps.indexOf(step), outcome: "returned" } });
         } else if (step.action === "click") {
+          executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "click", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(String(step.target)).digest("hex") } });
           await locator.click({ timeout: 10000 });
+          executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "click", step: task.steps.indexOf(step), outcome: "returned" } });
         } else if (step.action === "read") {
           const raw = await locator.innerText({ timeout: 10000 });
           const result = inspectResult(raw);
@@ -460,6 +481,7 @@ async function runJob(job, task, signal = null) {
     job.result = { finalUrl: safeUrl.value, title: safeTitle.value, journal };
     job.finishedAt = new Date().toISOString();
     persistJob(job);
+    executionJournal.append({ jobId: job.id, type: "JOB_COMPLETED", details: { finalUrlDigest: crypto.createHash("sha256").update(safeUrl.value).digest("hex") } });
     await context.close();
   } finally {
     signal?.removeEventListener("abort", abortBrowser);
@@ -483,6 +505,7 @@ module.exports = {
   validateTask,
   runJob,
   jobStore,
+  executionJournal,
   createAdmissionContext,
   createAttemptContext,
   verifyAdmissionContext
