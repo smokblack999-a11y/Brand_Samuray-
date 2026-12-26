@@ -121,7 +121,7 @@ class PremiumCoverFrameView(
         val rail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(1f)
-            color = when (style) {
+            color = when (this@PremiumCoverFrameView.style) {
                 "AURORA" -> 0xCC7CFFF2.toInt()
                 "ROYAL" -> 0xDFFFF0C8.toInt()
                 "CORNER" -> accent
