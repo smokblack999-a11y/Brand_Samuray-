@@ -42,8 +42,7 @@ class LauncherActivity : ComponentActivity() {
     private data class QuickIcon(val id:String,val ru:String,val en:String,val tag:String,val kind:DeckDepthIconView.Kind)
     private fun quickIcons() = listOf(
         QuickIcon("ENGINE", "Движок", "Engine", "RUNTIME", DeckDepthIconView.Kind.ENGINE),
-        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE),
-        QuickIcon("STYLE", "Оформление", "Style", "CUSTOMIZE", DeckDepthIconView.Kind.PALETTE)
+        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE)
     )
     private fun quickIconOrder(prefs:android.content.SharedPreferences):List<String> {
         val valid=quickIcons().map{it.id}
@@ -268,7 +267,7 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE")),"STYLE" to (glyph("style")+"  "+s("СТИЛЬ","STYLE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
@@ -381,6 +380,25 @@ class LauncherActivity : ComponentActivity() {
         metrics.addView(metric("TASK QUEUE",tasksCount.toString(),s("Загружено задач","Tasks loaded"),p.accent),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(7)})
         metrics.addView(metric("DEVICE AGENT",if(device.baseUrl.isBlank())"OFF" else "SET",s("Конфигурация","Configuration"),if(device.baseUrl.isBlank())p.muted else p.accent),LinearLayout.LayoutParams(0,-2,1f))
         content.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
+
+        // Appearance is a dedicated destination, not a persistent bottom-navigation tab.
+        val appearance=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(15),dp(13),dp(15),dp(13))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(20).toFloat()
+                setStroke(dp(1),p.accent)
+            }
+            setOnClickListener{page="STYLE";render()}
+        }
+        appearance.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(58),dp(58)).apply{marginEnd=dp(14)})
+        val appearanceLabels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        appearanceLabels.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),12f,p.text,true))
+        appearanceLabels.addView(txt(s("Цвета · шрифты · иконки · обложка","Colors · type · icons · cover"),10f,p.muted).apply{setPadding(0,dp(4),0,0)})
+        appearance.addView(appearanceLabels,LinearLayout.LayoutParams(0,-2,1f))
+        appearance.addView(txt("↗",20f,p.accent,true))
+        content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
 
         content.addView(txt(s("БЫСТРЫЙ ДОСТУП","QUICK ACCESS"),10f,p.accent,true).apply{setPadding(0,0,0,dp(9))})
         fun shortcut(kind:DeckDepthIconView.Kind,title:String,tag:String,size:Int,action:()->Unit):View{
