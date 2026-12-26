@@ -35,7 +35,7 @@ test("canonical JSON rejects cycles, non-finite numbers and lone surrogates", ()
   const cyclic = {}; cyclic.self = cyclic;
   assert.throws(() => canonicalize(cyclic), /DPP_CANONICAL_CYCLE/);
   assert.throws(() => canonicalize({ value: Infinity }), /DPP_CANONICAL_INVALID_NUMBER/);
-  assert.throws(() => canonicalize("\\ud800"), /DPP_CANONICAL_INVALID_UNICODE/);
+  assert.throws(() => canonicalize(String.fromCharCode(0xd800)), /DPP_CANONICAL_INVALID_UNICODE/);
   const accessor = Object.defineProperty({}, "x", { enumerable: true, get() { throw new Error("executed"); } });
   assert.throws(() => canonicalize(accessor), /DPP_CANONICAL_ACCESSOR/);
 });

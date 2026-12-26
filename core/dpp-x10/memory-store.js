@@ -4,6 +4,7 @@
 function createMemoryDppStore() {
   const rows = new Map();
   return {
+    rows,
     async createPassport({ passport, version }) {
       if (rows.has(passport.passportId)) return { ok: false };
       rows.set(passport.passportId, structuredClone({ passport, versions: [version] }));
