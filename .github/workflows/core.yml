@@ -20,7 +20,23 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: samurai
+          POSTGRES_PASSWORD: samurai_ci_only
+          POSTGRES_DB: samurai_dpp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U samurai -d samurai_dpp_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://samurai:samurai_ci_only@localhost:5432/samurai_dpp_test
     defaults:
       run:
         working-directory: core
@@ -37,6 +53,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install pinned PostgreSQL test driver
+        run: npm install --no-save --package-lock=false pg@8.16.3
 
       - name: Secret pattern scan
         working-directory: .
@@ -65,8 +84,9 @@ jobs:
           node --check dual-ai/store.js
           node --check dual-ai/engine.js
           node --check agent-control.js
+          node --check dpp-x10/postgres-store.js
 
-      - name: Unit tests
+      - name: Unit and PostgreSQL integration tests
         run: npm test
 
   openai-smoke:
