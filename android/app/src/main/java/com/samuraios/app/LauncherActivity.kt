@@ -463,7 +463,7 @@ class LauncherActivity : ComponentActivity() {
         heroActions.addView(button(s("ОБНОВИТЬ","REFRESH")){refresh()},LinearLayout.LayoutParams(dp(112),dp(44)))
         heroBody.addView(heroActions)
         hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
-        hero.addView(View(this).apply{background=premiumCoverFrame(p);isClickable=false;isFocusable=false},FrameLayout.LayoutParams(-1,-1))
+        hero.addView(PremiumCoverFrameView(this, prefs.getString("cover_frame_style","FORGED") ?: "FORGED", prefs.getInt("cover_frame_weight",3), p.accent),FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
 
         content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
