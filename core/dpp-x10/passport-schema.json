@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samurai.invalid/schemas/dpp-passport-v1.json",
+  "title": "SAMURAI DPP Product Snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["product"],
+  "properties": {
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category"],
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": ".*\\S.*" },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": ".*\\S.*" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": ".*\\S.*" },
+        "productionYear": { "type": "integer", "minimum": 1886, "maximum": 2200 },
+        "identifiers": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "value"],
+            "properties": {
+              "type": { "enum": ["manufacturer_serial", "vin", "gtin", "internal"] },
+              "value": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": ".*\\S.*" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
