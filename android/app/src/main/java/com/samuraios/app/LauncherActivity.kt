@@ -372,7 +372,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
-    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x447FFFFFFF),bg(c().raised,c().accent),null);setOnClickListener{playUiSound();fn()};pressFeedback(this)}
+    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44FFFFFF.toInt()),bg(c().raised,c().accent),null);setOnClickListener{playUiSound();fn()};pressFeedback(this)}
     override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onPause(){depthViews.forEach{runCatching{it.onPause()}};super.onPause()}
     override fun onResume(){super.onResume();depthViews.forEach{runCatching{it.onResume()}}}
