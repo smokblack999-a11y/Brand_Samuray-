@@ -91,6 +91,9 @@ function createRollbackWitness({
         typeof receipt.witnessedAt !== "string" || !Number.isFinite(Date.parse(receipt.witnessedAt)) ||
         receipt.keyId !== witnessKeyId || typeof receipt.signature !== "string" ||
         !/^[A-Za-z0-9_-]+$/.test(receipt.signature) || !validHash(receipt.witnessHash) ||
+        receipt.witnessSequence !== receipt.authoritySequence ||
+        (receipt.witnessSequence === 1 ? receipt.previousWitnessHash !== ZERO_HASH :
+          receipt.previousWitnessHash === ZERO_HASH) ||
         !validHash(record.checkpointHash) || record.checkpointHash !== receipt.checkpointHash) {
       fail("ROLLBACK_WITNESS_STORAGE_CORRUPT");
     }
