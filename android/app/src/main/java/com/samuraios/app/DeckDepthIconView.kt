@@ -14,11 +14,11 @@ import kotlin.math.*
  * Geometry is rendered by OpenGL ES 2.0 with perspective, depth, normals,
  * diffuse/specular lighting and real 3D primitives (not Canvas extrusion).
  */
-class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceView(context) {
+class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: String? = null) : GLSurfaceView(context) {
     enum class Kind { HOME, ENGINE, DEVICE, TASKS, SHIELD, MODULES, LOGS, PALETTE }
 
     private val prefs = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
-    private val pack = prefs.getString("icon_pack", "NEON") ?: "NEON"
+    private val pack = packOverride ?: (prefs.getString("icon_pack", "NEON") ?: "NEON")
     private val motion = prefs.getBoolean("icon_3d_motion", false)
     private val glow = prefs.getInt("icon_3d_glow", 72).coerceIn(0, 100) / 100f
     private val depth = prefs.getInt("icon_3d_depth", 75).coerceIn(0, 100) / 100f
