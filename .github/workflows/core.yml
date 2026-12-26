@@ -85,6 +85,7 @@ jobs:
           node --check dual-ai/engine.js
           node --check agent-control.js
           node --check dpp-x10/postgres-store.js
+          node --check dpp-x10/witness-outbox-reconciler.js
 
       - name: Unit and PostgreSQL integration tests
         run: npm test

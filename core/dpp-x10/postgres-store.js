@@ -71,6 +71,29 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
   const table = name => `"${schema}"."${name}"`;
   const passports = table("passports");
   const versions = table("passport_versions");
+  const outbox = table("witness_outbox");
+
+  async function enqueueWitnessEvent(client, version) {
+    const eventId = `${version.passportId}#${version.version}`;
+    const payload = {
+      schema: "samurai-dpp-witness-event/v1",
+      eventId,
+      passportId: version.passportId,
+      passportVersion: version.version,
+      contentHash: version.contentHash,
+      previousContentHash: version.previousVersionHash,
+      createdAt: version.createdAt
+    };
+    await client.query(
+      `INSERT INTO ${outbox}
+       (event_id, passport_id, passport_version, content_hash, previous_content_hash, payload)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [eventId, version.passportId, version.version, version.contentHash,
+        version.previousVersionHash, JSON.stringify(payload)]
+    );
+  }
+
+
 
   async function withClient(work) {
     const client = await pool.connect();
@@ -96,6 +119,7 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
             [version.passportId, version.version, version.previousVersionHash,
               version.contentHash, version.actorId, version.createdAt, JSON.stringify(version.snapshot)]
           );
+          await enqueueWitnessEvent(client, version);
           await client.query("COMMIT");
           return { ok: true };
         } catch (error) {
@@ -184,6 +208,7 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
             await client.query("ROLLBACK");
             return { ok: false };
           }
+          await enqueueWitnessEvent(client, version);
           await client.query("COMMIT");
           return { ok: true };
         } catch (error) {
@@ -197,7 +222,111 @@ function createPostgresDppStore({ pool, schema = "samurai_dpp" } = {}) {
     }
   }
 
-  return Object.freeze({ createPassport, getPassport, appendVersion });
+  async function claimWitnessEvents({ limit = 20, leaseMs = 30000 } = {}) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+        !Number.isSafeInteger(leaseMs) || leaseMs < 1000 || leaseMs > 300000) {
+      fail("DPP_WITNESS_CLAIM_OPTIONS_INVALID");
+    }
+    return withClient(async client => {
+      await client.query("BEGIN");
+      try {
+        const result = await client.query(
+          `WITH picked AS (
+             SELECT event_id FROM ${outbox}
+              WHERE available_at <= now()
+                AND (status = 'PENDING' OR (status = 'PROCESSING' AND lease_until < now()))
+              ORDER BY created_at, event_id
+              LIMIT $1
+              FOR UPDATE SKIP LOCKED
+           )
+           UPDATE ${outbox} AS event
+              SET status = 'PROCESSING', attempts = event.attempts + 1,
+                  lease_until = now() + ($2::bigint * interval '1 millisecond'),
+                  updated_at = now()
+             FROM picked
+            WHERE event.event_id = picked.event_id
+           RETURNING event.event_id, event.payload, event.content_hash,
+                     event.previous_content_hash, event.attempts, event.lease_until`,
+          [limit, leaseMs]
+        );
+        await client.query("COMMIT");
+        return result.rows.map(row => ({
+          eventId: row.event_id,
+          payload: row.payload,
+          contentHash: String(row.content_hash).trim(),
+          previousContentHash: String(row.previous_content_hash).trim(),
+          attempts: Number(row.attempts),
+          leaseUntil: toIso(row.lease_until)
+        }));
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async function finishWitnessEvent({ eventId, status, receipt = null, errorCode = null } = {}) {
+    if (typeof eventId !== "string" || !eventId ||
+        !["ANCHORED", "CONFLICT", "ROLLBACK_DETECTED", "PENDING"].includes(status) ||
+        (receipt !== null && (!receipt || typeof receipt !== "object" || Array.isArray(receipt))) ||
+        (errorCode !== null && (typeof errorCode !== "string" || !/^[A-Z0-9_]{1,96}$/.test(errorCode)))) {
+      fail("DPP_WITNESS_FINISH_INVALID");
+    }
+    if (status === "ANCHORED" && !receipt) fail("DPP_WITNESS_RECEIPT_REQUIRED");
+    const result = await pool.query(
+      `UPDATE ${outbox}
+          SET status = $2, witness_receipt = $3::jsonb, last_error_code = $4,
+              lease_until = NULL, available_at = CASE WHEN $2 = 'PENDING'
+                THEN now() + interval '5 seconds' ELSE available_at END,
+              updated_at = now()
+        WHERE event_id = $1 AND status = 'PROCESSING'`,
+      [eventId, status, receipt === null ? null : JSON.stringify(receipt), errorCode]
+    );
+    return result.rowCount === 1;
+  }
+
+  async function getWitnessEvent(eventId) {
+    if (typeof eventId !== "string" || !eventId) fail("DPP_WITNESS_EVENT_ID_INVALID");
+    const result = await pool.query(
+      `SELECT event_id, passport_id, passport_version, content_hash, status,
+              attempts, witness_receipt, last_error_code, created_at, updated_at
+         FROM ${outbox} WHERE event_id = $1`,
+      [eventId]
+    );
+    if (result.rowCount === 0) return null;
+    const row = result.rows[0];
+    return {
+      eventId: row.event_id,
+      passportId: row.passport_id,
+      passportVersion: Number(row.passport_version),
+      contentHash: String(row.content_hash).trim(),
+      status: row.status,
+      attempts: Number(row.attempts),
+      witnessReceipt: row.witness_receipt,
+      lastErrorCode: row.last_error_code,
+      createdAt: toIso(row.created_at),
+      updatedAt: toIso(row.updated_at)
+    };
+  }
+
+  async function listWitnessEvents({ passportId, limit = 100 } = {}) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) fail("DPP_WITNESS_LIST_OPTIONS_INVALID");
+    const result = await pool.query(
+      `SELECT event_id FROM ${outbox}
+        WHERE ($1::text IS NULL OR passport_id = $1)
+        ORDER BY passport_version ASC, created_at ASC
+        LIMIT $2`,
+      [passportId ?? null, limit]
+    );
+    const events = [];
+    for (const row of result.rows) events.push(await getWitnessEvent(row.event_id));
+    return events;
+  }
+
+  return Object.freeze({
+    createPassport, getPassport, appendVersion,
+    claimWitnessEvents, finishWitnessEvent, getWitnessEvent, listWitnessEvents
+  });
 }
 
 module.exports = { createPostgresDppStore };
