@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "test": "node --test *.test.js test/*.test.js dpp-x10/test/*.test.js",
     "verify-config": "node scripts/verify-config.js",
     "set-webhook": "node scripts/set-webhook.js"
   },

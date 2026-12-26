@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:samurai:dpp:schema:product-snapshot:v1",
+  "title": "SAMURAI DPP Product Snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "product"],
+  "properties": {
+    "schema": { "const": "samurai-dpp-product-snapshot/v1" },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category"],
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": ".*\\S.*" },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": ".*\\S.*" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": ".*\\S.*" },
+        "productionYear": { "type": "integer", "minimum": 1886, "maximum": 2200 },
+        "identifiers": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "value"],
+            "properties": {
+              "type": { "enum": ["manufacturer_serial", "vin", "gtin", "internal"] },
+              "value": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": ".*\\S.*" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
