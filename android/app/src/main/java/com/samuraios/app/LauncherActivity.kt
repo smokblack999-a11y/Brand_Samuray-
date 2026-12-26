@@ -442,7 +442,7 @@ class LauncherActivity : ComponentActivity() {
         val tabs=listOf(
             Triple("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),
             Triple("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),
-            Triple("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),
+            Triple("DEVICE",s("УСТР.","DEVICE"),DeckDepthIconView.Kind.DEVICE),
             Triple("STYLE",s("ДИЗАЙН","STYLE"),DeckDepthIconView.Kind.PALETTE),
             Triple("PRO","PRO",DeckDepthIconView.Kind.MODULES)
         )
