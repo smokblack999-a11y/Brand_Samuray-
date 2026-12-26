@@ -281,6 +281,23 @@ class LauncherActivity : ComponentActivity() {
     }
     private fun s(ru:String,en:String)=if(getSharedPreferences("samurai_launcher",0).getString("language","RU")=="RU")ru else en
     private fun dp(v:Int)= (v*resources.displayMetrics.density).toInt()
+    private fun pressFeedback(view:View){
+        view.setOnTouchListener{v,event->
+            when(event.actionMasked){
+                android.view.MotionEvent.ACTION_DOWN->{
+                    v.animate().cancel()
+                    v.animate().scaleX(0.975f).scaleY(0.975f).setDuration(85).start()
+                    v.elevation=dp(5).toFloat()
+                }
+                android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL->{
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(170)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
+                    v.elevation=dp(1).toFloat()
+                }
+            }
+            false
+        }
+    }
     private fun bg(color:Int,stroke:Int=Color.TRANSPARENT)=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{cornerRadius=dp(17).toFloat();setStroke(dp(1),stroke)}
     private fun typefaceFor(family:String):Typeface {
         val bundled = when(family) {
@@ -355,7 +372,7 @@ class LauncherActivity : ComponentActivity() {
         content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
-    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{playUiSound();fn()}}
+    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x447FFFFFFF),bg(c().raised,c().accent),null);setOnClickListener{playUiSound();fn()};pressFeedback(this)}
     override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
     override fun onPause(){depthViews.forEach{runCatching{it.onPause()}};super.onPause()}
     override fun onResume(){super.onResume();depthViews.forEach{runCatching{it.onResume()}}}
@@ -392,6 +409,7 @@ class LauncherActivity : ComponentActivity() {
                     setStroke(dp(1),if(selected)p.accent else 0x334A7180)
                 }
                 setOnClickListener{playUiSound("NAV");page=tab;render()}
+                pressFeedback(this)
                 addView(depthIcon(kind),LinearLayout.LayoutParams(dp(30),dp(30)))
                 addView(txt(label,8f,if(selected)p.accent else p.muted,true).apply{gravity=Gravity.CENTER})
             }
@@ -400,6 +418,8 @@ class LauncherActivity : ComponentActivity() {
         nav.addView(navItem("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
         nav.addView(navItem("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(0,dp(58),1f))
         root.addView(nav);setContentView(root)
+        root.alpha=0f
+        root.animate().alpha(1f).setDuration(180).start()
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
@@ -437,6 +457,7 @@ class LauncherActivity : ComponentActivity() {
                 setStroke(dp(1),0x334A7180)
             }
             if(fn!=null)setOnClickListener{playUiSound("NAV");fn()}
+            pressFeedback(this)
         }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         row.addView(depthIcon(semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
