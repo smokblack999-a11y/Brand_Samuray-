@@ -399,6 +399,30 @@ function gateError(decision) {
   return error;
 }
 
+function recordDispatchIntent(jobId, action, target, step = null) {
+  const operationId = crypto.randomUUID();
+  executionJournal.append({
+    jobId,
+    type: "DISPATCH_INTENT_RECORDED",
+    details: {
+      operationId,
+      action,
+      step,
+      targetDigest: crypto.createHash("sha256").update(String(target)).digest("hex")
+    }
+  });
+  return operationId;
+}
+
+function recordActionResult(jobId, operationId, action, step = null) {
+  executionJournal.append({
+    jobId,
+    type: "ACTION_RESULT_RECORDED",
+    details: { operationId, action, step, outcome: "returned" }
+  });
+}
+
+
 async function runJob(job, task, signal = null) {
   if (!job.admissionContext) {
     throw Object.assign(new Error("RECOVERY_ADMISSION_CONTEXT_REQUIRED"), { code: "RECOVERY_ADMISSION_CONTEXT_REQUIRED" });
@@ -428,9 +452,9 @@ async function runJob(job, task, signal = null) {
     });
     const page = await context.newPage();
     const journal = [];
-    executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "navigate", targetDigest: crypto.createHash("sha256").update(task.url).digest("hex") } });
+    const initialNavigationId = recordDispatchIntent(job.id, "navigate", task.url);
     await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "navigate", outcome: "returned" } });
+    recordActionResult(job.id, initialNavigationId, "navigate");
     const initialUrl = inspectResult(page.url());
     if (!initialUrl.allowed) throw gateError(initialUrl);
     journal.push({ action: "navigate", url: initialUrl.value, at: new Date().toISOString() });
@@ -438,9 +462,9 @@ async function runJob(job, task, signal = null) {
       if (step.action === "navigate") {
         const next = new URL(step.value, page.url());
         if (!(await isAllowedHost(next.toString(), task.allowedHosts))) throw new Error("NAVIGATION_OUTSIDE_ALLOWED_HOSTS");
-        executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "navigate", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(next.toString()).digest("hex") } });
+        const operationId = recordDispatchIntent(job.id, "navigate", next.toString(), task.steps.indexOf(step));
         await page.goto(next.toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
-        executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "navigate", step: task.steps.indexOf(step), outcome: "returned" } });
+        recordActionResult(job.id, operationId, "navigate", task.steps.indexOf(step));
       } else {
         const locator = page.locator(step.target).first();
         const element = await locator.evaluate(el => ({
@@ -454,13 +478,13 @@ async function runJob(job, task, signal = null) {
         const decision = inspectAction({ action: step.action, target: step.target, element, taskIntent: task.intent });
         if (!decision.allowed) throw gateError(decision);
         if (step.action === "fill") {
-          executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "fill", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(String(step.target)).digest("hex") } });
+          const operationId = recordDispatchIntent(job.id, "fill", step.target, task.steps.indexOf(step));
           await locator.fill(String(step.value ?? ""));
-          executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "fill", step: task.steps.indexOf(step), outcome: "returned" } });
+          recordActionResult(job.id, operationId, "fill", task.steps.indexOf(step));
         } else if (step.action === "click") {
-          executionJournal.append({ jobId: job.id, type: "DISPATCH_INTENT_RECORDED", details: { action: "click", step: task.steps.indexOf(step), targetDigest: crypto.createHash("sha256").update(String(step.target)).digest("hex") } });
+          const operationId = recordDispatchIntent(job.id, "click", step.target, task.steps.indexOf(step));
           await locator.click({ timeout: 10000 });
-          executionJournal.append({ jobId: job.id, type: "ACTION_RESULT_RECORDED", details: { action: "click", step: task.steps.indexOf(step), outcome: "returned" } });
+          recordActionResult(job.id, operationId, "click", task.steps.indexOf(step));
         } else if (step.action === "read") {
           const raw = await locator.innerText({ timeout: 10000 });
           const result = inspectResult(raw);
