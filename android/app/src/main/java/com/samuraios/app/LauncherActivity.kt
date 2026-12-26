@@ -770,6 +770,71 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("← НАЗАД НА ГЛАВНУЮ","← BACK TO HOME")){page="HOME";render()},LinearLayout.LayoutParams(-1,dp(46)))
     }
 
+    private fun icon3dSettings(){
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val p=c()
+        val panel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(12),dp(14),dp(12))
+            background=bg(p.panel,p.raised)
+        }
+        val motion=CheckBox(this).apply{
+            text=s("ЖИВОЕ ВРАЩЕНИЕ 3D","LIVE 3D ROTATION")
+            setTextColor(p.text)
+            typeface=Typeface.create(selectedTypeface(),Typeface.BOLD)
+            buttonTintList=android.content.res.ColorStateList.valueOf(p.accent)
+            isChecked=prefs.getBoolean("icon_3d_motion",false)
+            setOnCheckedChangeListener{_,checked->
+                prefs.edit().putBoolean("icon_3d_motion",checked).apply()
+                render()
+            }
+        }
+        panel.addView(motion)
+        panel.addView(txt(s("Анимация повышает нагрузку на графику и расход батареи. По умолчанию выключена.","Animation increases GPU load and battery use. Off by default."),10f,p.muted))
+        fun addTuning(key:String,title:String,default:Int){
+            val label=txt("",10f,p.accent,true)
+            val bar=SeekBar(this).apply{
+                max=100
+                progress=prefs.getInt(key,default).coerceIn(0,100)
+                progressTintList=android.content.res.ColorStateList.valueOf(p.accent)
+                thumbTintList=android.content.res.ColorStateList.valueOf(p.accent)
+            }
+            fun update(){label.text="$title: ${bar.progress}%"}
+            update()
+            bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(seekBar:SeekBar?,value:Int,fromUser:Boolean){update()}
+                override fun onStartTrackingTouch(seekBar:SeekBar?){}
+                override fun onStopTrackingTouch(seekBar:SeekBar?){
+                    prefs.edit().putInt(key,bar.progress).apply()
+                    render()
+                }
+            })
+            panel.addView(label,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(9)})
+            panel.addView(bar)
+        }
+        addTuning("icon_3d_glow",s("СВЕЧЕНИЕ И КОНТРОВЫЙ СВЕТ","RIM LIGHT / GLOW"),72)
+        addTuning("icon_3d_depth",s("ГЛУБИНА ОБЪЁМА","3D DEPTH"),75)
+        panel.addView(button(s("МАТЕРИАЛ 3D · ВЫБРАТЬ","3D MATERIAL · SELECT")){
+            val values=listOf("TITANIUM","OBSIDIAN","GLASS")
+            val labels=listOf(
+                s("Титан · холодный полированный металл","Titanium · polished cool metal"),
+                s("Обсидиан · тёмный глянцевый сплав","Obsidian · dark glossy alloy"),
+                s("Стекло · мягкие отражения","Glass · soft reflections")
+            )
+            val current=prefs.getString("icon_3d_material","TITANIUM")
+            AlertDialog.Builder(this)
+                .setTitle(s("МАТЕРИАЛ ОБЪЁМНЫХ ИКОНОК","3D ICON MATERIAL"))
+                .setSingleChoiceItems(labels.toTypedArray(),values.indexOf(current).coerceAtLeast(0)){dialog,which->
+                    prefs.edit().putString("icon_3d_material",values[which]).apply()
+                    dialog.dismiss()
+                    render()
+                }
+                .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+                .show()
+        },LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(10)})
+        content.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+    }
+
     private fun stylePage(){
         val p=c()
         val prefs=getSharedPreferences("samurai_launcher",0)
@@ -857,6 +922,8 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
+        heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
+        icon3dSettings()
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         heading("FRAME / MATERIAL",s("РАМКА И МАТЕРИАЛ","FRAME & MATERIAL"),s("Выбери форму рамки и настрой её толщину. Изменения применяются к обложке и верхнему блоку.","Choose a frame design and adjust its thickness. Applies to the cover and hero panel."))
         val framePreview=FrameLayout(this).apply{
