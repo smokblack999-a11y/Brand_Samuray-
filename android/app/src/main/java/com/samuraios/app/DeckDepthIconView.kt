@@ -24,10 +24,31 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt(); setShadowLayer(9f, 2f, 6f, 0xAA000000.toInt()) }
     private val accent = when (iconPack) {
-        "SAMURAI" -> Color.rgb(255, 75, 64)
-        "MINIMAL" -> Color.rgb(190, 207, 222)
+        "SAMURAI" -> when(kind) {
+            Kind.ENGINE -> Color.rgb(255, 111, 61)
+            Kind.DEVICE -> Color.rgb(255, 190, 74)
+            Kind.SHIELD -> Color.rgb(255, 79, 91)
+            Kind.PALETTE -> Color.rgb(255, 120, 190)
+            else -> Color.rgb(255, 75, 64)
+        }
+        "MINIMAL" -> when(kind) {
+            Kind.ENGINE -> Color.rgb(128, 190, 220)
+            Kind.DEVICE -> Color.rgb(170, 190, 210)
+            Kind.SHIELD -> Color.rgb(150, 205, 190)
+            Kind.PALETTE -> Color.rgb(195, 175, 220)
+            else -> Color.rgb(190, 207, 222)
+        }
         "MONO" -> Color.rgb(220, 225, 232)
-        else -> Color.rgb(66, 220, 205)
+        else -> when(kind) {
+            Kind.HOME -> Color.rgb(255, 190, 76)
+            Kind.ENGINE -> Color.rgb(58, 224, 204)
+            Kind.DEVICE -> Color.rgb(85, 165, 255)
+            Kind.TASKS -> Color.rgb(111, 226, 142)
+            Kind.SHIELD -> Color.rgb(91, 164, 255)
+            Kind.MODULES -> Color.rgb(180, 126, 255)
+            Kind.LOGS -> Color.rgb(255, 166, 83)
+            Kind.PALETTE -> Color.rgb(255, 102, 190)
+        }
     }
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null); contentDescription = kind.name.lowercase() }
@@ -92,16 +113,35 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
             canvas.drawCircle(50f,50f,9f,innerPaint())
             canvas.drawCircle(50f,50f,4f,highlightPaint())
         } else {
+            // Offset extrusion creates a visible side wall beneath the illuminated face.
+            val sideWall = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = when(iconPack) {
+                    "SAMURAI" -> 0xFF32101B.toInt()
+                    "MINIMAL" -> 0xFF344656.toInt()
+                    "MONO" -> 0xFF252B34.toInt()
+                    else -> 0xFF061421.toInt()
+                }
+                setShadowLayer(5f, 1f, 3f, 0xCC000000.toInt())
+            }
+            canvas.save()
+            canvas.translate(0f,5f)
+            canvas.drawPath(p,sideWall)
+            canvas.restore()
             canvas.drawPath(p, shadow)
             canvas.drawPath(p, metalPaint())
-            canvas.drawPath(p, edge.apply { color=0xFFB8FFF5.toInt(); strokeWidth=2.0f })
+            canvas.drawPath(p, edge.apply { color=0xDFFFFFFF.toInt(); strokeWidth=2.0f })
             val bevel = Path(p)
             canvas.save()
             canvas.translate(-3f,-4f)
             canvas.drawPath(bevel, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style=Paint.Style.STROKE; strokeWidth=1.3f; color=0x99FFFFFF.toInt()
+                style=Paint.Style.STROKE; strokeWidth=1.3f; color=0xCCFFFFFF.toInt()
             })
             canvas.restore()
+            // Small specular glint gives the material a polished, curved highlight.
+            canvas.drawOval(RectF(27f,18f,49f,24f),Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=0x66FFFFFF
+                setShadowLayer(4f,0f,0f,0x99FFFFFF.toInt())
+            })
         }
         drawPackSignature(canvas)
         canvas.restoreToCount(save)
@@ -159,13 +199,23 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : View(context
     }
 
     private fun metalPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val shadowTone = when(kind) {
+            Kind.HOME -> 0xFF70451D.toInt()
+            Kind.ENGINE -> 0xFF145B5C.toInt()
+            Kind.DEVICE -> 0xFF173F78.toInt()
+            Kind.TASKS -> 0xFF205A38.toInt()
+            Kind.SHIELD -> 0xFF203F79.toInt()
+            Kind.MODULES -> 0xFF4B2879.toInt()
+            Kind.LOGS -> 0xFF74401F.toInt()
+            Kind.PALETTE -> 0xFF70234F.toInt()
+        }
         val colors = when (iconPack) {
-            "SAMURAI" -> intArrayOf(0xFFFFE8D8.toInt(), accent, 0xFF8B1E27.toInt(), 0xFF210B16.toInt())
+            "SAMURAI" -> intArrayOf(0xFFFFF0E2.toInt(), accent, 0xFF8B1E27.toInt(), 0xFF210B16.toInt())
             "MINIMAL" -> intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF647789.toInt(), 0xFF172330.toInt())
             "MONO" -> intArrayOf(0xFFFFFFFF.toInt(), accent, 0xFF737B86.toInt(), 0xFF171B22.toInt())
-            else -> intArrayOf(0xFFF0FFFF.toInt(), accent, 0xFF176A78.toInt(), 0xFF071B2C.toInt())
+            else -> intArrayOf(0xFFFFFFFF.toInt(), accent, shadowTone, 0xFF07101F.toInt())
         }
-        shader = LinearGradient(18f,12f,82f,88f,colors,null,Shader.TileMode.CLAMP)
+        shader = LinearGradient(12f,8f,86f,94f,colors,null,Shader.TileMode.CLAMP)
     }
     private fun innerPaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f,15f,0f,85f,0xFF102C43.toInt(),0xFF030B18.toInt(),Shader.TileMode.CLAMP)
