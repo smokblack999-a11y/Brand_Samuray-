@@ -89,9 +89,11 @@ test("witness rejects a fork, sequence gap, and ledger sequence regression", asy
   const { k, witness } = fixture();
   const first = makeCheckpoint(k, 1, ZERO_HASH, 10, "a");
   await witness.attest(first);
-  const fork = makeCheckpoint(k, 2, first.checkpointHash, 11, "c");
-  const gap = makeCheckpoint(k, 3, first.checkpointHash, 20, "b");
-  const regression = makeCheckpoint(k, 2, first.checkpointHash, 10, "d");
+  const accepted = makeCheckpoint(k, 2, first.checkpointHash, 20, "b");
+  await witness.attest(accepted);
+  const fork = makeCheckpoint(k, 2, first.checkpointHash, 21, "c");
+  const gap = makeCheckpoint(k, 4, accepted.checkpointHash, 30, "d");
+  const regression = makeCheckpoint(k, 3, accepted.checkpointHash, 20, "e");
   await assert.rejects(() => witness.attest(fork), { code: "ROLLBACK_WITNESS_SEQUENCE_CONFLICT" });
   await assert.rejects(() => witness.attest(gap), { code: "ROLLBACK_WITNESS_CHAIN_GAP" });
   await assert.rejects(() => witness.attest(regression), { code: "ROLLBACK_WITNESS_CHAIN_GAP" });
