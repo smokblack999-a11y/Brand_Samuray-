@@ -1308,7 +1308,7 @@ class LauncherActivity : ComponentActivity() {
         listOf(0xFF41BEFF.toInt(),0xFF00E6B8.toInt(),0xFFC65CFF.toInt(),0xFFFF4F78.toInt(),0xFFFFB84D.toInt(),0xFFEAF4FF.toInt(),0xFF101827.toInt()).forEach{preset->
             presetRow.addView(View(this).apply{
                 background=GradientDrawable().apply{shape=GradientDrawable.OVAL;setColor(preset);setStroke(dp(1),0x887FBDD8.toInt())}
-                setOnClickListener{Color.colorToHSV(preset,hsv);update()}
+                setOnClickListener{hexInput.clearFocus();Color.colorToHSV(preset,hsv);update()}
                 contentDescription=String.format("#%06X",0xFFFFFF and preset)
             },LinearLayout.LayoutParams(dp(29),dp(29)).apply{marginEnd=dp(7);topMargin=dp(6);bottomMargin=dp(8)})
         }
