@@ -526,7 +526,7 @@ class LauncherActivity : ComponentActivity() {
         frame.addView(body,FrameLayout.LayoutParams(-1,-2))
         frame.addView(View(this).apply{
             background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(p.accent,0x007FBDD8,0x007FBDD8))
-            alpha=0.82f
+            setAlpha(0.82f)
         },FrameLayout.LayoutParams(-1,dp(2),Gravity.TOP))
         if(enabled && strength>0){
             val rail=View(this).apply{
@@ -534,7 +534,7 @@ class LauncherActivity : ComponentActivity() {
                     cornerRadius=dp(railWidth/2).toFloat()
                     setStroke(dp(1),0x667FBDD8)
                 }
-                alpha=(0.35f+strength/154f).coerceIn(0.35f,1f)
+                setAlpha((0.35f+strength/154f).coerceIn(0.35f,1f))
                 elevation=dp(5).toFloat()
             }
             frame.addView(rail,FrameLayout.LayoutParams(dp(railWidth),-1,Gravity.END).apply{
@@ -542,7 +542,7 @@ class LauncherActivity : ComponentActivity() {
             })
             frame.addView(View(this).apply{
                 setBackgroundColor(if(railStyle=="NEON")p.accent else 0x99DCEAF4.toInt())
-                alpha=(strength/150f).coerceIn(0f,0.66f)
+                setAlpha((strength/150f).coerceIn(0f,0.66f))
             },FrameLayout.LayoutParams(dp(1),-1,Gravity.END).apply{topMargin=dp(17);bottomMargin=dp(17);rightMargin=dp(9+railWidth+2)})
         }
         content.addView(frame,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
