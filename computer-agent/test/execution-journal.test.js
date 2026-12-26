@@ -34,8 +34,8 @@ test("detects modified journal records and refuses further append", (t) => {
   record.details = { forged: true };
   fs.writeFileSync(f.file, JSON.stringify(record) + "\n");
   assert.equal(journal.verify().ok, false);
-  assert.throws(() => journal.append({ jobId: "job-2", type: "DISPATCH_INTENT_RECORDED" }),
-    { code: "X11_JOURNAL_RESULT_WITHOUT_INTENT" });
+  assert.throws(() => journal.append({ jobId: "job-2", type: "DISPATCH_INTENT_RECORDED", details: { operationId: "op-tamper" } }),
+    { code: "X11_JOURNAL_INTEGRITY_FAILURE" });
 });
 
 test("fails closed on malformed JSON and abandoned lock", (t) => {
@@ -62,7 +62,7 @@ test("rejects an action result without a preceding matching intent", (t) => {
   const f = fixture(); t.after(() => f.close());
   const journal = createExecutionJournal(f.file);
   assert.throws(() => journal.append({ jobId: "job-orphan", type: "ACTION_RESULT_RECORDED", details: { operationId: "missing" } }),
-    { code: "X11_JOURNAL_INTEGRITY_FAILURE" });
+    { code: "X11_JOURNAL_RESULT_WITHOUT_INTENT" });
 });
 
 test("rejects oversized or malformed events", (t) => {
