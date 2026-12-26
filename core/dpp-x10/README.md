@@ -57,3 +57,17 @@ npm test
 ```
 
 Without `DATABASE_URL`, the live PostgreSQL integration test is skipped. With `DATABASE_URL` and `pg@8.16.3` installed, the integration test runs against that database. Use a disposable test database only: the migration creates the `samurai_dpp` schema and the integration test uses privileged trigger controls to simulate tampering.
+
+## P1.2 — Transactional Witness Outbox
+
+Migration `migrations/002_witness_outbox.sql` adds a durable PostgreSQL outbox. Passport creation and version append insert the corresponding immutable event in the same database transaction as the passport/version rows. Therefore a committed passport version cannot exist without its outbox event in this database, and a rolled-back passport transaction cannot leave a phantom event.
+
+Outbox dispatch uses bounded `FOR UPDATE SKIP LOCKED` claims with leases. Expired PROCESSING leases can be reclaimed after worker failure. Event identity is deterministic (`passportId#version`), and the unique passport/version constraint prevents duplicate event creation. Event identity and payload are protected by a database trigger; delivery status and receipt metadata remain mutable.
+
+The reconciler accepts an injected Witness adapter with three required operations: `inspect({ event })`, `attest({ event })`, and `verifyReceipt(receipt, { event })`. A receipt is recorded as ANCHORED only if the adapter's cryptographic verifier returns exactly `true`. Witness rollback signals become ROLLBACK_DETECTED; divergence or invalid receipts become CONFLICT; transient adapter errors return the event to PENDING. Unknown protocol states fail closed.
+
+### Critical boundary
+
+This is a durable outbox in the DPP PostgreSQL database, not yet an independently durable Witness deployment. The adapter contract is not a verified production adapter for the P0.7.6 witness protocol. No network endpoint, authentication, TLS/mTLS, witness PostgreSQL adapter, independent backup/restore protection, key provisioning, worker process, retry scheduler, or runtime/API integration is included. Until a separately deployed Witness with durable monotonic storage is connected and its receipt verifier is tested against the actual P0.7.6 receipt schema, P1.2 events remain PENDING and the passport must not be represented as externally ANCHORED or VERIFIED.
+
+The outbox cannot by itself prevent rollback of the DPP database. Its value is that, once an independent Witness has durably retained a receipt, a restored older DPP database can be detected during reconciliation. The independent witness must survive a rollback of the DPP database and must not share its backup/restore trust domain.
