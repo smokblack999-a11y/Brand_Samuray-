@@ -42,8 +42,7 @@ class LauncherActivity : ComponentActivity() {
     private data class QuickIcon(val id:String,val ru:String,val en:String,val tag:String,val kind:DeckDepthIconView.Kind)
     private fun quickIcons() = listOf(
         QuickIcon("ENGINE", "Движок", "Engine", "RUNTIME", DeckDepthIconView.Kind.ENGINE),
-        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE),
-        QuickIcon("STYLE", "Оформление", "Style", "CUSTOMIZE", DeckDepthIconView.Kind.PALETTE)
+        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE)
     )
     private fun quickIconOrder(prefs:android.content.SharedPreferences):List<String> {
         val valid=quickIcons().map{it.id}
@@ -268,7 +267,7 @@ class LauncherActivity : ComponentActivity() {
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE")),"STYLE" to (glyph("style")+"  "+s("СТИЛЬ","STYLE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
+        listOf("HOME" to (glyph("home")+"  "+s("ГЛАВНАЯ","HOME")),"ENGINE" to (glyph("engine")+"  "+s("ДВИЖОК","ENGINE")),"DEVICE" to (glyph("device")+"  "+s("УСТРОЙСТВО","DEVICE"))).forEach{(tab,label)->nav.addView(button(label){page=tab;render()},LinearLayout.LayoutParams(0,dp(47),1f).apply{marginEnd=dp(4)})}
         root.addView(nav);setContentView(root)
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
     }
@@ -364,6 +363,29 @@ class LauncherActivity : ComponentActivity() {
         hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
         hero.addView(View(this).apply{background=premiumCoverFrame(p);isClickable=false;isFocusable=false},FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+
+        // Appearance is a standalone launcher destination, not a bottom navigation tab.
+        val appearance=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(15),dp(12),dp(15),dp(12))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
+                cornerRadius=dp(20).toFloat()
+                setStroke(dp(1),p.accent)
+            }
+            setOnClickListener{page="STYLE";render()}
+            isClickable=true
+            isFocusable=true
+            contentDescription=s("Открыть отдельную студию оформления","Open standalone appearance studio")
+        }
+        appearance.addView(DeckDepthIconView(this,DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(62),dp(62)).apply{marginEnd=dp(14)})
+        val appearanceText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        appearanceText.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),9f,p.accent,true))
+        appearanceText.addView(txt(s("Иконки · цвета · материалы · стиль","Icons · colors · materials · style"),14f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        appearanceText.addView(txt(s("Отдельный экран персонализации","Dedicated personalization screen"),10f,p.muted).apply{setPadding(0,dp(3),0,0)})
+        appearance.addView(appearanceText,LinearLayout.LayoutParams(0,-2,1f))
+        appearance.addView(txt("›",27f,p.accent,true))
+        content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(15)})
 
         content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
         val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
