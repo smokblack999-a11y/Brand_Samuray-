@@ -10,9 +10,10 @@ function fakePool() {
       if (sql.includes("ORDER BY authority_sequence DESC")) rows.reverse();
       return { rows };
     }
-    if (sql.includes("SELECT authority_sequence, checkpoint_hash")) {
+    if (sql.includes("SELECT authority_sequence, ledger_sequence, checkpoint_hash")) {
       const a = ledgers.get(v[0]) || [], x = a[a.length - 1];
-      return { rows: x ? [{ authority_sequence: x.authority_sequence, checkpoint_hash: x.checkpoint_hash }] : [] };
+      return { rows: x ? [{ authority_sequence: x.authority_sequence,
+        ledger_sequence: x.ledger_sequence, checkpoint_hash: x.checkpoint_hash }] : [] };
     }
     if (sql.startsWith("INSERT INTO")) {
       const [ledger_id, authority_sequence, ledger_sequence, ledger_head_hash,
