@@ -3,6 +3,8 @@ package com.samuraios.app
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.graphics.Typeface
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
@@ -36,6 +38,22 @@ class LauncherActivity : ComponentActivity() {
     private var health = JSONObject()
     private var tasks = JSONArray()
     private var healthText = "ENGINE NOT CHECKED"
+    private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
+
+    private fun playUiSound(kind:String="CLICK", force:Boolean=false) {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        if(!force && !prefs.getBoolean("sound_fx_enabled",true)) return
+        val volume=prefs.getInt("sound_fx_volume",62).coerceIn(0,100)
+        if(volume==0) return
+        val tone=when(kind) {
+            "NAV" -> ToneGenerator.TONE_PROP_ACK
+            "SUCCESS" -> ToneGenerator.TONE_PROP_PROMPT
+            "ALERT" -> ToneGenerator.TONE_PROP_NACK
+            "BOOT" -> ToneGenerator.TONE_PROP_BEEP2
+            else -> ToneGenerator.TONE_PROP_BEEP
+        }
+        runCatching { soundGenerator.stopTone(); soundGenerator.startTone(tone,(35+volume*0.75f).toInt()) }
+    }
 
     private data class C(val bg:Int,val panel:Int,val raised:Int,val accent:Int,val text:Int,val muted:Int)
 
@@ -330,9 +348,9 @@ class LauncherActivity : ComponentActivity() {
         content.addView(frame,LinearLayout.LayoutParams(-1,dp(148)).apply { bottomMargin=dp(16) })
     }
     private fun txt(s:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);typeface=if(bold)Typeface.create(selectedTypeface(),Typeface.BOLD) else selectedTypeface()}
-    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{fn()}}
+    private fun button(s:String,fn:()->Unit)=Button(this).apply{text=s;textSize=11f;typeface=selectedTypeface();isAllCaps=false;setTextColor(c().text);background=bg(c().raised,c().accent);setOnClickListener{playUiSound();fn()}}
     override fun onCreate(savedInstanceState:Bundle?){installSplashScreen();super.onCreate(savedInstanceState);healthText=s("ДВИЖОК НЕ ПРОВЕРЕН","ENGINE NOT CHECKED");render();refresh()}
-    override fun onDestroy(){io.shutdownNow();super.onDestroy()}
+    override fun onDestroy(){io.shutdownNow();runCatching{soundGenerator.release()};super.onDestroy()}
 
     private fun render(){
         val p=c()
@@ -362,7 +380,7 @@ class LauncherActivity : ComponentActivity() {
                     cornerRadius=dp(13).toFloat()
                     setStroke(dp(1),if(selected)p.accent else 0x334A7180)
                 }
-                setOnClickListener{page=tab;render()}
+                setOnClickListener{playUiSound("NAV");page=tab;render()}
                 addView(DeckDepthIconView(this@LauncherActivity,kind),LinearLayout.LayoutParams(dp(30),dp(30)))
                 addView(txt(label,8f,if(selected)p.accent else p.muted,true).apply{gravity=Gravity.CENTER})
             }
@@ -371,7 +389,7 @@ class LauncherActivity : ComponentActivity() {
         nav.addView(navItem("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
         nav.addView(navItem("DEVICE",s("УСТРОЙСТВО","DEVICE"),DeckDepthIconView.Kind.DEVICE),LinearLayout.LayoutParams(0,dp(58),1f))
         root.addView(nav);setContentView(root)
-        when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();else->homePage()}
+        when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
         val p=c()
@@ -394,6 +412,7 @@ class LauncherActivity : ComponentActivity() {
             t.contains("МОДУЛ") || t.contains("MODULE") -> DeckDepthIconView.Kind.MODULES
             t.contains("ЛОГ") || t.contains("LOG") || t.contains("ЖУРНАЛ") -> DeckDepthIconView.Kind.LOGS
             t.contains("СТИЛ") || t.contains("STYLE") || t.contains("ПАЛИТ") -> DeckDepthIconView.Kind.PALETTE
+            t.contains("PRO") -> DeckDepthIconView.Kind.MODULES
             else -> DeckDepthIconView.Kind.HOME
         }
     }
@@ -406,7 +425,7 @@ class LauncherActivity : ComponentActivity() {
                 cornerRadius=dp(19).toFloat()
                 setStroke(dp(1),0x334A7180)
             }
-            if(fn!=null)setOnClickListener{fn()}
+            if(fn!=null)setOnClickListener{playUiSound("NAV");fn()}
         }
         val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         row.addView(DeckDepthIconView(this,semanticIconKind(title)),LinearLayout.LayoutParams(dp(50),dp(50)).apply{marginEnd=dp(12)})
@@ -490,7 +509,7 @@ class LauncherActivity : ComponentActivity() {
                 gravity=Gravity.CENTER_HORIZONTAL
                 setPadding(dp(8),dp(12),dp(8),dp(11))
                 background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),0x664A7180)}
-                setOnClickListener{action()}
+                setOnClickListener{playUiSound("NAV");action()}
             }
             tile.addView(DeckDepthIconView(this,kind),LinearLayout.LayoutParams(dp(size),dp(size)))
             tile.addView(txt(title,11f,p.text,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(6),0,dp(2))})
@@ -532,6 +551,8 @@ class LauncherActivity : ComponentActivity() {
         appearance.addView(appearanceText,LinearLayout.LayoutParams(0,-2,1f))
         appearance.addView(txt("↗",22f,p.accent,true))
         content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+
+        card("SAMURAI PRO",s("Премиальный центр управления: звуки, системные параметры и быстрый доступ к функциям.","Premium control center: sound effects, system settings and quick access to features."),"PRO CONTROL") { page="PRO";render() }
 
         val voicePanel=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
@@ -694,6 +715,61 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("ОТКРЫТЬ НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ  ↗","OPEN ACCESSIBILITY SETTINGS  ↗")){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},LinearLayout.LayoutParams(-1,dp(48)).apply{bottomMargin=dp(9)})
         content.addView(txt(s("Рекомендация: сначала проверь подключение и доступы. Не включай выполнение команд, пока не проверена безопасность сценариев.","Recommended: verify connectivity and permissions first. Keep command execution disabled until the command flow has been security-tested."),11f,p.muted).apply{setPadding(dp(2),dp(5),dp(2),dp(12))})
     }
+    private fun proPage(){
+        val p=c()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        heading("SAMURAI X10 / PRO CONTROL",s("ПРОФЕССИОНАЛЬНЫЙ ЦЕНТР","PRO CONTROL CENTER"),s("Настройки отклика интерфейса и обзор системы. Без платных функций и скрытых подписок.","Interface response controls and system overview. No paid features or hidden subscriptions."))
+
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(17),dp(17),dp(17))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
+        }
+        hero.addView(txt("X10  /  PRO MODE",10f,p.accent,true))
+        hero.addView(txt("CONTROL WITHOUT NOISE",20f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))})
+        hero.addView(txt(s("Ключевые параметры собраны в одном экране. Все изменения сохраняются локально на устройстве.","Core controls in one screen. Changes are stored locally on this device."),12f,p.muted))
+        content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+
+        heading("AUDIO / FEEDBACK",s("ЗВУКОВОЙ ОТКЛИК","SOUND FEEDBACK"),s("Короткие цифровые сигналы для действий, переключений и статусов.","Short digital cues for actions, navigation and status feedback."))
+        val soundPanel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));background=bg(p.panel,p.raised)}
+        val soundToggle=CheckBox(this).apply{
+            text=s("ДЕРЗКИЕ ЗВУКОВЫЕ ЭФФЕКТЫ","BOLD SOUND EFFECTS")
+            setTextColor(p.text);typeface=Typeface.create(selectedTypeface(),Typeface.BOLD)
+            isChecked=prefs.getBoolean("sound_fx_enabled",true)
+            buttonTintList=android.content.res.ColorStateList.valueOf(p.accent)
+            setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean("sound_fx_enabled",checked).apply();if(checked)playUiSound("SUCCESS",true)}
+        }
+        soundPanel.addView(soundToggle)
+        val volume=prefs.getInt("sound_fx_volume",62).coerceIn(0,100)
+        val volumeLabel=txt("",10f,p.accent,true)
+        val volumeBar=SeekBar(this).apply{max=100;progress=volume;progressTintList=android.content.res.ColorStateList.valueOf(p.accent);thumbTintList=android.content.res.ColorStateList.valueOf(p.accent)}
+        fun updateVolumeLabel(){volumeLabel.text=s("ГРОМКОСТЬ: ${volumeBar.progress}%","EFFECT LEVEL: ${volumeBar.progress}%")}
+        updateVolumeLabel()
+        volumeBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(bar:SeekBar?,value:Int,fromUser:Boolean){updateVolumeLabel()}
+            override fun onStartTrackingTouch(bar:SeekBar?){}
+            override fun onStopTrackingTouch(bar:SeekBar?){prefs.edit().putInt("sound_fx_volume",volumeBar.progress).apply()}
+        })
+        soundPanel.addView(volumeLabel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+        soundPanel.addView(volumeBar)
+        soundPanel.addView(button(s("ПРОСЛУШАТЬ ЭФФЕКТ","TEST SOUND")){playUiSound("BOOT",true)},LinearLayout.LayoutParams(-1,dp(44)).apply{topMargin=dp(8)})
+        content.addView(soundPanel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(15)})
+
+        heading("SYSTEM / SNAPSHOT",s("СОСТОЯНИЕ СИСТЕМЫ","SYSTEM SNAPSHOT"),s("Текущие данные приложения. Статус движка не подменяется визуальной индикацией.","Live app data. Engine status is not replaced with decorative indicators."))
+        fun statusLine(label:String,value:String){
+            val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
+            line.addView(txt(label,10f,p.muted,true),LinearLayout.LayoutParams(0,-2,1f))
+            line.addView(txt(value,11f,p.text,true))
+            content.addView(line,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
+        }
+        statusLine("ENGINE",if(health.optBoolean("ok"))"ONLINE" else "NOT VERIFIED")
+        statusLine("TASK QUEUE",tasks.length().toString())
+        statusLine("AUDIO",if(prefs.getBoolean("sound_fx_enabled",true))"ENABLED" else "MUTED")
+        statusLine("ICON PACK",prefs.getString("icon_pack","NEON") ?: "NEON")
+        content.addView(button(s("ОБНОВИТЬ СИСТЕМНЫЕ ДАННЫЕ","REFRESH SYSTEM DATA")){refresh();playUiSound("SUCCESS")},LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(8);bottomMargin=dp(14)})
+        content.addView(button(s("← НАЗАД НА ГЛАВНУЮ","← BACK TO HOME")){page="HOME";render()},LinearLayout.LayoutParams(-1,dp(46)))
+    }
+
     private fun stylePage(){
         val p=c()
         val prefs=getSharedPreferences("samurai_launcher",0)
