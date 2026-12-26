@@ -115,12 +115,14 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     vec3 h = normalize(l+v);
                     float specPower = mix(18.0,72.0,uMetal);
                     float spec = pow(max(dot(n,h),0.0),specPower);
-                    float rim = pow(1.0-max(dot(n,v),0.0),3.0);
-                    float ambient = mix(0.20,0.34,uMetal);
-                    vec3 base = uColor.rgb * (ambient + 0.70*diff);
+                    float rim = pow(1.0-max(dot(n,v),0.0),2.35);
+                    float edge = pow(1.0-max(dot(n,v),0.0),5.0);
+                    float ambient = mix(0.16,0.30,uMetal);
+                    vec3 base = uColor.rgb * (ambient + 0.76*diff);
                     vec3 metalFlash = mix(vec3(0.82,0.91,1.0),uColor.rgb,0.34);
-                    vec3 result = base + metalFlash*(0.18+0.62*uMetal)*spec
-                                  + uColor.rgb*(0.06+0.34*uGlow)*rim;
+                    vec3 result = base + metalFlash*(0.22+0.72*uMetal)*spec
+                                  + uColor.rgb*(0.08+0.46*uGlow)*rim
+                                  + mix(vec3(0.24,0.55,0.72),uColor.rgb,0.62)*(0.12+0.42*uGlow)*edge;
                     gl_FragColor = vec4(result,uColor.a);
                 }
             """.trimIndent()
@@ -182,23 +184,36 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     box(-0.43f,0.34f,0f,0.16f,0.82f,0.62f,accent,0f,0f,-39f)
                     box(0.43f,0.34f,0f,0.16f,0.82f,0.62f,accent,0f,0f,39f)
                     box(0f,-0.39f,0.32f,0.27f,0.43f,0.08f,rgb(15,34,55))
+                    box(0f,-0.03f,0.35f,0.56f,0.035f,0.025f,rgb(230,245,255))
+                    box(-0.48f,-0.18f,0.34f,0.035f,0.40f,0.035f,rgb(230,245,255))
+                    box(0.48f,-0.18f,0.34f,0.035f,0.40f,0.035f,rgb(230,245,255))
                     sphere(0.17f,-0.25f,0.39f,0.035f,rgb(235,248,255))
+                    sphere(-0.69f,-0.42f,0.08f,0.075f,rgb(20,48,67))
+                    sphere(0.69f,-0.42f,0.08f,0.075f,rgb(20,48,67))
                 }
                 Kind.ENGINE -> {
-                    torus(0f,0f,0f,0.57f,0.14f,accent)
+                    torus(0f,0f,0f,0.63f,0.12f,rgb(145,177,201))
+                    torus(0f,0f,0.10f,0.48f,0.075f,accent)
                     for(i in 0 until 8) {
                         val a=i*PI/4
-                        box(cos(a).toFloat()*0.59f,sin(a).toFloat()*0.59f,0f,0.15f,0.21f,0.18f,accent,0f,0f,(i*45).toFloat())
+                        box(cos(a).toFloat()*0.57f,sin(a).toFloat()*0.57f,0.02f,0.12f,0.25f,0.15f,accent,0f,0f,(i*45+22).toFloat())
+                        sphere(cos(a).toFloat()*0.72f,sin(a).toFloat()*0.72f,0.05f,0.045f,rgb(225,242,255))
                     }
-                    cylinder(0f,0f,0.10f,0.31f,0.22f,rgb(20,48,67))
-                    sphere(0f,0f,0.34f,0.19f,accent)
-                    sphere(0f,0f,0.49f,0.075f,rgb(245,252,255))
+                    cylinder(0f,0f,0.10f,0.34f,0.23f,rgb(20,48,67))
+                    cylinder(0f,0f,0.31f,0.22f,0.12f,rgb(105,139,164))
+                    sphere(0f,0f,0.43f,0.16f,accent)
+                    sphere(0f,0f,0.57f,0.065f,rgb(245,252,255))
                 }
                 Kind.DEVICE -> {
-                    box(0f,0f,0f,0.70f,1.18f,0.20f,rgb(115,145,175))
+                    box(0f,0f,0f,0.70f,1.18f,0.20f,rgb(150,177,198))
                     box(0f,0.02f,0.125f,0.58f,0.99f,0.045f,rgb(8,23,40))
                     box(0f,0.35f,0.16f,0.36f,0.035f,0.018f,accent)
                     for(i in 0..2) box(-0.05f,-0.02f-i*0.17f,0.16f,0.35f-i*0.035f,0.035f,0.018f,rgb(205,226,242))
+                    sphere(0f,0.48f,0.19f,0.055f,accent)
+                    sphere(0f,0.48f,0.245f,0.025f,rgb(235,249,255))
+                    box(0f,-0.49f,0.18f,0.18f,0.018f,0.018f,rgb(140,173,199))
+                    box(-0.73f,0.27f,0f,0.055f,0.20f,0.12f,accent)
+                    box(-0.73f,-0.04f,0f,0.055f,0.12f,0.12f,rgb(145,177,201))
                     sphere(0f,-0.53f,0.15f,0.045f,rgb(225,245,255))
                 }
                 Kind.TASKS -> {
@@ -207,26 +222,36 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     for(i in 0..2) {
                         val y=0.34f-i*0.32f
                         box(-0.25f,y,0.18f,0.12f,0.12f,0.035f,accent)
+                        box(-0.25f,y,0.215f,0.025f,0.065f,0.018f,rgb(245,252,255),0f,0f,-42f)
+                        box(-0.21f,y-0.025f,0.22f,0.025f,0.09f,0.018f,rgb(245,252,255),0f,0f,42f)
                         box(0.18f,y,0.18f,0.48f,0.045f,0.025f,rgb(225,240,250))
+                        box(0.18f,y-0.075f,0.18f,0.34f,0.018f,0.018f,rgb(94,135,166))
                     }
                 }
                 Kind.SHIELD -> {
+                    shieldMesh(rgb(111,151,190))
                     shieldMesh(accent)
-                    box(0f,-0.05f,0.18f,0.11f,0.47f,0.06f,rgb(235,250,255),0f,0f,-42f)
-                    box(0.16f,-0.20f,0.19f,0.11f,0.31f,0.06f,rgb(235,250,255),0f,0f,42f)
+                    box(0f,-0.05f,0.205f,0.10f,0.49f,0.055f,rgb(245,252,255),0f,0f,-42f)
+                    box(0.16f,-0.20f,0.215f,0.10f,0.32f,0.055f,rgb(245,252,255),0f,0f,42f)
+                    sphere(0f,0.45f,0.20f,0.055f,rgb(245,252,255))
                 }
                 Kind.MODULES -> {
-                    box(-0.27f,0.27f,0f,0.58f,0.58f,0.42f,accent)
-                    box(0.31f,-0.29f,0.04f,0.58f,0.58f,0.42f,accent)
+                    box(-0.27f,0.27f,0f,0.62f,0.62f,0.46f,accent)
+                    box(0.31f,-0.29f,0.04f,0.62f,0.62f,0.46f,accent)
                     box(0.31f,0.32f,-0.04f,0.34f,0.34f,0.28f,rgb(30,57,82))
                     box(-0.30f,-0.31f,-0.04f,0.34f,0.34f,0.28f,rgb(30,57,82))
+                    box(-0.27f,0.27f,0.25f,0.29f,0.045f,0.025f,rgb(240,250,255))
+                    box(0.31f,-0.29f,0.29f,0.29f,0.045f,0.025f,rgb(240,250,255))
+                    cylinder(0.0f,0.0f,0.12f,0.15f,0.24f,rgb(140,174,203))
                 }
                 Kind.LOGS -> {
                     box(0f,0f,0f,1.0f,1.22f,0.20f,rgb(34,58,79))
+                    box(0f,0.49f,0.13f,0.70f,0.035f,0.025f,accent)
                     for(i in 0..3) {
-                        val y=0.39f-i*0.25f
+                        val y=0.28f-i*0.25f
                         sphere(-0.34f,y,0.15f,0.055f,accent)
                         box(0.12f,y,0.15f,0.43f-i*0.04f,0.045f,0.035f,rgb(221,237,248))
+                        box(0.12f,y-0.07f,0.15f,0.27f-i*0.025f,0.018f,0.025f,rgb(104,143,172))
                     }
                 }
                 Kind.PALETTE -> {
@@ -234,7 +259,8 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
                     sphere(0.20f,0.32f,0.02f,0.30f,rgb(255,198,74))
                     sphere(-0.30f,-0.25f,0.02f,0.29f,rgb(83,220,151))
                     sphere(0.22f,-0.23f,0.03f,0.31f,rgb(77,177,255))
-                    torus(0f,0f,0.13f,0.48f,0.08f,accent)
+                    sphere(0f,0f,0.16f,0.16f,rgb(18,38,60))
+                    torus(0f,0f,0.18f,0.52f,0.045f,accent)
                 }
             }
         }
@@ -254,7 +280,11 @@ class DeckDepthIconView(context: Context, private val kind: Kind) : GLSurfaceVie
             drawMesh(Cylinder.data,Cylinder.buffer,c,local)
         }
         private fun torus(x:Float,y:Float,z:Float,r:Float,t:Float,c:FloatArray) {
-            val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,t*5f,r)
+            val local=FloatArray(16)
+            Matrix.setIdentityM(local,0)
+            Matrix.translateM(local,0,x,y,z)
+            Matrix.rotateM(local,0,90f,1f,0f,0f)
+            Matrix.scaleM(local,0,r,t*5f,r)
             drawMesh(Torus.data,Torus.buffer,c,local)
         }
         private fun shieldMesh(c:FloatArray) {
