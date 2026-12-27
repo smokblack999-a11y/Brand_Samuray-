@@ -21,6 +21,21 @@ Interrupted in-flight work is moved to `RECOVERY_REQUIRED`. Unknown in-flight to
 - Recovery classification after process restart.
 - No arbitrary shell, filesystem, network, app-control, payment, or account operations.
 
+## X11 opt-in execution coordination
+
+`createEngine` can accept an injected `executionCoordinator` and `executionCoordinationEnabled: true` option. The default is disabled. The runtime continues to enforce the existing `READ_ONLY` tool policy; this flag does not authorize write-capable tools.
+
+A registered read-only tool may declare a bounded `resourceBudget` contract:
+
+- `budgetKey`, positive integer `amount`, and `unit` identify the NEXUS reservation.
+- `measureUsage(output, input)` must return a non-negative safe integer. The runtime does not estimate or invent usage.
+- At most one budgeted step is accepted per task in this integration slice because the current coordinator binds one reservation to the task metadata/CAS version.
+- Before tool invocation, X10 reserves against the exact task version and the coordinator persists/binds a dispatch intent. After the tool returns, X10 records the action result. Settlement requires a passing Kill Critic result and a valid measured amount.
+- A failed/ambiguous dispatch, invalid measurement, or missing verified result is quarantined as `OUTCOME_UNKNOWN`; no automatic replay or reservation release occurs after dispatch intent.
+- Budget provisioning remains external and explicit. An absent/insufficient NEXUS budget fails closed. The caller must inject a coordinator backed by the same X10 task store, a durable NEXUS reservation ledger, and a durable execution journal.
+
+This is an orchestration integration point, not production write execution. It does not add external write tools, exactly-once guarantees, independent signed settlement evidence, or deployment authorization.
+
 ## Local model configuration
 
 Set `X10_PLANNER_PROVIDER=ollama` and `X10_OLLAMA_MODEL` to an installed local Ollama model. `OLLAMA_BASE_URL` defaults to `http://127.0.0.1:11434`; non-loopback endpoints are rejected. The model output is parsed as bounded JSON and must match the exact step schema. A model cannot expand the tool allowlist.
