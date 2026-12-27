@@ -29,7 +29,8 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
         val frameStyle = prefs.getString("icon_frame_style", "KATANA") ?: "KATANA"
-        setRenderer(MeshRenderer(kind, pack, glow, depth, material, motion, frameStyle))
+        val frameStrength = prefs.getInt("icon_frame_strength", 82).coerceIn(0, 100) / 100f
+        setRenderer(MeshRenderer(kind, pack, glow, depth, material, motion, frameStyle, frameStrength))
         renderMode = if (motion) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
         contentDescription = kind.name.lowercase()
@@ -37,7 +38,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         requestRender()
     }
 
-    private class MeshRenderer(private val kind: Kind, private val pack: String, private val glow: Float, private val depth: Float, private val material: String, private val motion: Boolean, private val frameStyle: String) : GLSurfaceView.Renderer {
+    private class MeshRenderer(private val kind: Kind, private val pack: String, private val glow: Float, private val depth: Float, private val material: String, private val motion: Boolean, private val frameStyle: String, private val frameStrength: Float) : GLSurfaceView.Renderer {
         private var program = 0
         private var pos = 0
         private var normal = 0
@@ -269,9 +270,13 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         }
 
         /** True volumetric icon bezel: layered 3D rails, machined bevels and fasteners. */
+        /** Forged 3D armor frame. Strength scales the actual geometry, not only its tint. */
         private fun drawForgedFrame() {
-            val steel = rgb(34,48,65)
-            val dark = rgb(8,15,25)
+            val power = frameStrength.coerceIn(0f, 1f)
+            if (power <= 0.01f) return
+            val steel = rgb(26 + (power * 16).toInt(), 39 + (power * 17).toInt(), 55 + (power * 20).toInt())
+            val dark = rgb(5, 10, 18)
+            val shadow = rgb(10, 20, 31)
             val bright = when(frameStyle) {
                 "SHOGUN" -> rgb(255,190,88)
                 "VOID" -> rgb(145,126,255)
@@ -288,49 +293,98 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                 "TITANIUM" -> rgb(75,95,115)
                 else -> rgb(88,48,39)
             }
-            // Rear shadow chassis and raised outer rails.
-            box(0f,0f,-0.30f,1.10f,1.15f,0.075f,dark)
-            box(-1.015f,0f,-0.06f,0.085f,1.12f,0.17f,steel)
-            box(1.015f,0f,-0.06f,0.085f,1.12f,0.17f,steel)
-            box(0f,1.065f,-0.06f,1.015f,0.085f,0.17f,steel)
-            box(0f,-1.065f,-0.06f,1.015f,0.085f,0.17f,steel)
-            // Inner bevel: a second, narrower raised lip catches the specular light.
-            box(-0.925f,0f,0.105f,0.022f,0.94f,0.035f,bright)
-            box(0.925f,0f,0.105f,0.022f,0.94f,0.035f,bright)
-            box(0f,0.975f,0.105f,0.84f,0.022f,0.035f,bright)
-            box(0f,-0.975f,0.105f,0.84f,0.022f,0.035f,bright)
-            // Deep inset channels and contrasting machined edge strips.
-            box(-1.105f,0f,0.02f,0.018f,1.04f,0.045f,edge)
-            box(1.105f,0f,0.02f,0.018f,1.04f,0.045f,edge)
-            box(0f,1.155f,0.02f,1.02f,0.018f,0.045f,edge)
-            box(0f,-1.155f,0.02f,1.02f,0.018f,0.045f,edge)
-            // Angular corner armor blocks and visible fasteners.
-            for (sx in listOf(-1f,1f)) for (sy in listOf(-1f,1f)) {
-                box(sx*0.91f,sy*0.99f,0.16f,0.16f,0.105f,0.095f,edge,0f,0f,if(sx==sy) -35f else 35f)
-                box(sx*0.91f,sy*0.99f,0.245f,0.045f,0.045f,0.025f,bright,0f,0f,45f)
-                sphere(sx*1.015f,sy*1.065f,0.19f,0.027f,rgb(225,238,248))
+            fun dim(c: FloatArray, factor: Float): FloatArray =
+                floatArrayOf(c[0] * factor, c[1] * factor, c[2] * factor, c[3])
+            val rail = 0.055f + power * 0.045f
+            val z = -0.08f + power * 0.035f
+
+            // Rear chassis: recessed plate with a visible machined shoulder.
+            box(0f,0f,-0.34f,1.13f,1.19f,0.075f,dark)
+            box(0f,0f,-0.285f,1.075f,1.135f,0.035f,shadow)
+            // Four substantial forged rails. They have a raised outer wall and an inner bevel.
+            box(-1.015f,0f,z,rail,1.075f,0.19f,steel)
+            box(1.015f,0f,z,rail,1.075f,0.19f,steel)
+            box(0f,1.065f,z,1.015f,rail,0.19f,steel)
+            box(0f,-1.065f,z,1.015f,rail,0.19f,steel)
+            box(-0.955f,0f,0.075f,0.018f,0.91f,0.045f,bright)
+            box(0.955f,0f,0.075f,0.018f,0.91f,0.045f,bright)
+            box(0f,1.005f,0.075f,0.91f,0.018f,0.045f,bright)
+            box(0f,-1.005f,0.075f,0.91f,0.018f,0.045f,bright)
+            // Outer recessed channels and segmented armor inserts.
+            box(-1.115f,0f,0.015f,0.018f,1.00f,0.055f,edge)
+            box(1.115f,0f,0.015f,0.018f,1.00f,0.055f,edge)
+            box(0f,1.165f,0.015f,1.025f,0.018f,0.055f,edge)
+            box(0f,-1.165f,0.015f,1.025f,0.018f,0.055f,edge)
+            // Side armor: stacked plates, recessed slots and luminous index marks.
+            for (side in listOf(-1f, 1f)) {
+                for (i in 0..2) {
+                    val yy = (i - 1) * 0.48f
+                    box(side * 1.015f, yy, 0.125f, 0.105f, 0.155f, 0.075f, edge, 0f, 0f, side * -8f)
+                    box(side * 1.015f, yy, 0.17f, 0.052f, 0.018f, 0.018f, bright)
+                    box(side * 1.015f, yy - 0.075f, 0.11f, 0.042f, 0.012f, 0.018f, dim(steel, 0.72f))
+                }
+                // Exposed hinge pins and micro-fasteners.
+                sphere(side * 1.035f, 0.79f, 0.145f, 0.035f, rgb(215,229,241))
+                sphere(side * 1.035f, -0.79f, 0.145f, 0.035f, rgb(215,229,241))
             }
-            // A distinctive crown plate changes by selected frame family.
+            // Four corner clamp assemblies with nested bevel plates and screw heads.
+            for (sx in listOf(-1f,1f)) for (sy in listOf(-1f,1f)) {
+                val rz = if (sx == sy) -38f else 38f
+                box(sx*0.91f,sy*0.99f,0.145f,0.205f,0.145f,0.12f,dark,0f,0f,rz)
+                box(sx*0.91f,sy*0.99f,0.215f,0.155f,0.105f,0.075f,edge,0f,0f,rz)
+                box(sx*0.91f,sy*0.99f,0.265f,0.082f,0.025f,0.025f,bright,0f,0f,rz)
+                sphere(sx*1.025f,sy*1.075f,0.205f,0.032f,rgb(228,239,248))
+                sphere(sx*0.82f,sy*0.91f,0.205f,0.018f,rgb(115,139,158))
+            }
+            // Family-specific silhouette and signature hardware.
             when(frameStyle) {
                 "SHOGUN" -> {
-                    box(0f,1.105f,0.19f,0.22f,0.055f,0.08f,bright,0f,0f,45f)
-                    box(0f,-1.105f,0.19f,0.22f,0.055f,0.08f,bright,0f,0f,-45f)
+                    // Twin horn guards and a raised central crest.
+                    box(-0.73f,1.105f,0.18f,0.22f,0.075f,0.105f,bright,0f,0f,-24f)
+                    box(0.73f,1.105f,0.18f,0.22f,0.075f,0.105f,bright,0f,0f,24f)
+                    box(0f,1.115f,0.20f,0.16f,0.10f,0.11f,edge,0f,0f,45f)
+                    box(0f,1.115f,0.265f,0.075f,0.035f,0.035f,bright,0f,0f,45f)
+                    box(0f,-1.115f,0.18f,0.25f,0.06f,0.09f,bright,0f,0f,45f)
                 }
                 "VOID" -> {
-                    torus(0f,1.105f,0.18f,0.105f,0.018f,bright)
-                    torus(0f,-1.105f,0.18f,0.105f,0.018f,bright)
+                    // Floating orbital nodes and dark monolithic corner stones.
+                    for (sx in listOf(-1f,1f)) {
+                        torus(sx*1.015f,0.78f,0.20f,0.085f,0.012f,bright)
+                        torus(sx*1.015f,-0.78f,0.20f,0.085f,0.012f,bright)
+                    }
+                    box(0f,1.12f,0.19f,0.22f,0.035f,0.08f,bright)
+                    box(0f,-1.12f,0.19f,0.22f,0.035f,0.08f,bright)
                 }
                 "PRISM" -> {
-                    box(0f,1.105f,0.18f,0.25f,0.025f,0.07f,bright,0f,0f,0f)
-                    box(0f,-1.105f,0.18f,0.25f,0.025f,0.07f,bright,0f,0f,0f)
+                    // Faceted diamond plates at the four cardinal points.
+                    box(0f,1.115f,0.19f,0.19f,0.055f,0.09f,bright,0f,0f,45f)
+                    box(0f,-1.115f,0.19f,0.19f,0.055f,0.09f,bright,0f,0f,45f)
+                    box(-1.105f,0f,0.19f,0.19f,0.055f,0.09f,bright,0f,0f,45f)
+                    box(1.105f,0f,0.19f,0.19f,0.055f,0.09f,bright,0f,0f,45f)
                 }
                 "AETHER" -> {
-                    sphere(0f,1.105f,0.20f,0.055f,bright)
-                    sphere(0f,-1.105f,0.20f,0.055f,bright)
+                    // Suspended arc rings with luminous anchor stones.
+                    torus(0f,1.115f,0.19f,0.13f,0.018f,bright)
+                    torus(0f,-1.115f,0.19f,0.13f,0.018f,bright)
+                    for (sx in listOf(-1f,1f)) {
+                        sphere(sx*1.10f,0f,0.19f,0.065f,bright)
+                    }
+                }
+                "TITANIUM" -> {
+                    // Industrial hex-bolt crowns and double shoulder ribs.
+                    for (sx in listOf(-1f,1f)) {
+                        box(sx*0.58f,1.115f,0.19f,0.105f,0.045f,0.075f,bright,0f,0f,30f)
+                        box(sx*0.58f,-1.115f,0.19f,0.105f,0.045f,0.075f,bright,0f,0f,30f)
+                    }
+                    box(0f,1.115f,0.17f,0.20f,0.025f,0.07f,edge)
+                    box(0f,-1.115f,0.17f,0.20f,0.025f,0.07f,edge)
                 }
                 else -> {
-                    box(0f,1.105f,0.18f,0.17f,0.035f,0.06f,bright)
-                    box(0f,-1.105f,0.18f,0.17f,0.035f,0.06f,bright)
+                    // KATANA: blade-like rails with offset cutting-edge highlights.
+                    box(-1.105f,0.22f,0.16f,0.035f,0.32f,0.065f,bright,0f,0f,8f)
+                    box(1.105f,-0.22f,0.16f,0.035f,0.32f,0.065f,bright,0f,0f,8f)
+                    box(0f,1.115f,0.18f,0.24f,0.035f,0.075f,bright,0f,0f,45f)
+                    box(0f,-1.115f,0.18f,0.24f,0.035f,0.075f,bright,0f,0f,-45f)
                 }
             }
         }
