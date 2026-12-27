@@ -32,7 +32,7 @@ class ForgeAmbientView(context: Context, private val accent: Int) : View(context
         // Soft reactor bloom in the upper-right corner.
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(w * 0.88f, h * 0.12f, h * 0.9f,
-            intArrayOf((if (lowPower) 25 else 42 shl 24) or (accent and 0x00FFFFFF),
+            intArrayOf(((if (lowPower) 25 else 42) shl 24) or (accent and 0x00FFFFFF),
                 0x00000000), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
@@ -76,7 +76,7 @@ class ForgeAmbientView(context: Context, private val accent: Int) : View(context
         }
         canvas.drawPath(path, paint)
         paint.strokeWidth = density
-        paint.color = (if (lowPower) 55 else 85 shl 24) or (accent and 0x00FFFFFF)
+        paint.color = ((if (lowPower) 55 else 85) shl 24) or (accent and 0x00FFFFFF)
         for (i in 0..8) {
             val tickX = inset + i * ((w - inset * 2f) / 8f)
             canvas.drawLine(tickX, inset, tickX, inset + if (i % 2 == 0) 5f * density else 2f * density, paint)
