@@ -212,7 +212,7 @@ function createEngine(options = {}) {
       } catch (error) {
         try {
           executionCoordinator.releaseBeforeDispatch({
-            operationId, taskVersion: task.version, reason: "DISPATCH_NOT_AUTHORIZED"
+            operationId, taskVersion: task.version, reason: "PRE_DISPATCH_ABORT"
           });
           coordination.released = true;
         } catch {
