@@ -117,6 +117,18 @@ class EngineTaskConsoleActivity : ComponentActivity() {
         runButton=Button(this).apply { text="3 · ЗАПУСТИТЬ ВЫПОЛНЕНИЕ"; typeface=selectedTypeface(); isAllCaps=false }
         body.addView(createButton); body.addView(planButton); body.addView(runButton)
         taskId=field("Task ID (заполняется после создания)",prefs.getString("task_id","") ?: "")
+        body.addView(Button(this).apply {
+            text="ОТКРЫТЬ ЭТУ ЗАДАЧУ ВО ВСТРОЕННОМ БРАУЗЕРЕ"
+            typeface=selectedTypeface(); isAllCaps=false
+            setOnClickListener {
+                val url=startUrl.text.toString().trim()
+                val id=taskId.text.toString().trim()
+                startActivity(Intent(this@EngineTaskConsoleActivity, SamuraiEmbeddedBrowserActivity::class.java).apply {
+                    putExtra(SamuraiEmbeddedBrowserActivity.EXTRA_URL, url)
+                    putExtra(SamuraiEmbeddedBrowserActivity.EXTRA_TASK_ID, id)
+                })
+            }
+        })
         body.addView(Button(this).apply { text="ОБНОВИТЬ СТАТУС / СОБЫТИЯ"; typeface=selectedTypeface(); isAllCaps=false
             setOnClickListener { inspectTask() } })
         output=TextView(this).apply {
