@@ -126,7 +126,7 @@ test("stale X10 task version cannot dispatch, settle or release a reservation", 
 
 test("concurrent processes cannot over-reserve a shared budget", async t => {
   const f = fixture(); t.after(f.close);
-  const script = String.raw\`
+  const script = String.raw`
     const { createExecutionReservationLedger } = require(process.argv[1]);
     const ledger = createExecutionReservationLedger(process.argv[2]);
     try {
@@ -144,7 +144,7 @@ test("concurrent processes cannot over-reserve a shared budget", async t => {
       process.stdout.write(error.code || "ERROR");
       process.exitCode = 2;
     }
-  \`;
+  `;
   const modulePath = path.resolve(__dirname, "nexus-execution-reservations.js");
   const children = Array.from({ length: 4 }, (_, i) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["-e", script, modulePath, f.file, "parallel-" + i]);
