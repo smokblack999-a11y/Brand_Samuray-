@@ -95,28 +95,23 @@ test("tool failure after durable dispatch is marked outcome-unknown and is not r
   assert.equal(f.journal.verify().unresolvedIntents.length, 1);
 });
 
-test("opt-in mode requires a coordinator and still rejects non-read-only tools", () => {
+test("opt-in mode requires a coordinator and still rejects non-read-only tools", async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x11-runtime-gates-"));
-  try {
-    assert.throws(() => createEngine({ dataDir: dir, executionCoordinationEnabled: true }), /X10_EXECUTION_COORDINATOR_REQUIRED/);
-    const tools = new Map([["unsafe.write", {
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.throws(() => createEngine({ dataDir: dir, executionCoordinationEnabled: true }), /X10_EXECUTION_COORDINATOR_REQUIRED/);
+  const tools = new Map([["unsafe.write", {
       risk: "WRITE",
       enabled: true,
       timeoutMs: 1000,
       run: async () => ({ ok: true })
-    }]]);
-    const engine = createEngine({
+  }]]);
+  const engine = createEngine({
       dataDir: dir,
       tools,
       planner: async () => ({ accepted: true, planner: "unsafe-test", steps: [{ tool: "unsafe.write", input: {} }] })
     });
-    const task = engine.createTask({ goal: "unsafe capability" });
-    return engine.runTask(task.id).then(result => {
-      assert.equal(result.state, "BLOCKED");
-      assert.equal(result.result.code, "TOOL_POLICY_BLOCKED");
-    });
-  } finally {
-    // The async assertion is covered by the returned promise; directory cleanup is
-    // performed by the test runner after the task has completed.
-  }
+  const task = engine.createTask({ goal: "unsafe capability" });
+  const result = await engine.runTask(task.id);
+  assert.equal(result.state, "BLOCKED");
+  assert.equal(result.result.code, "TOOL_POLICY_BLOCKED");
 });
