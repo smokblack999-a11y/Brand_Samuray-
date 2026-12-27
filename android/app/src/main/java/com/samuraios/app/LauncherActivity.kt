@@ -39,9 +39,9 @@ class LauncherActivity : ComponentActivity() {
     private var tasks = JSONArray()
     private var healthText = "ENGINE NOT CHECKED"
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
-    private val depthViews=mutableListOf<DeckDepthIconView>()
-    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
-        val view=DeckDepthIconView(this,kind,packOverride,c().accent)
+    private val depthViews=mutableListOf<ClassicSemanticIconView>()
+    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):ClassicSemanticIconView {
+        val view=ClassicSemanticIconView(this,kind,packOverride,c().accent)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -492,7 +492,6 @@ class LauncherActivity : ComponentActivity() {
             Triple("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),
             Triple("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),
             Triple("DEVICE",s("УСТР.","DEVICE"),DeckDepthIconView.Kind.DEVICE),
-            Triple("STYLE",s("ДИЗАЙН","STYLE"),DeckDepthIconView.Kind.PALETTE),
             Triple("PRO","PRO",DeckDepthIconView.Kind.MODULES)
         )
         tabs.forEachIndexed{index,item->
@@ -508,7 +507,7 @@ class LauncherActivity : ComponentActivity() {
         root.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
             .setDuration(if(motionEnabled)260L else 100L)
             .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
-        when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
+        when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"COLOR"->colorPage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
         val p=c()
@@ -752,13 +751,13 @@ class LauncherActivity : ComponentActivity() {
                 cornerRadius=dp(21).toFloat()
                 setStroke(dp(1),p.accent)
             }
-            setOnClickListener{page="STYLE";render()}
+            setOnClickListener{page="COLOR";render()}
         }
         appearance.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(68),dp(68)).apply{marginEnd=dp(14)})
         val appearanceText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        appearanceText.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),10f,p.accent,true))
-        appearanceText.addView(txt(s("Иконки · цвета · шрифты","Icons · colors · typefaces"),14f,p.text,true).apply{setPadding(0,dp(5),0,dp(3))})
-        appearanceText.addView(txt(s("Отдельное пространство настройки интерфейса","A dedicated space to customize the interface"),10f,p.muted))
+        appearanceText.addView(txt(s("ЦВЕТОВАЯ ПАЛИТРА","COLOR PALETTE"),10f,p.accent,true))
+        appearanceText.addView(txt(s("Все 16 тем в одном месте","All 16 color themes in one place"),14f,p.text,true).apply{setPadding(0,dp(5),0,dp(3))})
+        appearanceText.addView(txt(s("Выбери и примени одну тему","Choose and apply one theme"),10f,p.muted))
         appearance.addView(appearanceText,LinearLayout.LayoutParams(0,-2,1f))
         appearance.addView(txt("↗",22f,p.accent,true))
         content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
@@ -1101,32 +1100,10 @@ class LauncherActivity : ComponentActivity() {
             }.show()
     }
 
-    private fun stylePage(){
+    private fun colorPage(){
         val p=c()
         val prefs=getSharedPreferences("samurai_launcher",0)
         val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
-        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Собери визуальную систему: палитра, типографика, иконки и обложка.","Configure the visual system: palette, typography, iconography and cover."))
-
-        val preview=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            setPadding(dp(17),dp(15),dp(17),dp(15))
-            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
-        }
-        val previewTop=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        previewTop.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
-        val previewNames=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        previewNames.addView(txt(s("ТЕКУЩАЯ ТЕМА","ACTIVE THEME"),9f,p.accent,true))
-        previewNames.addView(txt(selected,17f,p.text,true).apply{setPadding(0,dp(4),0,0)})
-        previewTop.addView(previewNames,LinearLayout.LayoutParams(0,-2,1f))
-        preview.addView(previewTop)
-        preview.addView(txt(s("SAMURAI X10  ·  ДУМАЙ. ПРОВЕРЯЙ. ВЫПОЛНЯЙ.","SAMURAI X10  ·  THINK. VERIFY. EXECUTE."),13f,p.text,true).apply{typeface=selectedTypeface();setPadding(0,dp(13),0,dp(11))})
-        val sample=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        listOf(p.bg,p.panel,p.raised,p.accent,p.text,p.muted).forEach{color->
-            sample.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(7).toFloat();setColor(color);setStroke(dp(1),0x557F9BAF)}},LinearLayout.LayoutParams(0,dp(23),1f).apply{marginEnd=dp(5)})
-        }
-        preview.addView(sample)
-        content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
-
         heading("COLOR SPECTRUM · X10",s("НАСЫЩЕННЫЕ ЦВЕТОВЫЕ СИСТЕМЫ","SATURATED COLOR SYSTEMS"),s("16 глубоких неоновых тем. В каждой — собственный спектр из шести выразительных оттенков.","16 deep neon themes. Each has its own spectrum of six vivid tones."))
         val themes=listOf(
             Triple("OBSIDIAN",s("Графит · электрический синий","Graphite · electric blue"),intArrayOf(Color.rgb(6,11,23),Color.rgb(20,31,54),Color.rgb(65,190,255),Color.rgb(0,255,220),Color.rgb(145,95,255),Color.rgb(240,246,255))),
@@ -1176,6 +1153,34 @@ class LauncherActivity : ComponentActivity() {
         }
         content.addView(button(s("СОБСТВЕННАЯ ПАЛИТРА · HSV / 6 ЦВЕТОВ","CUSTOM PALETTE · HSV / 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4);bottomMargin=dp(16)})
 
+    }
+
+    private fun stylePage(){
+        val p=c()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
+        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Собери визуальную систему: палитра, типографика, иконки и обложка.","Configure the visual system: palette, typography, iconography and cover."))
+
+        val preview=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(17),dp(15),dp(17),dp(15))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(22).toFloat();setStroke(dp(1),p.accent)}
+        }
+        val previewTop=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        previewTop.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(54),dp(54)).apply{marginEnd=dp(12)})
+        val previewNames=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        previewNames.addView(txt(s("ТЕКУЩАЯ ТЕМА","ACTIVE THEME"),9f,p.accent,true))
+        previewNames.addView(txt(selected,17f,p.text,true).apply{setPadding(0,dp(4),0,0)})
+        previewTop.addView(previewNames,LinearLayout.LayoutParams(0,-2,1f))
+        preview.addView(previewTop)
+        preview.addView(txt(s("SAMURAI X10  ·  ДУМАЙ. ПРОВЕРЯЙ. ВЫПОЛНЯЙ.","SAMURAI X10  ·  THINK. VERIFY. EXECUTE."),13f,p.text,true).apply{typeface=selectedTypeface();setPadding(0,dp(13),0,dp(11))})
+        val sample=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        listOf(p.bg,p.panel,p.raised,p.accent,p.text,p.muted).forEach{color->
+            sample.addView(View(this).apply{background=GradientDrawable().apply{cornerRadius=dp(7).toFloat();setColor(color);setStroke(dp(1),0x557F9BAF)}},LinearLayout.LayoutParams(0,dp(23),1f).apply{marginEnd=dp(5)})
+        }
+        preview.addView(sample)
+        content.addView(preview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(17)})
+
         heading("TYPE / ICONOGRAPHY",s("ТИПОГРАФИКА И ЗНАКИ","TYPE & ICONOGRAPHY"),s("Предпросмотр шрифтов и выбор набора значков интерфейса.","Preview bundled typefaces and choose the interface icon pack."))
         val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
         typeRow.addView(depthIcon(DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
@@ -1188,15 +1193,10 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
-        heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
-        icon3dSettings()
-        content.addView(button(s("ЭКСКЛЮЗИВНАЯ РАМКА КАЖДОЙ ИКОНКИ · 6 СТИЛЕЙ","EXCLUSIVE FRAME FOR EVERY ICON · 6 STYLES")){iconFrameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("ИНТЕНСИВНОСТЬ КОНТУРА ИКОНОК","ICON FRAME INTENSITY")){iconFrameStrengthDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
-        val iconFramePreview=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=bg(p.panel,p.raised)}
-        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.MODULES).forEachIndexed{index,kind->
-            iconFramePreview.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(54),dp(54)).apply{if(index<3)marginEnd=dp(7)})
-        }
-        content.addView(iconFramePreview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+        heading("CLASSIC ICON SYSTEM",s("ЕДИНЫЙ КЛАССИЧЕСКИЙ СТИЛЬ","ONE CONSISTENT CLASSIC STYLE"),s("Все системные значки теперь выполнены в едином чистом векторном стиле. 3D-режим и его лишние переключатели убраны.","All system icons now use one clean vector style. The 3D mode and its extra controls have been removed."))
+        val classicIconRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(10),dp(10),dp(10),dp(10));background=bg(p.panel,p.raised)}
+        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.DEVICE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.PALETTE).forEachIndexed{index,kind->classicIconRow.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(48),dp(48)).apply{if(index<4)marginEnd=dp(7)})}
+        content.addView(classicIconRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         heading("SIDE ARMOR / X10",s("БОКОВЫЕ 3D-ПАНЕЛИ","SIDE 3D PANELS"),s("Металлическая боковая грань, контурная подсветка и точная регулировка толщины.","Machined side rail, rim lighting and adjustable edge thickness."))
         content.addView(button(s("НАСТРОИТЬ БОКОВЫЕ ГРАНИ","CUSTOMIZE SIDE EDGES")){sidePanelSettings()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
@@ -1292,10 +1292,10 @@ class LauncherActivity : ComponentActivity() {
         val current=prefs.getString("icon_pack","NEON") ?: "NEON"
         val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(8),dp(13),dp(8))}
         val dialog=AlertDialog.Builder(this)
-            .setTitle(s("3D ICON ARMORY · X10","3D ICON ARMORY · X10"))
+            .setTitle(s("ICON STYLE · X10","ICON STYLE · X10"))
             .setView(ScrollView(this).apply{isFillViewport=true;addView(grid)})
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).create()
-        val previewViews=mutableListOf<DeckDepthIconView>()
+        val previewViews=mutableListOf<ClassicSemanticIconView>()
         dialog.setOnDismissListener{
             previewViews.forEach{view->runCatching{view.onPause()};depthViews.remove(view)}
             previewViews.clear()
