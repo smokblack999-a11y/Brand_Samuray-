@@ -50,7 +50,7 @@ test("opt-in X10 runtime reserves, journals, measures and settles a read-only to
   t.after(f.close);
   const task = f.engine.createTask({ goal: "bounded resource test" });
   const result = await f.engine.runTask(task.id);
-  assert.equal(result.state, "COMPLETED");
+  assert.equal(result.state, "COMPLETED", JSON.stringify({ result: result.result, steps: result.steps, proof: result.proof }));
   assert.equal(result.proof.decision, "VERIFIED");
   const reservation = f.ledger.get(result.metadata.executionReservation.operationId);
   assert.equal(reservation.state, "SETTLED");
