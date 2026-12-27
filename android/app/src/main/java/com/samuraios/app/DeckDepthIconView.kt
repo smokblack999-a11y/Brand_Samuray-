@@ -414,16 +414,35 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     box(0f,-0.62f,0.27f,0.25f,0.075f,0.06f,brass,0f,0f,0f)
                 }
                 Kind.MODULES -> {
-                    // Interlocking machined module gears and inset bolts.
+                    // Four independently machined modules linked through a raised central power/data hub.
                     for(sx in listOf(-1f,1f)) for(sy in listOf(-1f,1f)) {
                         val x=sx*0.34f; val y=sy*0.34f
                         torus(x,y,0.36f,0.22f,0.025f,chrome)
                         cylinder(x,y,0.38f,0.095f,0.06f,brass)
                         sphere(x,y,0.43f,0.045f,highlight)
+                        // Raised socket collars make each module read as a replaceable hardware unit.
+                        torus(x,y,0.31f,0.265f,0.018f,brass)
+                        for(k in 0 until 4) {
+                            val a=k*PI/2
+                            sphere(x+cos(a).toFloat()*0.245f,y+sin(a).toFloat()*0.245f,0.34f,0.018f,highlight)
+                        }
                     }
+                    // Four armored data bridges converge on the central coupling.
+                    box(0f,0.34f,0.29f,0.16f,0.23f,0.075f,chrome)
+                    box(0f,-0.34f,0.29f,0.16f,0.23f,0.075f,chrome)
+                    box(-0.34f,0f,0.29f,0.23f,0.16f,0.075f,chrome)
+                    box(0.34f,0f,0.29f,0.23f,0.16f,0.075f,chrome)
+                    torus(0f,0f,0.39f,0.19f,0.035f,brass)
+                    cylinder(0f,0f,0.40f,0.13f,0.10f,darkSteel)
+                    sphere(0f,0f,0.47f,0.085f,accent)
+                    torus(0f,0f,0.49f,0.105f,0.018f,highlight)
+                    // Eight perimeter locking lugs and visible fastener heads.
                     for(i in 0 until 8) {
                         val a=i*PI/4
-                        box(cos(a).toFloat()*0.78f,sin(a).toFloat()*0.78f,0.22f,0.07f,0.12f,0.06f,chrome,0f,0f,(i*45).toFloat())
+                        val x=cos(a).toFloat()*0.78f
+                        val y=sin(a).toFloat()*0.78f
+                        box(x,y,0.22f,0.07f,0.12f,0.06f,chrome,0f,0f,(i*45).toFloat())
+                        sphere(x,y,0.29f,0.027f,brass)
                     }
                 }
                 Kind.LOGS -> {
