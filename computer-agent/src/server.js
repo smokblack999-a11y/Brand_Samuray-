@@ -15,6 +15,7 @@ const { createRecoveryDecisionSigner } = require("./recovery-decision-attestatio
 const { createOwnerAuthorizationStore } = require("./owner-authorization");
 const { createLedgerFreshnessGuard } = require("./ledger-freshness-guard");
 const { createCheckpointAuthorityClient } = require("./checkpoint-authority-client");
+const { validateOperationHeaders, jobIdForOperation, assertSameOperation } = require("./x11-operation-protocol");
 
 const app = express();
 app.disable("x-powered-by");
@@ -185,32 +186,68 @@ app.get("/health", (_req, res) => res.json({
 app.post("/v1/jobs", auth, async (req, res) => {
   let task;
   let admissionContext;
+  let operation;
   try {
     task = validateTask(req.body);
     admissionContext = createAdmissionContext(task);
+    operation = validateOperationHeaders({
+      operationId: req.get("X-Samurai-Operation-Id"),
+      envelopeHash: req.get("X-Samurai-Envelope-Hash")
+    }, task);
   } catch (error) {
     return res.status(400).json({ ok: false, error: error.code || error.message });
   }
-  const id = crypto.randomUUID();
+  const id = operation ? jobIdForOperation(operation.operationId) : crypto.randomUUID();
+  if (operation) {
+    const existing = jobStore.get(id);
+    if (existing) {
+      try {
+        assertSameOperation(existing, operation);
+        return res.status(200).json({ ok: true, duplicate: true, job: existing });
+      } catch (error) {
+        return res.status(409).json({ ok: false, error: error.code || "X11_OPERATION_ID_CONFLICT" });
+      }
+    }
+  }
   const job = {
     id,
     status: "queued",
     createdAt: admissionContext.admittedAt,
     admissionContext,
+    ...(operation ? { operationId: operation.operationId, envelopeHash: operation.envelopeHash } : {}),
     result: null
   };
   const controller = new AbortController();
   try {
     Object.assign(job, jobStore.create(job));
-    executionJournal.append({ jobId: id, type: "JOB_ADMITTED", details: { admissionFingerprint: admissionContext.operationFingerprint, targetFingerprint: admissionContext.targetFingerprint } });
+    executionJournal.append({
+      jobId: id,
+      type: "JOB_ADMITTED",
+      details: {
+        admissionFingerprint: admissionContext.operationFingerprint,
+        targetFingerprint: admissionContext.targetFingerprint,
+        ...(operation ? { operationId: operation.operationId, envelopeHash: operation.envelopeHash } : {})
+      }
+    });
   } catch (error) {
+    if (operation) {
+      const existing = jobStore.get(id);
+      if (existing) {
+        try {
+          assertSameOperation(existing, operation);
+          return res.status(200).json({ ok: true, duplicate: true, job: existing });
+        } catch (conflict) {
+          return res.status(409).json({ ok: false, error: conflict.code || "X11_OPERATION_ID_CONFLICT" });
+        }
+      }
+    }
     if (job.version) {
       try { Object.assign(job, jobStore.update({ ...job, status: "blocked", result: { error: "EXECUTION_JOURNAL_UNAVAILABLE" } })); } catch {}
     }
     return res.status(503).json({ ok: false, error: error.code || "JOB_ADMISSION_PERSIST_FAILED" });
   }
   jobControllers.set(id, controller);
-  res.status(202).json({ ok: true, job });
+  res.status(202).json({ ok: true, duplicate: false, job });
   runJob(job, task, controller.signal).catch(error => {
     if (controller.signal.aborted) {
       if (job.recoveryContext) {
@@ -229,9 +266,6 @@ app.post("/v1/jobs", auth, async (req, res) => {
       job.status = "blocked";
       job.result = { error: error.code, reason: error.message };
     } else if (job.recoveryContext) {
-      // Once the attempt is durable, an unclassified runtime failure may have
-      // happened after an external request. Preserve uncertainty; never label
-      // it safely failed or retryable.
       job.status = "outcome_unknown";
       job.result = {
         error: error.code || "ATTEMPT_RUNTIME_OUTCOME_UNKNOWN",
