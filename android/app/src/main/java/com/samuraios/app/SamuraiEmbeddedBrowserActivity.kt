@@ -261,7 +261,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 try {
                     val code = connection.responseCode
                     require(code in 200..299) { "Task status HTTP $code" }
-                    JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("status").lowercase()
+                    val taskState = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("status").lowercase()
+                    runCatching { deviceApi("POST", "/api/tasks/$taskId/device/$deviceSessionId/heartbeat") }
+                    taskState
                 } finally { connection.disconnect() }
             }
             handler.post {
