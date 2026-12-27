@@ -39,9 +39,19 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private var taskId: String = ""
     private var lastNotifiedStatus: String = ""
     private var polling = false
+    private var commandPolling = false
+    private var commandInFlight = false
+    @Volatile private var allowedDomains: Set<String> = emptySet()
     private var deviceSessionId: String = ""
     private var controlOwner: String = "manual"
     private lateinit var controlButton: Button
+
+    private val commandPoll = object : Runnable {
+        override fun run() {
+            if (taskId.isNotBlank() && controlOwner == "engine") pollDeviceCommand()
+            handler.postDelayed(this, 1200L)
+        }
+    }
 
     private val statusPoll = object : Runnable {
         override fun run() {
@@ -145,6 +155,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             createNotificationChannel()
             attachDeviceSession()
             handler.post(statusPoll)
+            handler.post(commandPoll)
         }
     }
 
@@ -163,10 +174,12 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        if (taskId.isNotBlank()) handler.post(commandPoll)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(statusPoll)
+        handler.removeCallbacks(commandPoll)
         webView.stopLoading()
         webView.destroy()
         io.shutdownNow()
@@ -222,6 +235,11 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
 
     private fun changeControlOwner(owner: String) {
         if (taskId.isBlank() || deviceSessionId.isBlank()) return
+        if (owner == "manual") {
+            controlOwner = "manual"
+            webView.stopLoading()
+            updateControlButton()
+        }
         controlButton.isEnabled = false
         io.execute {
             val result = runCatching {
@@ -264,7 +282,10 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 try {
                     val code = connection.responseCode
                     require(code in 200..299) { "Task status HTTP $code" }
-                    val taskState = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("status").lowercase()
+                    val taskJson = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val taskState = taskJson.optString("status").lowercase()
+                    val domains = taskJson.optJSONArray("allowed_domains")
+                    if (domains != null) allowedDomains = (0 until domains.length()).mapNotNull { domains.optString(it).lowercase().takeIf(String::isNotBlank) }.toSet()
                     runCatching { deviceApi("POST", "/api/tasks/$taskId/device/$deviceSessionId/heartbeat") }
                     taskState
                 } finally { connection.disconnect() }
@@ -279,6 +300,175 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                         showTaskNotification(state)
                     }
                 }
+            }
+        }
+    }
+
+    private fun pollDeviceCommand() {
+        if (commandPolling || commandInFlight || controlOwner != "engine" || deviceSessionId.isBlank()) return
+        commandPolling = true
+        io.execute {
+            val result = runCatching { deviceApi("GET", "/api/tasks/$taskId/device/$deviceSessionId/commands/next") }
+            handler.post {
+                commandPolling = false
+                if (controlOwner != "engine") return@post
+                val command = result.getOrNull()?.optJSONObject("command") ?: return@post
+                commandInFlight = true
+                executeDeviceCommand(command)
+            }
+        }
+    }
+
+    private fun executeDeviceCommand(command: JSONObject) {
+        val commandId = command.optString("command_id")
+        val leaseToken = command.optString("lease_token")
+        val payload = command.optJSONObject("payload")
+        if (commandId.isBlank() || leaseToken.length != 32 || payload == null) {
+            acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("error", "invalid_command_envelope"))
+            return
+        }
+        val action = payload.optString("action")
+        when (action) {
+            "goto" -> {
+                val targetUrl = payload.optString("url")
+                val uri = runCatching { android.net.Uri.parse(targetUrl) }.getOrNull()
+                val host = uri?.host?.lowercase().orEmpty()
+                if (uri?.scheme != "https" || host.isBlank() || host !in allowedDomains || uri.userInfo != null) {
+                    acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "navigation_host_not_allowlisted"))
+                } else {
+                    webView.loadUrl(targetUrl)
+                    acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", true).put("execution", "navigation_started").put("url", targetUrl))
+                }
+            }
+            "wait_url" -> {
+                val expected = payload.optString("value")
+                val current = webView.url.orEmpty()
+                acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", current.contains(expected)).put("url", current).put("needs_human", !current.contains(expected)))
+            }
+            "inspect", "click", "fill", "select", "check", "wait_text" -> {
+                val target = payload.optJSONObject("target") ?: JSONObject()
+                val script = buildDeviceScript(action, target, payload.optString("value"), payload.optBoolean("checked"))
+                webView.evaluateJavascript(script) { raw ->
+                    val result = runCatching { JSONObject(raw ?: "{}") }
+                        .getOrElse { JSONObject().put("ok", false).put("error", "invalid_webview_result") }
+                    acknowledgeDeviceCommand(commandId, leaseToken, result)
+                }
+            }
+            else -> acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "unsupported_action"))
+        }
+    }
+
+    private fun buildDeviceScript(action: String, target: JSONObject, value: String, checked: Boolean): String {
+        val actionJson = JSONObject.quote(action)
+        val targetJson = target.toString()
+        val valueJson = JSONObject.quote(value)
+        val checkedJson = checked.toString()
+        return """
+            (() => {
+              const action = $actionJson, target = $targetJson, value = $valueJson, checked = $checkedJson;
+              const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+              const visible = el => {
+                if (!el || !el.isConnected) return false;
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+              };
+              const snapshot = () => {
+                const text = el => norm(el.innerText || el.textContent || '');
+                const labels = Array.from(document.querySelectorAll('label')).filter(visible).map(text).filter(Boolean).slice(0,100);
+                const headings = Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(text).filter(Boolean).slice(0,40);
+                const buttons = Array.from(document.querySelectorAll('button,input[type=button],input[type=submit],[role=button]')).filter(visible).map(el => ({
+                  text: text(el), aria_label: el.getAttribute('aria-label') || '', role: el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : ''), type: (el.type || '').toLowerCase(), disabled: !!el.disabled
+                })).slice(0,100);
+                const links = Array.from(document.querySelectorAll('a[href]')).filter(visible).map(el => ({text:text(el),href:el.href})).slice(0,120);
+                const fields = Array.from(document.querySelectorAll('input,textarea,select')).filter(visible).map(el => ({
+                  element:el.tagName.toLowerCase(), type:(el.type || '').toLowerCase(), name:el.name || '',
+                  placeholder:el.getAttribute('placeholder') || '', aria_label:el.getAttribute('aria-label') || '',
+                  labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => norm(o.text)).slice(0,60) : [],
+                  required:!!el.required, disabled:!!el.disabled
+                })).slice(0,100);
+                const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => el.getAttribute('data-testid')).filter(Boolean).slice(0,100);
+                return {url:location.href,title:document.title,headings,labels,buttons,links,fields,test_ids,choices:[]};
+              };
+              if (action === 'inspect') return {ok:true,snapshot:snapshot()};
+              if (action === 'wait_text') {
+                const found = norm(document.body ? document.body.innerText : '').includes(value);
+                return {ok:found,needs_human:!found,url:location.href,title:document.title};
+              }
+              const candidates = [];
+              const add = el => { if (el && visible(el) && !candidates.includes(el)) candidates.push(el); };
+              const kind = target.kind, wanted = norm(target.value), role = norm(target.role);
+              if (!wanted) return {ok:false,needs_human:true,error:'empty_target'};
+              if (kind === 'test_id') document.querySelectorAll('[data-testid]').forEach(el => { if (el.getAttribute('data-testid') === wanted) add(el); });
+              else if (kind === 'placeholder') document.querySelectorAll('[placeholder]').forEach(el => { if (el.getAttribute('placeholder') === wanted) add(el); });
+              else if (kind === 'label') document.querySelectorAll('label').forEach(el => {
+                if (norm(el.innerText || el.textContent) === wanted) { add(el.control); if (el.htmlFor) add(document.getElementById(el.htmlFor)); }
+              });
+              else if (kind === 'text') document.querySelectorAll('button,a,[role=button],[role=link],label,[tabindex]').forEach(el => { if (norm(el.innerText || el.textContent) === wanted) add(el); });
+              else if (kind === 'role') {
+                const selector = role === 'button' ? 'button,input[type=button],[role=button]' :
+                  role === 'link' ? 'a[href],[role=link]' :
+                  role === 'textbox' ? 'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]' :
+                  role === 'checkbox' ? 'input[type=checkbox],[role=checkbox]' :
+                  role === 'radio' ? 'input[type=radio],[role=radio]' :
+                  role === 'combobox' ? 'select,[role=combobox]' :
+                  role === 'option' ? 'option,[role=option]' :
+                  role === 'tab' ? '[role=tab]' : '[role=menuitem]';
+                document.querySelectorAll(selector).forEach(el => {
+                  const name = norm(el.getAttribute('aria-label') || el.innerText || el.labels && Array.from(el.labels).map(x => x.innerText).join(' '));
+                  if (name === wanted) add(el);
+                });
+              }
+              if (candidates.length !== 1) return {ok:false,needs_human:true,error:'target_not_unique',matches:candidates.length};
+              const el = candidates[0], tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase();
+              if (el.disabled || el.getAttribute('aria-disabled') === 'true') return {ok:false,needs_human:true,error:'target_disabled'};
+              const label = norm(el.innerText || el.value || el.getAttribute('aria-label'));
+              if (/(pay|payment|purchase|checkout|delete|remove|submit|send|publish|transfer|withdraw|оплат|плат[её]ж|купить|удалить|отправить|опубликовать|перевод|вывести)/i.test(label))
+                return {ok:false,needs_human:true,error:'sensitive_control_blocked'};
+              if (action === 'click') {
+                if (el.closest('form') || (tag === 'button' && type === 'submit') || (tag === 'input' && ['submit','image'].includes(type)))
+                  return {ok:false,needs_human:true,error:'form_submission_blocked'};
+                if (tag === 'a' && new URL(el.href,location.href).origin !== location.origin)
+                  return {ok:false,needs_human:true,error:'cross_origin_link_blocked'};
+                if (!(['button','a','input'].includes(tag) || ['button','link','menuitem','tab'].includes(el.getAttribute('role'))))
+                  return {ok:false,needs_human:true,error:'not_interactive'};
+                el.click();
+                return {ok:true,execution:'click_dispatched',url:location.href};
+              }
+              if (action === 'fill') {
+                if (!(['input','textarea'].includes(tag)) || ['password','hidden','file','checkbox','radio','submit','button'].includes(type) || el.isContentEditable)
+                  return {ok:false,needs_human:true,error:'field_type_blocked'};
+                const setter = Object.getOwnPropertyDescriptor(tag === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,'value').set;
+                setter.call(el,value); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+                return {ok:true,execution:'value_set',field_type:type || tag};
+              }
+              if (action === 'select') {
+                if (tag !== 'select') return {ok:false,needs_human:true,error:'not_select'};
+                const matches = Array.from(el.options).filter(o => !o.disabled && (norm(o.text) === value || o.value === value));
+                if (matches.length !== 1) return {ok:false,needs_human:true,error:'option_not_unique'};
+                el.value = matches[0].value; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+                return {ok:true,execution:'option_selected'};
+              }
+              if (action === 'check') {
+                if (!(['checkbox','radio'].includes(type))) return {ok:false,needs_human:true,error:'not_checkable'};
+                el.checked = checked; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+                return {ok:true,execution:'check_state_set',checked:el.checked};
+              }
+              return {ok:false,needs_human:true,error:'unsupported_action'};
+            })()
+        """.trimIndent()
+    }
+
+    private fun acknowledgeDeviceCommand(commandId: String, leaseToken: String, result: JSONObject) {
+        io.execute {
+            val ack = runCatching {
+                require(commandId.isNotBlank() && leaseToken.length == 32)
+                deviceApi("POST", "/api/tasks/$taskId/device/$deviceSessionId/commands/$commandId/ack",
+                    JSONObject().put("lease_token", leaseToken).put("result", result))
+            }
+            handler.post {
+                commandInFlight = false
+                if (ack.isFailure) status.text = "COMMAND ACK FAILED · \${ack.exceptionOrNull()?.message ?: "unknown"}"
+                if (controlOwner == "engine") handler.postDelayed(commandPoll, 350L)
             }
         }
     }
