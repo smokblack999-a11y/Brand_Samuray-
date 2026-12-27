@@ -28,7 +28,8 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
-        setRenderer(MeshRenderer(kind, pack, glow, depth, material, motion))
+        val frameStyle = prefs.getString("icon_frame_style", "KATANA") ?: "KATANA"
+        setRenderer(MeshRenderer(kind, pack, glow, depth, material, motion, frameStyle))
         renderMode = if (motion) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
         contentDescription = kind.name.lowercase()
@@ -36,7 +37,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         requestRender()
     }
 
-    private class MeshRenderer(private val kind: Kind, private val pack: String, private val glow: Float, private val depth: Float, private val material: String, private val motion: Boolean) : GLSurfaceView.Renderer {
+    private class MeshRenderer(private val kind: Kind, private val pack: String, private val glow: Float, private val depth: Float, private val material: String, private val motion: Boolean, private val frameStyle: String) : GLSurfaceView.Renderer {
         private var program = 0
         private var pos = 0
         private var normal = 0
@@ -162,7 +163,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         override fun onSurfaceChanged(gl: javax.microedition.khronos.opengles.GL10?, width: Int, height: Int) {
             GLES20.glViewport(0,0,width,height)
             val ratio=width.toFloat()/height.coerceAtLeast(1)
-            Matrix.frustumM(projection,0,-ratio,ratio,-1f,1f,2.5f,10f)
+            Matrix.frustumM(projection,0,-ratio*1.24f,ratio*1.24f,-1.24f,1.24f,2.5f,10f)
         }
 
         override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
@@ -178,6 +179,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         }
 
         private fun drawScene() {
+            drawForgedFrame()
             when(kind) {
                 Kind.HOME -> {
                     box(0f,-0.18f,0f,0.94f,0.78f,0.58f,accent)
@@ -262,6 +264,73 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     sphere(0.22f,-0.23f,0.03f,0.31f,rgb(77,177,255))
                     sphere(0f,0f,0.16f,0.16f,rgb(18,38,60))
                     torus(0f,0f,0.18f,0.52f,0.045f,accent)
+                }
+            }
+        }
+
+        /** True volumetric icon bezel: layered 3D rails, machined bevels and fasteners. */
+        private fun drawForgedFrame() {
+            val steel = rgb(34,48,65)
+            val dark = rgb(8,15,25)
+            val bright = when(frameStyle) {
+                "SHOGUN" -> rgb(255,190,88)
+                "VOID" -> rgb(145,126,255)
+                "PRISM" -> rgb(90,224,255)
+                "AETHER" -> rgb(108,255,218)
+                "TITANIUM" -> rgb(190,211,229)
+                else -> accent
+            }
+            val edge = when(frameStyle) {
+                "SHOGUN" -> rgb(118,76,35)
+                "VOID" -> rgb(58,45,105)
+                "PRISM" -> rgb(30,92,120)
+                "AETHER" -> rgb(25,100,86)
+                "TITANIUM" -> rgb(75,95,115)
+                else -> rgb(88,48,39)
+            }
+            // Rear shadow chassis and raised outer rails.
+            box(0f,0f,-0.30f,1.10f,1.15f,0.075f,dark)
+            box(-1.015f,0f,-0.06f,0.085f,1.12f,0.17f,steel)
+            box(1.015f,0f,-0.06f,0.085f,1.12f,0.17f,steel)
+            box(0f,1.065f,-0.06f,1.015f,0.085f,0.17f,steel)
+            box(0f,-1.065f,-0.06f,1.015f,0.085f,0.17f,steel)
+            // Inner bevel: a second, narrower raised lip catches the specular light.
+            box(-0.925f,0f,0.105f,0.022f,0.94f,0.035f,bright)
+            box(0.925f,0f,0.105f,0.022f,0.94f,0.035f,bright)
+            box(0f,0.975f,0.105f,0.84f,0.022f,0.035f,bright)
+            box(0f,-0.975f,0.105f,0.84f,0.022f,0.035f,bright)
+            // Deep inset channels and contrasting machined edge strips.
+            box(-1.105f,0f,0.02f,0.018f,1.04f,0.045f,edge)
+            box(1.105f,0f,0.02f,0.018f,1.04f,0.045f,edge)
+            box(0f,1.155f,0.02f,1.02f,0.018f,0.045f,edge)
+            box(0f,-1.155f,0.02f,1.02f,0.018f,0.045f,edge)
+            // Angular corner armor blocks and visible fasteners.
+            for (sx in listOf(-1f,1f)) for (sy in listOf(-1f,1f)) {
+                box(sx*0.91f,sy*0.99f,0.16f,0.16f,0.105f,0.095f,edge,0f,0f,if(sx==sy) -35f else 35f)
+                box(sx*0.91f,sy*0.99f,0.245f,0.045f,0.045f,0.025f,bright,0f,0f,45f)
+                sphere(sx*1.015f,sy*1.065f,0.19f,0.027f,rgb(225,238,248))
+            }
+            // A distinctive crown plate changes by selected frame family.
+            when(frameStyle) {
+                "SHOGUN" -> {
+                    box(0f,1.105f,0.19f,0.22f,0.055f,0.08f,bright,0f,0f,45f)
+                    box(0f,-1.105f,0.19f,0.22f,0.055f,0.08f,bright,0f,0f,-45f)
+                }
+                "VOID" -> {
+                    torus(0f,1.105f,0.18f,0.105f,0.018f,bright)
+                    torus(0f,-1.105f,0.18f,0.105f,0.018f,bright)
+                }
+                "PRISM" -> {
+                    box(0f,1.105f,0.18f,0.25f,0.025f,0.07f,bright,0f,0f,0f)
+                    box(0f,-1.105f,0.18f,0.25f,0.025f,0.07f,bright,0f,0f,0f)
+                }
+                "AETHER" -> {
+                    sphere(0f,1.105f,0.20f,0.055f,bright)
+                    sphere(0f,-1.105f,0.20f,0.055f,bright)
+                }
+                else -> {
+                    box(0f,1.105f,0.18f,0.17f,0.035f,0.06f,bright)
+                    box(0f,-1.105f,0.18f,0.17f,0.035f,0.06f,bright)
                 }
             }
         }
