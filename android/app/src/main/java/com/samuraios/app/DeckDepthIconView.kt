@@ -332,17 +332,33 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     }
                 }
                 Kind.DEVICE -> {
-                    // Bezel rails, camera optics, side controls and machined fasteners.
+                    // Premium handset sculpture: machined rails, optical camera island and controls.
                     box(-0.72f,0f,0.19f,0.045f,1.08f,0.09f,brass)
                     box(0.72f,0f,0.19f,0.045f,1.08f,0.09f,brass)
-                    torus(0f,0.48f,0.25f,0.105f,0.018f,chrome)
-                    sphere(0f,0.48f,0.28f,0.055f,rgb(35,95,132))
-                    sphere(0f,0.48f,0.325f,0.022f,highlight)
+                    // Camera island with three independent glass lenses and polished retaining rings.
+                    box(0.38f,0.70f,0.275f,0.245f,0.235f,0.075f,darkSteel,0f,0f,-8f)
+                    for((x,y) in listOf(Triple(0.30f,0.79f,0f),Triple(0.48f,0.63f,0f),Triple(0.29f,0.57f,0f))) {
+                        torus(x,y,0.36f,0.073f,0.018f,chrome)
+                        cylinder(x,y,0.37f,0.052f,0.025f,rgb(18,35,54))
+                        sphere(x-0.012f,y+0.018f,0.405f,0.018f,rgb(49,130,181))
+                        sphere(x+0.018f,y-0.018f,0.414f,0.009f,highlight)
+                    }
+                    sphere(0.53f,0.84f,0.37f,0.027f,rgb(239,202,123))
+                    // Earpiece grille, lower speaker ports and charging connector.
+                    box(-0.02f,0.91f,0.27f,0.22f,0.025f,0.035f,chrome)
+                    for(i in 0..4) sphere(-0.10f+i*0.045f,-0.91f,0.27f,0.012f,highlight)
+                    box(0f,-1.01f,0.20f,0.12f,0.035f,0.04f,darkSteel)
+                    // Recessed power and volume controls, with raised polished caps.
+                    box(-0.76f,0.15f,0.10f,0.045f,0.17f,0.10f,chrome)
+                    box(-0.76f,-0.12f,0.10f,0.045f,0.11f,0.10f,brass)
+                    box(0.76f,0.20f,0.10f,0.045f,0.13f,0.09f,chrome)
+                    // Corner fasteners and side rail glints.
                     for(sx in listOf(-1f,1f)) for(y in listOf(-0.82f,0.82f)) {
                         sphere(sx*0.68f,y,0.25f,0.025f,highlight)
                     }
-                    box(-0.76f,0.15f,0.10f,0.045f,0.17f,0.10f,chrome)
-                    box(-0.76f,-0.12f,0.10f,0.045f,0.11f,0.10f,brass)
+                    for(y in listOf(-0.55f,0.55f)) {
+                        box(-0.72f,y,0.30f,0.018f,0.16f,0.025f,highlight)
+                    }
                 }
                 Kind.TASKS -> {
                     // Raised checklist plaques with metal checkmarks and screw heads.
