@@ -68,6 +68,7 @@
             </intent-filter>
         </activity-alias>
 
+        <activity android:name=".SamuraiEmbeddedBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".EngineTaskConsoleActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="portrait" />
 
