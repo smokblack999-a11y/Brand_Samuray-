@@ -135,9 +135,12 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         }
         if (taskId.isNotBlank()) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TASK_ID, taskId).apply()
+            // Bridge session IDs are globally unique in the Engine database.
+            // Keep one stable ID per task, not one ID shared by every task on this device.
+            val sessionPrefKey = "$KEY_DEVICE_SESSION:$taskId"
             deviceSessionId = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(KEY_DEVICE_SESSION, null) ?: UUID.randomUUID().toString().also {
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_DEVICE_SESSION, it).apply()
+                .getString(sessionPrefKey, null) ?: UUID.randomUUID().toString().also {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(sessionPrefKey, it).apply()
                 }
             createNotificationChannel()
             attachDeviceSession()
