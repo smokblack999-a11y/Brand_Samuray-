@@ -592,7 +592,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
             val local=FloatArray(16); Matrix.setIdentityM(local,0)
             Matrix.translateM(local,0,x,y,z); Matrix.rotateM(local,0,rx,1f,0f,0f)
             Matrix.rotateM(local,0,ry,0f,1f,0f); Matrix.rotateM(local,0,rz,0f,0f,1f)
-            Matrix.scaleM(local,0,sx,sy,sz); drawMesh(Cube.data,Cube.buffer,c,local)
+            Matrix.scaleM(local,0,sx,sy,sz); drawMesh(BeveledBox.data,BeveledBox.buffer,c,local)
         }
         private fun sphere(x:Float,y:Float,z:Float,r:Float,c:FloatArray) {
             val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,r,r)
@@ -660,6 +660,13 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
             )
             val buffer=direct(data)
         }
+        /**
+         * Shared rounded/chamfered solid used by every semantic box component.
+         * Subdivided faces produce continuous bevel normals instead of razor-sharp cube edges.
+         */
+        private object BeveledBox {
+            val data=makeBeveledBox(10,0.14f); val buffer=direct(data)
+        }
         private object Sphere {
             val data=makeSphere(18,24); val buffer=direct(data)
         }
@@ -674,6 +681,39 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         }
         companion object Mesh {
             private fun direct(a:FloatArray):java.nio.FloatBuffer = java.nio.ByteBuffer.allocateDirect(a.size*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer().apply{put(a);position(0)}
+            private fun makeBeveledBox(segments:Int,bevel:Float):FloatArray {
+                val out=ArrayList<Float>()
+                val faces=arrayOf(
+                    floatArrayOf(1f,0f,0f, 0f,1f,0f, 0f,0f,1f),
+                    floatArrayOf(-1f,0f,0f, 0f,1f,0f, 0f,0f,-1f),
+                    floatArrayOf(0f,1f,0f, 0f,0f,1f, 1f,0f,0f),
+                    floatArrayOf(0f,-1f,0f, 0f,0f,1f, -1f,0f,0f),
+                    floatArrayOf(0f,0f,1f, 1f,0f,0f, 0f,1f,0f),
+                    floatArrayOf(0f,0f,-1f, 1f,0f,0f, 0f,-1f,0f)
+                )
+                fun vertex(face:FloatArray,a:Float,b:Float) {
+                    val p=floatArrayOf(
+                        face[0]+face[3]*a+face[6]*b,
+                        face[1]+face[4]*a+face[7]*b,
+                        face[2]+face[5]*a+face[8]*b
+                    )
+                    val inner=1f-bevel
+                    val q=floatArrayOf(p[0].coerceIn(-inner,inner),p[1].coerceIn(-inner,inner),p[2].coerceIn(-inner,inner))
+                    var nx=p[0]-q[0]; var ny=p[1]-q[1]; var nz=p[2]-q[2]
+                    val length=sqrt(nx*nx+ny*ny+nz*nz)
+                    if(length>0.00001f){nx/=length;ny/=length;nz/=length}
+                    else {nx=face[0];ny=face[1];nz=face[2]}
+                    out.add(q[0]+nx*bevel);out.add(q[1]+ny*bevel);out.add(q[2]+nz*bevel)
+                    out.add(nx);out.add(ny);out.add(nz)
+                }
+                for(face in faces) for(y in 0 until segments) for(x in 0 until segments) {
+                    val a0=-1f+2f*x/segments; val a1=-1f+2f*(x+1)/segments
+                    val b0=-1f+2f*y/segments; val b1=-1f+2f*(y+1)/segments
+                    vertex(face,a0,b0);vertex(face,a1,b0);vertex(face,a1,b1)
+                    vertex(face,a0,b0);vertex(face,a1,b1);vertex(face,a0,b1)
+                }
+                return out.toFloatArray()
+            }
             private fun makeSphere(rows:Int,cols:Int):FloatArray {
                 val out=ArrayList<Float>()
                 fun v(p:FloatArray,n:FloatArray){out.addAll(p.toList());out.addAll(n.toList())}
