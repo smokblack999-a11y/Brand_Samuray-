@@ -203,7 +203,11 @@ function createEngine(options = {}) {
         amount: resourceBudget.amount,
         unit: resourceBudget.unit
       });
-      Object.assign(task, reserved.task);
+      // Preserve live step object references; replacing task.steps here would make
+      // executeStep mutate a detached step while the persisted task remains PENDING.
+      task.version = reserved.task.version;
+      task.metadata = reserved.task.metadata;
+      task.updatedAt = reserved.task.updatedAt;
       coordination = { operationId, taskVersion: task.version, resourceBudget, released: false, unknown: false, settled: false };
       try {
         executionCoordinator.beginDispatch({
