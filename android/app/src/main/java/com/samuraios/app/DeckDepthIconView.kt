@@ -446,7 +446,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     // The 4x4 matrix is a visual index of the real theme set, not a decorative substitute palette.
                     // Ordered exactly as LauncherActivity.c(): default + 15 named presets.
                     val themeColors=listOf(
-                        rgb(65,190,255), rgb(180,125,255), rgb(255,91,119), rgb(190,255,0),
+                        rgb(65,190,255), rgb(180,125,255), rgb(255,45,90), rgb(190,255,0),
                         rgb(174,255,0), rgb(66,220,205), rgb(0,255,210), rgb(0,238,255),
                         rgb(214,72,255), rgb(255,70,180), rgb(255,105,25), rgb(194,255,0),
                         rgb(56,190,255), rgb(255,35,210), rgb(0,255,150), rgb(65,105,255)
