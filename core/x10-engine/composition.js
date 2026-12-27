@@ -68,19 +68,18 @@ function createX10Runtime(options = {}) {
     executionCoordinator
   });
 
-  return Object.freeze({
-    engine,
-    coordination: Object.freeze({
-      enabled: true,
-      mode: "OPT_IN_READ_ONLY_RESOURCE_METERING",
-      journalScope: "CORE_PROCESS_LOCAL",
-      budgetKey,
-      budgetLimit: limit,
-      budgetUnit: unit,
-      reservationLedger: reservationLedger.health(),
-      executionJournal: executionJournal.health()
-    })
-  });
+  const coordination = {
+    enabled: true,
+    mode: "OPT_IN_READ_ONLY_RESOURCE_METERING",
+    journalScope: "CORE_PROCESS_LOCAL",
+    budgetKey,
+    budgetLimit: limit,
+    budgetUnit: unit,
+    get reservationLedger() { return reservationLedger.health(); },
+    get executionJournal() { return executionJournal.health(); }
+  };
+
+  return Object.freeze({ engine, coordination: Object.freeze(coordination) });
 }
 
 module.exports = { createX10Runtime };
