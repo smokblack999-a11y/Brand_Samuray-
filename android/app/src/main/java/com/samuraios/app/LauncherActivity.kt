@@ -41,7 +41,7 @@ class LauncherActivity : ComponentActivity() {
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
     private val depthViews=mutableListOf<DeckDepthIconView>()
     private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
-        val view=DeckDepthIconView(this,kind,packOverride)
+        val view=DeckDepthIconView(this,kind,packOverride,c().accent)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -147,6 +147,55 @@ class LauncherActivity : ComponentActivity() {
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
             .show()
     }
+    private fun iconFrameStyleDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val values=listOf("KATANA","SHOGUN","VOID","PRISM","AETHER","TITANIUM")
+        val labels=listOf(
+            s("KATANA · КЛИНОК СВЕТА","KATANA · LIGHT BLADE"),
+            s("SHOGUN · ГЕРБ ИМПЕРАТОРА","SHOGUN · IMPERIAL CREST"),
+            s("VOID · ЧЁРНАЯ ОРБИТА","VOID · BLACK ORBIT"),
+            s("PRISM · СПЕКТРАЛЬНЫЙ СРЕЗ","PRISM · SPECTRAL CUT"),
+            s("AETHER · ЭНЕРГОКОЛЬЦО","AETHER · AETHER RING"),
+            s("TITANIUM · ПРЕЦИЗИОННЫЙ СПЛАВ","TITANIUM · PRECISION ALLOY")
+        )
+        val current=prefs.getString("icon_frame_style","KATANA") ?: "KATANA"
+        AlertDialog.Builder(this)
+            .setTitle(s("ЭКСКЛЮЗИВНЫЕ РАМКИ 3D-ИКОНОК","EXCLUSIVE 3D ICON FRAMES"))
+            .setSingleChoiceItems(labels.toTypedArray(),values.indexOf(current).coerceAtLeast(0)){dialog,which->
+                prefs.edit().putString("icon_frame_style",values[which]).apply()
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
+            .show()
+    }
+
+    private fun iconFrameStrengthDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        var strength=prefs.getInt("icon_frame_strength",82).coerceIn(0,100)
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
+        val label=txt("",12f,c().accent,true)
+        val bar=SeekBar(this).apply{
+            max=100
+            progress=strength
+            progressTintList=android.content.res.ColorStateList.valueOf(c().accent)
+            thumbTintList=android.content.res.ColorStateList.valueOf(c().accent)
+        }
+        fun update(){label.text=s("ЯРКОСТЬ РАМКИ: $strength%","FRAME INTENSITY: $strength%")}
+        update()
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(seekBar:SeekBar?,value:Int,fromUser:Boolean){strength=value;update()}
+            override fun onStartTrackingTouch(seekBar:SeekBar?){}
+            override fun onStopTrackingTouch(seekBar:SeekBar?){}
+        })
+        panel.addView(label);panel.addView(bar)
+        AlertDialog.Builder(this).setTitle(s("СИЛА КОНТУРА ИКОНОК","ICON FRAME INTENSITY"))
+            .setView(panel)
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+            .setPositiveButton(s("ПРИМЕНИТЬ","APPLY")){_,_->prefs.edit().putInt("icon_frame_strength",strength).apply();render()}
+            .show()
+    }
+
     private fun frameWeightDialog() {
         val prefs=getSharedPreferences("samurai_launcher",0)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
@@ -451,8 +500,14 @@ class LauncherActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(0,dp(64),1f).apply{if(index<tabs.lastIndex)marginEnd=dp(4)})
         }
         root.addView(nav);setContentView(root)
+        val motionEnabled=getSharedPreferences("samurai_launcher",0).getBoolean("forge_motion",true)
         root.alpha=0f
-        root.animate().alpha(1f).setDuration(180).start()
+        root.translationY=if(motionEnabled)dp(12).toFloat() else 0f
+        root.scaleX=if(motionEnabled)0.992f else 1f
+        root.scaleY=if(motionEnabled)0.992f else 1f
+        root.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(if(motionEnabled)260L else 100L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
         when(page){"ENGINE"->enginePage();"DEVICE"->devicePage();"STYLE"->stylePage();"PRO"->proPage();else->homePage()}
     }
     private fun heading(k:String,t:String,d:String){
@@ -463,6 +518,7 @@ class LauncherActivity : ComponentActivity() {
         eyebrow.addView(txt(k.uppercase(),9f,p.accent,true))
         wrap.addView(eyebrow)
         wrap.addView(txt(t,29f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))})
+        wrap.addView(SamuraiSigilUnderlineView(this,p.accent),LinearLayout.LayoutParams(dp(132),dp(8)).apply{bottomMargin=dp(6)})
         wrap.addView(txt(d,12f,p.muted))
         content.addView(wrap)
     }
@@ -520,6 +576,7 @@ class LauncherActivity : ComponentActivity() {
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         labels.addView(txt(title,16f,p.text,true).apply{setLetterSpacing(0.015f)})
         labels.addView(txt(tag.uppercase(),8.5f,p.accent,true).apply{setPadding(0,dp(5),0,0);setLetterSpacing(0.10f)})
+        labels.addView(SamuraiSigilUnderlineView(this,p.accent),LinearLayout.LayoutParams(dp(86),dp(7)).apply{topMargin=dp(3)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         body.addView(row)
         body.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
@@ -593,7 +650,51 @@ class LauncherActivity : ComponentActivity() {
         heroBody.addView(heroActions)
         hero.addView(heroBody,FrameLayout.LayoutParams(-1,-2))
         hero.addView(PremiumCoverFrameView(this, prefs.getString("cover_frame_style","FORGED") ?: "FORGED", prefs.getInt("cover_frame_weight",3), p.accent),FrameLayout.LayoutParams(-1,-1))
+        hero.addView(ForgeAmbientView(this,p.accent).apply{
+            isClickable=false
+            isFocusable=false
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },FrameLayout.LayoutParams(-1,-1))
         content.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(14)})
+
+        // SAMURAI X / FORGE CORE — animated command-deck centerpiece.
+        val forgePanel=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(10),dp(9),dp(13),dp(9))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel, p.bg)).apply{
+                cornerRadius=dp(23).toFloat()
+                setStroke(dp(1),0x665B879E)
+            }
+        }
+        forgePanel.addView(ForgeCoreView(this,p.accent),LinearLayout.LayoutParams(dp(154),dp(154)).apply{marginEnd=dp(8)})
+        val forgeInfo=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        forgeInfo.addView(txt("SAMURAI X",9f,p.accent,true))
+        forgeInfo.addView(txt("FORGE CORE",17f,p.text,true).apply{setPadding(0,dp(4),0,dp(3))})
+        forgeInfo.addView(txt(s("ЭНЕРГЕТИЧЕСКОЕ ЯДРО","ENERGY REACTOR"),8f,p.muted,true))
+        forgeInfo.addView(txt(s("Живые орбиты · импульс · световые слои","Live orbits · pulse · light layers"),9f,p.muted).apply{setPadding(0,dp(7),0,dp(8))})
+        val forgeProfiles=listOf("QUALITY","BALANCED","PERFORMANCE")
+        fun forgeProfileLabel(value:String)=when(value){
+            "QUALITY"->s("КАЧЕСТВО","QUALITY")
+            "PERFORMANCE"->s("ЭКОНОМИЯ","PERFORMANCE")
+            else->s("БАЛАНС","BALANCED")
+        }
+        val forgeMode=txt(forgeProfileLabel(prefs.getString("forge_profile","BALANCED")?:"BALANCED"),10f,p.accent,true).apply{
+            gravity=Gravity.CENTER
+            setPadding(dp(9),dp(9),dp(9),dp(9))
+            background=GradientDrawable().apply{cornerRadius=dp(12).toFloat();setColor(0x332E829B);setStroke(dp(1),0x8860C9DE.toInt())}
+            setOnClickListener{
+                val current=prefs.getString("forge_profile","BALANCED")?:"BALANCED"
+                val next=forgeProfiles[(forgeProfiles.indexOf(current).coerceAtLeast(0)+1)%forgeProfiles.size]
+                prefs.edit().putString("forge_profile",next).apply()
+                text=forgeProfileLabel(next)
+                playUiSound("NAV")
+            }
+        }
+        forgeInfo.addView(forgeMode,LinearLayout.LayoutParams(-1,dp(38)))
+        forgeInfo.addView(txt(s("Нажми режим для смены нагрузки","Tap mode to change rendering load"),8f,p.muted).apply{setPadding(0,dp(6),0,0)})
+        forgePanel.addView(forgeInfo,LinearLayout.LayoutParams(0,-2,1f))
+        content.addView(forgePanel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(15)})
 
         content.addView(txt(s("СИСТЕМНАЯ СВОДКА","SYSTEM OVERVIEW"),10f,p.accent,true).apply{setPadding(0,dp(3),0,dp(9))})
         val metrics=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
@@ -1089,6 +1190,13 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
         icon3dSettings()
+        content.addView(button(s("ЭКСКЛЮЗИВНАЯ РАМКА КАЖДОЙ ИКОНКИ · 6 СТИЛЕЙ","EXCLUSIVE FRAME FOR EVERY ICON · 6 STYLES")){iconFrameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ИНТЕНСИВНОСТЬ КОНТУРА ИКОНОК","ICON FRAME INTENSITY")){iconFrameStrengthDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        val iconFramePreview=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=bg(p.panel,p.raised)}
+        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.MODULES).forEachIndexed{index,kind->
+            iconFramePreview.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(54),dp(54)).apply{if(index<3)marginEnd=dp(7)})
+        }
+        content.addView(iconFramePreview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         heading("SIDE ARMOR / X10",s("БОКОВЫЕ 3D-ПАНЕЛИ","SIDE 3D PANELS"),s("Металлическая боковая грань, контурная подсветка и точная регулировка толщины.","Machined side rail, rim lighting and adjustable edge thickness."))
         content.addView(button(s("НАСТРОИТЬ БОКОВЫЕ ГРАНИ","CUSTOMIZE SIDE EDGES")){sidePanelSettings()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
@@ -1122,7 +1230,7 @@ class LauncherActivity : ComponentActivity() {
 
         heading("RESET / SAFETY",s("СБРОС НАСТРОЕК","RESET OPTIONS"),s("Сброс выполняется только после отдельного подтверждения.","Reset requires a separate confirmation."))
         content.addView(button(s("СБРОСИТЬ ФОН И ЛОГОТИП","RESET WALLPAPER + LOGO")){getSharedPreferences("samurai_launcher",0).edit().remove("wallpaper_uri").remove("logo_uri").remove("home_cover_uri").apply();render()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
-        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->prefs.edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("home_cover_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").remove("font_family").remove("icon_pack").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(44)))
+        content.addView(button(s("СБРОСИТЬ ВСЁ ОФОРМЛЕНИЕ","RESET ALL APPEARANCE")){AlertDialog.Builder(this).setMessage(s("Вернуть стандартную тему и удалить пользовательские настройки внешнего вида?","Reset theme and remove custom appearance settings?")).setNegativeButton(s("Отмена","Cancel"),null).setPositiveButton(s("Сбросить","Reset")){_,_->prefs.edit().remove("theme").remove("nickname").remove("wallpaper_uri").remove("home_cover_uri").remove("logo_uri").remove("custom_bg").remove("custom_panel").remove("custom_raised").remove("custom_accent").remove("custom_text").remove("custom_muted").remove("font_family").remove("icon_pack").remove("icon_frame_style").remove("icon_frame_strength").apply();render()}.show()},LinearLayout.LayoutParams(-1,dp(44)))
     }
     private fun nicknameDialog(){
         val input=EditText(this).apply{typeface=selectedTypeface();setSingleLine(true);setText(getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI"));hint=s("Никнейм","Nickname")}
