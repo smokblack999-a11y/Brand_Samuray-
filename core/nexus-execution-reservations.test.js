@@ -35,6 +35,23 @@ const witness = {
   intentHash: "sha256:" + "b".repeat(64)
 };
 
+function recordDispatch(ledger, operationId, taskVersion = 7) {
+  const journalEventId = "event-" + operationId;
+  ledger.recordDispatchIntent({
+    operationId,
+    taskVersion,
+    journalEventId,
+    intentHash: witness.intentHash
+  });
+  return ledger.bindJournalRecord({
+    operationId,
+    taskVersion,
+    journalEventId,
+    journalSequence: 12,
+    journalHash: "sha256:" + "e".repeat(64)
+  });
+}
+
 test("reservation is durable, idempotent and bound to immutable task version and envelope", t => {
   const f = fixture(); t.after(f.close);
   const first = f.ledger.reserve(request());
@@ -51,7 +68,7 @@ test("budget cap is enforced against active reservations and settled usage", t =
   const f = fixture(); t.after(f.close);
   f.ledger.reserve(request({ operationId: "op-a", amount: 60 }));
   assert.throws(() => f.ledger.reserve(request({ operationId: "op-b", amount: 41 })), /NEXUS_BUDGET_EXHAUSTED/);
-  f.ledger.recordDispatchIntent({ operationId: "op-a", taskVersion: 7, ...witness });
+  recordDispatch(f.ledger, "op-a", 7);
   f.ledger.settle({
     operationId: "op-a",
     taskVersion: 7,
@@ -65,9 +82,7 @@ test("budget cap is enforced against active reservations and settled usage", t =
 test("dispatch intent is recorded before effects and prevents unsafe release", t => {
   const f = fixture(); t.after(f.close);
   f.ledger.reserve(request());
-  const dispatched = f.ledger.recordDispatchIntent({
-    operationId: "op-001", taskVersion: 7, ...witness
-  });
+  const dispatched = recordDispatch(f.ledger, "op-001", 7);
   assert.equal(dispatched.state, "DISPATCH_INTENT_RECORDED");
   assert.throws(() => f.ledger.release({
     operationId: "op-001", taskVersion: 7, reason: "PRE_DISPATCH_ABORT"
@@ -82,7 +97,7 @@ test("dispatch intent is recorded before effects and prevents unsafe release", t
 test("settlement requires evidence, is idempotent and cannot exceed reservation", t => {
   const f = fixture(); t.after(f.close);
   f.ledger.reserve(request());
-  f.ledger.recordDispatchIntent({ operationId: "op-001", taskVersion: 7, ...witness });
+  recordDispatch(f.ledger, "op-001", 7);
   assert.throws(() => f.ledger.settle({
     operationId: "op-001", taskVersion: 7, actualAmount: 41,
     evidenceHash: "sha256:" + "c".repeat(64)
