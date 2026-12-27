@@ -41,7 +41,7 @@ class LauncherActivity : ComponentActivity() {
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
     private val depthViews=mutableListOf<DeckDepthIconView>()
     private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
-        val view=DeckDepthIconView(this,kind,packOverride)
+        val view=DeckDepthIconView(this,kind,packOverride,c().accent)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -147,6 +147,29 @@ class LauncherActivity : ComponentActivity() {
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
             .show()
     }
+    private fun iconFrameStyleDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val values=listOf("KATANA","SHOGUN","VOID","PRISM","AETHER","TITANIUM")
+        val labels=listOf(
+            s("KATANA · КЛИНОК СВЕТА","KATANA · LIGHT BLADE"),
+            s("SHOGUN · ГЕРБ ИМПЕРАТОРА","SHOGUN · IMPERIAL CREST"),
+            s("VOID · ЧЁРНАЯ ОРБИТА","VOID · BLACK ORBIT"),
+            s("PRISM · СПЕКТРАЛЬНЫЙ СРЕЗ","PRISM · SPECTRAL CUT"),
+            s("AETHER · ЭНЕРГОКОЛЬЦО","AETHER · AETHER RING"),
+            s("TITANIUM · ПРЕЦИЗИОННЫЙ СПЛАВ","TITANIUM · PRECISION ALLOY")
+        )
+        val current=prefs.getString("icon_frame_style","KATANA") ?: "KATANA"
+        AlertDialog.Builder(this)
+            .setTitle(s("ЭКСКЛЮЗИВНЫЕ РАМКИ 3D-ИКОНОК","EXCLUSIVE 3D ICON FRAMES"))
+            .setSingleChoiceItems(labels.toTypedArray(),values.indexOf(current).coerceAtLeast(0)){dialog,which->
+                prefs.edit().putString("icon_frame_style",values[which]).apply()
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
+            .show()
+    }
+
     private fun frameWeightDialog() {
         val prefs=getSharedPreferences("samurai_launcher",0)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
@@ -469,6 +492,7 @@ class LauncherActivity : ComponentActivity() {
         eyebrow.addView(txt(k.uppercase(),9f,p.accent,true))
         wrap.addView(eyebrow)
         wrap.addView(txt(t,29f,p.text,true).apply{setPadding(0,dp(7),0,dp(5))})
+        wrap.addView(SamuraiSigilUnderlineView(this,p.accent),LinearLayout.LayoutParams(dp(132),dp(8)).apply{bottomMargin=dp(6)})
         wrap.addView(txt(d,12f,p.muted))
         content.addView(wrap)
     }
@@ -526,6 +550,7 @@ class LauncherActivity : ComponentActivity() {
         val labels=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         labels.addView(txt(title,16f,p.text,true).apply{setLetterSpacing(0.015f)})
         labels.addView(txt(tag.uppercase(),8.5f,p.accent,true).apply{setPadding(0,dp(5),0,0);setLetterSpacing(0.10f)})
+        labels.addView(SamuraiSigilUnderlineView(this,p.accent),LinearLayout.LayoutParams(dp(86),dp(7)).apply{topMargin=dp(3)})
         row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         body.addView(row)
         body.addView(txt(detail,12f,p.muted).apply{setPadding(0,dp(9),0,0)})
