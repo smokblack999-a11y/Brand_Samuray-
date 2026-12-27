@@ -1,0 +1,34 @@
+name: SAMURAI NEXUS Execution Reservations
+
+on:
+  push:
+    branches:
+      - "feat/x11-unified-execution-transaction-20261227"
+    paths:
+      - "core/nexus-execution-reservations.js"
+      - "core/nexus-execution-reservations.test.js"
+      - ".github/workflows/nexus-execution-reservations.yml"
+  pull_request:
+    paths:
+      - "core/nexus-execution-reservations.js"
+      - "core/nexus-execution-reservations.test.js"
+      - ".github/workflows/nexus-execution-reservations.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  reservation-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax checks
+        run: |
+          node --check core/nexus-execution-reservations.js
+          node --check core/nexus-execution-reservations.test.js
+      - name: Reservation ledger tests
+        run: node --test core/nexus-execution-reservations.test.js
