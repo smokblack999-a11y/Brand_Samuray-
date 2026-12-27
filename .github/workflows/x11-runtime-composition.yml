@@ -40,5 +40,5 @@ jobs:
             core/x10-engine/execution-coordinator.test.js \
             core/nexus-execution-reservations.test.js \
             computer-agent/test/execution-journal.test.js \
-            computer-agent/test/x11-crash-recovery.test.js \\
+            computer-agent/test/x11-crash-recovery.test.js \
             computer-agent/test/x11-operation-protocol.test.js
