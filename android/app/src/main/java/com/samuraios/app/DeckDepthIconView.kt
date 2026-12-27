@@ -361,25 +361,57 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     }
                 }
                 Kind.TASKS -> {
-                    // Raised checklist plaques with metal checkmarks and screw heads.
-                    for(y in listOf(0.34f,0f,-0.34f)) {
-                        box(-0.48f,y,0.235f,0.15f,0.15f,0.075f,brass,0f,0f,8f)
-                        box(-0.50f,y-0.005f,0.285f,0.035f,0.085f,0.025f,highlight,0f,0f,-42f)
-                        box(-0.45f,y+0.02f,0.30f,0.035f,0.12f,0.025f,highlight,0f,0f,42f)
-                        sphere(0.68f,y+0.07f,0.22f,0.025f,chrome)
+                    // Forged mission clipboard: raised clamp, three inset task wells and machined hardware.
+                    box(0f,0.02f,0.19f,0.78f,1.02f,0.105f,darkSteel,0f,0f,-2f)
+                    box(0f,0.02f,0.255f,0.70f,0.94f,0.045f,brass,0f,0f,-2f)
+                    box(0f,0.02f,0.285f,0.65f,0.89f,0.035f,rgb(20,37,54),0f,0f,-2f)
+                    // Heavy spring clamp with a rolled hinge barrel and two end caps.
+                    box(0f,0.88f,0.34f,0.38f,0.13f,0.085f,chrome)
+                    cylinder(0f,0.88f,0.405f,0.075f,0.40f,brass,90f)
+                    for(sx in listOf(-1f,1f)) {
+                        sphere(sx*0.205f,0.88f,0.42f,0.052f,highlight)
+                        box(sx*0.13f,0.78f,0.34f,0.045f,0.14f,0.06f,brass,0f,0f,sx*8f)
                     }
-                    box(0f,0.58f,0.20f,0.52f,0.045f,0.04f,brass)
+                    for((index,y) in listOf(0.43f,0.05f,-0.33f).withIndex()) {
+                        // Recessed socket and thick raised checkmark, each with a real shadow step.
+                        box(-0.43f,y,0.34f,0.17f,0.17f,0.055f,brass,0f,0f,8f)
+                        box(-0.43f,y,0.385f,0.125f,0.125f,0.035f,darkSteel,0f,0f,8f)
+                        box(-0.46f,y-0.005f,0.425f,0.035f,0.075f,0.025f,highlight,0f,0f,-42f)
+                        box(-0.415f,y+0.018f,0.435f,0.035f,0.12f,0.025f,chrome,0f,0f,42f)
+                        // Embossed task lines with a shorter secondary line.
+                        box(0.12f,y+0.045f,0.35f,0.34f,0.035f,0.025f,highlight,0f,0f,-1f)
+                        box(0.04f,y-0.045f,0.35f,0.25f,0.018f,0.02f,rgb(95,133,157))
+                        sphere(0.48f,y+0.02f,0.38f,0.027f,if(index==0) rgb(110,235,160) else brass)
+                    }
+                    // Exposed corner bolts and lower serial plate.
+                    for(sx in listOf(-1f,1f)) for(sy in listOf(-1f,1f)) {
+                        sphere(sx*0.62f,sy*0.43f,0.34f,0.032f,chrome)
+                    }
+                    box(0f,-0.78f,0.34f,0.28f,0.055f,0.035f,brass)
+                    for(i in 0..3) box(-0.09f+i*0.06f,-0.78f,0.37f,0.025f,0.018f,0.012f,highlight)
                 }
                 Kind.SHIELD -> {
-                    // Layered crest rim, central boss and riveted armor edge.
-                    torus(0f,0.10f,0.27f,0.70f,0.035f,brass)
-                    box(0f,0.16f,0.32f,0.09f,0.55f,0.055f,chrome,0f,0f,0f)
-                    box(0.10f,-0.05f,0.34f,0.09f,0.38f,0.055f,highlight,0f,0f,42f)
+                    // Multi-layer armored crest: beveled shoulder plates, raised chevron and central boss.
+                    // Side armor plates form a shield silhouette rather than a circular decorative ring.
                     for(sx in listOf(-1f,1f)) {
-                        sphere(sx*0.56f,0.35f,0.31f,0.04f,chrome)
-                        sphere(sx*0.45f,-0.40f,0.31f,0.035f,brass)
+                        box(sx*0.48f,0.28f,0.27f,0.22f,0.62f,0.09f,darkSteel,0f,0f,-sx*18f)
+                        box(sx*0.43f,0.27f,0.33f,0.12f,0.54f,0.055f,brass,0f,0f,-sx*18f)
+                        box(sx*0.31f,-0.20f,0.30f,0.18f,0.42f,0.07f,chrome,0f,0f,sx*34f)
+                        sphere(sx*0.57f,0.48f,0.39f,0.045f,highlight)
+                        sphere(sx*0.42f,-0.43f,0.38f,0.038f,brass)
                     }
-                    sphere(0f,0.52f,0.34f,0.07f,highlight)
+                    // Crown ridge and a deep central inset.
+                    box(0f,0.64f,0.30f,0.38f,0.11f,0.075f,chrome)
+                    box(0f,0.12f,0.34f,0.30f,0.58f,0.075f,darkSteel)
+                    box(-0.08f,0.08f,0.405f,0.095f,0.43f,0.055f,brass,0f,0f,-18f)
+                    box(0.10f,-0.10f,0.42f,0.095f,0.35f,0.055f,highlight,0f,0f,42f)
+                    // Raised center medallion and machined perimeter fasteners.
+                    cylinder(0f,0.34f,0.44f,0.12f,0.055f,chrome)
+                    sphere(0f,0.34f,0.49f,0.075f,highlight)
+                    for(sx in listOf(-1f,1f)) for(y in listOf(0.18f,-0.18f)) {
+                        sphere(sx*0.60f,y,0.39f,0.032f,chrome)
+                    }
+                    box(0f,-0.62f,0.27f,0.25f,0.075f,0.06f,brass,0f,0f,0f)
                 }
                 Kind.MODULES -> {
                     // Interlocking machined module gears and inset bolts.
