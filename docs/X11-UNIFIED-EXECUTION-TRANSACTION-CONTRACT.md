@@ -302,6 +302,7 @@ This contract does not:
 The new ledger provides:
 - budget caps in integer units (no currency or provider pricing assumptions);
 - idempotent reservation by \`operationId\`, bound to \`taskId\`, the admitted \`taskVersion\`, and immutable \`envelopeHash\`;
+- preallocated dispatch event identity persisted before journal append, followed by a separate journal sequence/hash binding;
 - atomic JSON snapshot replacement, exclusive directory locking, fsync, and fail-closed corruption/lock handling;
 - a durable dispatch-intent state that must be recorded before the external browser effect;
 - \`OUTCOME_UNKNOWN\` reservations remain held until evidence-backed settlement;
@@ -314,12 +315,13 @@ The new ledger provides:
 2. Validate the immutable execution envelope and policy authorization.
 3. Reserve NEXUS units for \`(operationId, taskId, taskVersion, envelopeHash)\`.
 4. Re-read/claim the X10 task with its expected CAS version; on conflict, release only while the reservation is still \`RESERVED\`.
-5. Persist the NEXUS dispatch intent, including the journal event identity/sequence/hash, before any browser/provider side effect.
-6. Append and fsync the Computer Agent journal intent; only then dispatch.
-7. If the outcome is uncertain, mark the reservation \`OUTCOME_UNKNOWN\` and keep units held.
-8. Settle only after independently verified evidence; release unused reserved units through settlement.
+5. Preallocate a journal event ID and deterministic intent hash; persist the NEXUS dispatch intent with those values before any browser/provider side effect. This immediately makes the reservation non-releasable.
+6. Append and fsync the Computer Agent journal intent using that exact preallocated event ID.
+7. Bind the returned journal sequence and record hash back into NEXUS; only then may the browser/provider action be invoked.
+8. If the outcome is uncertain, mark the reservation \`OUTCOME_UNKNOWN\` and keep units held.
+9. Settle only after independently verified evidence; release unused reserved units through settlement.
 
-This sequence is deliberately conservative. If the process stops after NEXUS records dispatch intent but before the Computer Agent journal append, the reservation remains non-releasable and requires reconciliation. It may temporarily over-reserve, but it must not falsely release capacity for an effect that could have happened.
+This sequence is deliberately conservative. If the process stops after NEXUS records dispatch intent but before the Computer Agent journal append, the reservation remains non-releasable and requires reconciliation. If it stops after the journal append but before the NEXUS binding is persisted, the shared event ID lets reconciliation identify the matching record. It may temporarily over-reserve, but it must not falsely release capacity for an effect that could have happened.
 
 ### Explicit limits
 
