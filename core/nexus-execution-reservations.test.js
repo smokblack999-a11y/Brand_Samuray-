@@ -182,3 +182,31 @@ test("corrupt reservation store fails closed and is not overwritten", t => {
   assert.throws(() => f.ledger.reserve(request()), /NEXUS_RESERVATION_STORE_CORRUPT/);
   assert.equal(fs.readFileSync(f.file, "utf8"), "{corrupt");
 });
+
+
+test("preallocated NEXUS dispatch intent holds budget before journal append is bound", t => {
+  const f = fixture(); t.after(f.close);
+  f.ledger.reserve(request());
+  const intent = f.ledger.recordDispatchIntent({
+    operationId: "op-001",
+    taskVersion: 7,
+    journalEventId: "preallocated-event-001",
+    intentHash: "sha256:" + "b".repeat(64)
+  });
+  assert.equal(intent.state, "DISPATCH_INTENT_RECORDED");
+  assert.equal(intent.dispatch.journalSequence, null);
+  assert.equal(f.ledger.health().activeReservations, 1);
+  assert.throws(() => f.ledger.release({
+    operationId: "op-001", taskVersion: 7, reason: "PRE_DISPATCH_ABORT"
+  }), /NEXUS_RESERVATION_RELEASE_AFTER_DISPATCH_BLOCKED/);
+
+  const bound = f.ledger.bindJournalRecord({
+    operationId: "op-001",
+    taskVersion: 7,
+    journalEventId: "preallocated-event-001",
+    journalSequence: 14,
+    journalHash: "sha256:" + "e".repeat(64)
+  });
+  assert.equal(bound.dispatch.journalSequence, 14);
+  assert.equal(bound.dispatch.journalHash, "sha256:" + "e".repeat(64));
+});
