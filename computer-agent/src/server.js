@@ -423,7 +423,19 @@ function recordActionResult(jobId, operationId, action, step = null) {
 }
 
 
-async function runJob(job, task, signal = null) {
+async function runJob(job, task, signal = null, testRuntime = null) {
+  if (testRuntime && process.env.NODE_ENV !== "test") {
+    throw Object.assign(new Error("TEST_RUNTIME_DISABLED"), { code: "TEST_RUNTIME_DISABLED" });
+  }
+  const browserLauncher = testRuntime?.chromium || chromium;
+  const hostValidator = testRuntime?.isAllowedHost || isAllowedHost;
+  const onBoundary = testRuntime?.onBoundary || (() => {});
+  const launchOptions = { headless: true, ...(testRuntime?.launchOptions || {}) };
+  const contextOptions = {
+    acceptDownloads: false,
+    serviceWorkers: "block",
+    ...(testRuntime?.contextOptions || {})
+  };
   if (!job.admissionContext) {
     throw Object.assign(new Error("RECOVERY_ADMISSION_CONTEXT_REQUIRED"), { code: "RECOVERY_ADMISSION_CONTEXT_REQUIRED" });
   }
@@ -433,28 +445,32 @@ async function runJob(job, task, signal = null) {
   // The attempt context is durably stored before browser launch or any network request.
   persistJob(job);
   executionJournal.append({ jobId: job.id, type: "ATTEMPT_STARTED", details: { operationFingerprint: job.recoveryContext.operationFingerprint, targetFingerprint: job.recoveryContext.targetFingerprint } });
+  await onBoundary("attempt_started", { jobId: job.id });
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await browserLauncher.launch(launchOptions);
   const abortBrowser = () => { browser.close().catch(() => {}); };
   if (signal?.aborted) abortBrowser();
   else signal?.addEventListener("abort", abortBrowser, { once: true });
   let context;
   try {
     if (signal?.aborted) throw new Error("JOB_CANCELLED");
-    context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+    context = await browser.newContext(contextOptions);
     // Check every browser request, including redirects, navigations and subresources.
     // Production still requires network-level egress isolation to close DNS-rebinding
     // and non-HTTP browser-channel gaps.
     await context.route("**/*", async route => {
-      const allowed = await isAllowedHost(route.request().url(), task.allowedHosts);
+      const allowed = await hostValidator(route.request().url(), task.allowedHosts);
       if (!allowed) return route.abort("blockedbyclient");
       return route.continue();
     });
     const page = await context.newPage();
     const journal = [];
     const initialNavigationId = recordDispatchIntent(job.id, "navigate", task.url);
+    await onBoundary("dispatch_intent_persisted", { jobId: job.id, operationId: initialNavigationId, action: "navigate" });
     await page.goto(task.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await onBoundary("browser_action_returned", { jobId: job.id, operationId: initialNavigationId, action: "navigate" });
     recordActionResult(job.id, initialNavigationId, "navigate");
+    await onBoundary("action_result_persisted", { jobId: job.id, operationId: initialNavigationId, action: "navigate" });
     const initialUrl = inspectResult(page.url());
     if (!initialUrl.allowed) throw gateError(initialUrl);
     journal.push({ action: "navigate", url: initialUrl.value, at: new Date().toISOString() });
