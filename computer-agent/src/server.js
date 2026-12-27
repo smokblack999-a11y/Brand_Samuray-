@@ -302,6 +302,27 @@ app.get("/v1/jobs/:id", auth, (req, res) => {
   res.json({ ok: true, job });
 });
 
+app.get("/v1/operations/:operationId", auth, (req, res) => {
+  let id;
+  try { id = jobIdForOperation(req.params.operationId); }
+  catch (error) { return res.status(400).json({ ok: false, error: error.code || "X11_OPERATION_ID_INVALID" }); }
+  const job = jobStore.get(id);
+  if (!job || job.operationId !== req.params.operationId) {
+    return res.status(404).json({ ok: false, error: "X11_OPERATION_NOT_FOUND" });
+  }
+  return res.json({
+    ok: true,
+    operation: {
+      operationId: job.operationId,
+      envelopeHash: job.envelopeHash,
+      jobId: job.id,
+      status: job.status,
+      version: job.version,
+      result: job.result
+    }
+  });
+});
+
 /**
  * Owner-authenticated, decision-only reconciliation endpoint.
  * The request supplies signed envelopes only; verifier registry and ledger
