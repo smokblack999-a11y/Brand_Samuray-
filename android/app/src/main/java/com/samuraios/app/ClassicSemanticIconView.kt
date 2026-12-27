@@ -143,7 +143,7 @@ class ClassicSemanticIconView(
         val p=Path().apply{moveTo(50f,23f);cubicTo(29f,23f,22f,37f,22f,51f);cubicTo(22f,70f,36f,79f,51f,79f);cubicTo(57f,79f,58f,73f,55f,68f);cubicTo(51f,61f,58f,58f,66f,58f);cubicTo(78f,58f,79f,47f,74f,38f);cubicTo(69f,28f,59f,23f,50f,23f);close()}
         c.drawPath(p,paint)
         paint.style=Paint.Style.FILL
-        for ((x,y,col) in listOf(38f to 43f to 0xFFFFC45C.toInt(),50f to 36f to 0xFF65AFFF.toInt(),63f to 42f to 0xFFB28AFF.toInt(),39f to 58f to 0xFF75DE91.toInt())) {
+        for ((x,y,col) in listOf(Triple(38f,43f,0xFFFFC45C.toInt()),Triple(50f,36f,0xFF65AFFF.toInt()),Triple(63f,42f,0xFFB28AFF.toInt()),Triple(39f,58f,0xFF75DE91.toInt()))) {
             paint.color=col;c.drawCircle(x,y,3.2f,paint)
         }
         paint.color=accent();paint.style=Paint.Style.STROKE
