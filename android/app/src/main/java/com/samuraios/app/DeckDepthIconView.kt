@@ -442,11 +442,13 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     box(0f,0f,0.18f,1.12f,1.12f,0.14f,darkSteel,0f,0f,-4f)
                     box(0f,0f,0.25f,1.02f,1.02f,0.075f,brass,0f,0f,-4f)
                     box(0f,0f,0.30f,0.94f,0.94f,0.055f,rgb(10,20,33),0f,0f,-4f)
+                    // Exact accent colors from the sixteen selectable theme definitions in LauncherActivity.
+                    // The 4x4 matrix is a visual index of the real theme set, not a decorative substitute palette.
                     val themeColors=listOf(
                         rgb(65,190,255), rgb(180,125,255), rgb(255,45,90), rgb(190,255,0),
                         rgb(174,255,0), rgb(66,220,205), rgb(0,255,210), rgb(0,238,255),
-                        rgb(214,72,255), rgb(255,70,180), rgb(255,105,25), rgb(56,190,255),
-                        rgb(255,35,210), rgb(0,255,150), rgb(65,105,255), rgb(255,205,35)
+                        rgb(214,72,255), rgb(255,70,180), rgb(255,105,25), rgb(194,255,0),
+                        rgb(56,190,255), rgb(255,35,210), rgb(0,255,150), rgb(65,105,255)
                     )
                     val coords=listOf(-0.33f,-0.11f,0.11f,0.33f)
                     var colorIndex=0
