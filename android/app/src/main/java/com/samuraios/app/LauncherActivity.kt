@@ -39,9 +39,9 @@ class LauncherActivity : ComponentActivity() {
     private var tasks = JSONArray()
     private var healthText = "ENGINE NOT CHECKED"
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
-    private val depthViews=mutableListOf<DeckDepthIconView>()
-    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
-        val view=DeckDepthIconView(this,kind,packOverride,c().accent)
+    private val depthViews=mutableListOf<ClassicSemanticIconView>()
+    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):ClassicSemanticIconView {
+        val view=ClassicSemanticIconView(this,kind,packOverride,c().accent)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
         return view
@@ -1193,15 +1193,10 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
-        heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
-        icon3dSettings()
-        content.addView(button(s("ЭКСКЛЮЗИВНАЯ РАМКА КАЖДОЙ ИКОНКИ · 6 СТИЛЕЙ","EXCLUSIVE FRAME FOR EVERY ICON · 6 STYLES")){iconFrameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
-        content.addView(button(s("ИНТЕНСИВНОСТЬ КОНТУРА ИКОНОК","ICON FRAME INTENSITY")){iconFrameStrengthDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
-        val iconFramePreview=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=bg(p.panel,p.raised)}
-        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.MODULES).forEachIndexed{index,kind->
-            iconFramePreview.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(54),dp(54)).apply{if(index<3)marginEnd=dp(7)})
-        }
-        content.addView(iconFramePreview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
+        heading("CLASSIC ICON SYSTEM",s("ЕДИНЫЙ КЛАССИЧЕСКИЙ СТИЛЬ","ONE CONSISTENT CLASSIC STYLE"),s("Все системные значки теперь выполнены в едином чистом векторном стиле. 3D-режим и его лишние переключатели убраны.","All system icons now use one clean vector style. The 3D mode and its extra controls have been removed."))
+        val classicIconRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(10),dp(10),dp(10),dp(10));background=bg(p.panel,p.raised)}
+        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.DEVICE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.PALETTE).forEachIndexed{index,kind->classicIconRow.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(48),dp(48)).apply{if(index<4)marginEnd=dp(7)})}
+        content.addView(classicIconRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         heading("SIDE ARMOR / X10",s("БОКОВЫЕ 3D-ПАНЕЛИ","SIDE 3D PANELS"),s("Металлическая боковая грань, контурная подсветка и точная регулировка толщины.","Machined side rail, rim lighting and adjustable edge thickness."))
         content.addView(button(s("НАСТРОИТЬ БОКОВЫЕ ГРАНИ","CUSTOMIZE SIDE EDGES")){sidePanelSettings()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
