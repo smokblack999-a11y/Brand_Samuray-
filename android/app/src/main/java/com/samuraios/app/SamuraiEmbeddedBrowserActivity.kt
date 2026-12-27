@@ -166,6 +166,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        handler.removeCallbacks(commandPoll)
         webView.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
@@ -285,7 +286,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                     val taskJson = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                     val taskState = taskJson.optString("status").lowercase()
                     val domains = taskJson.optJSONArray("allowed_domains")
-                    if (domains != null) allowedDomains = (0 until domains.length()).mapNotNull { domains.optString(it).lowercase().takeIf(String::isNotBlank) }.toSet()
+                    val configured = if (domains == null) emptySet() else (0 until domains.length()).mapNotNull { domains.optString(it).lowercase().takeIf(String::isNotBlank) }.toSet()
+                    val startHost = runCatching { android.net.Uri.parse(taskJson.optString("start_url")).host?.lowercase() }.getOrNull()
+                    allowedDomains = configured + listOfNotNull(startHost)
                     runCatching { deviceApi("POST", "/api/tasks/$taskId/device/$deviceSessionId/heartbeat") }
                     taskState
                 } finally { connection.disconnect() }
@@ -328,6 +331,10 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             return
         }
         val action = payload.optString("action")
+        if (action == "fill" && payload.optString("value").contains("{{secret:", ignoreCase = true)) {
+            acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "worker_secret_not_available_on_device"))
+            return
+        }
         when (action) {
             "goto" -> {
                 val targetUrl = payload.optString("url")
@@ -429,7 +436,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                   return {ok:false,needs_human:true,error:'form_submission_blocked'};
                 if (tag === 'a' && new URL(el.href,location.href).origin !== location.origin)
                   return {ok:false,needs_human:true,error:'cross_origin_link_blocked'};
-                if (!(['button','a','input'].includes(tag) || ['button','link','menuitem','tab'].includes(el.getAttribute('role'))))
+                if (!(tag === 'button' || tag === 'a' || ['button','link','menuitem','tab'].includes(el.getAttribute('role'))))
                   return {ok:false,needs_human:true,error:'not_interactive'};
                 el.click();
                 return {ok:true,execution:'click_dispatched',url:location.href};
