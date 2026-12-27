@@ -665,7 +665,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
          * Subdivided faces produce continuous bevel normals instead of razor-sharp cube edges.
          */
         private object BeveledBox {
-            val data=makeBeveledBox(10,0.14f); val buffer=direct(data)
+            val data=makeBeveledBox(6,0.16f); val buffer=direct(data)
         }
         private object Sphere {
             val data=makeSphere(18,24); val buffer=direct(data)
