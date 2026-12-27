@@ -435,6 +435,22 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                         sphere(0.55f,y,0.25f,0.035f,highlight)
                     }
                     box(0f,0.62f,0.23f,0.92f,0.055f,0.06f,chrome)
+                    // Archive binding: articulated spine rings, hinge pins and a raised index tab.
+                    for(y in listOf(0.70f,0.23f,-0.24f,-0.71f)) {
+                        torus(-0.72f,y,0.30f,0.072f,0.018f,chrome)
+                        cylinder(-0.72f,y,0.315f,0.027f,0.035f,brass)
+                        sphere(-0.72f,y,0.345f,0.018f,highlight)
+                    }
+                    box(0.34f,0.91f,0.24f,0.30f,0.10f,0.07f,brass,0f,0f,-7f)
+                    box(0.34f,0.91f,0.285f,0.21f,0.045f,0.025f,highlight,0f,0f,-7f)
+                    // Fine index graduations make the archive face read as a data ledger.
+                    for(i in 0..5) {
+                        val x=-0.22f+i*0.105f
+                        box(x,-0.91f,0.245f,0.035f,0.055f,0.025f,if(i%2==0) brass else chrome)
+                    }
+                    for(y in listOf(0.78f,0.28f,-0.22f,-0.72f)) {
+                        box(0.70f,y,0.24f,0.035f,0.10f,0.035f,brass)
+                    }
                 }
                 Kind.PALETTE -> {
                     // One unified color-forge sigil: all sixteen launcher themes are visible in one icon.
