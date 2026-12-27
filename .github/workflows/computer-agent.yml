@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "integration/x10-p0-task-browser-evidence-20261216"
+      - "feat/x11-unified-execution-transaction-20261227"
     paths:
       - "computer-agent/**"
       - ".github/workflows/computer-agent.yml"
@@ -15,7 +16,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -39,6 +40,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --ignore-scripts
+      - run: npx playwright install --with-deps chromium
       - run: npm test
         env:
           COMPUTER_AGENT_ALLOWED_HOSTS: "example.com,accounts.example.org"
