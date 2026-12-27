@@ -77,3 +77,24 @@ test("rejects oversized or malformed events", (t) => {
   assert.throws(() => journal.append({ jobId: "x", type: "JOB_ADMITTED", details: { payload: "x".repeat(9000) } }),
     { code: "X11_JOURNAL_EVENT_TOO_LARGE" });
 });
+
+
+test("accepts a preallocated event identity once and returns its durable hash binding", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const journal = createExecutionJournal(f.file);
+  const first = journal.append({
+    jobId: "job-bound",
+    type: "DISPATCH_INTENT_RECORDED",
+    eventId: "preallocated-dispatch-event",
+    details: { operationId: "op-bound", action: "navigate" }
+  });
+  assert.equal(first.eventId, "preallocated-dispatch-event");
+  assert.equal(first.sequence, 1);
+  assert.match(first.hash, /^[a-f0-9]{64}$/);
+  assert.throws(() => journal.append({
+    jobId: "job-bound",
+    type: "ATTEMPT_STARTED",
+    eventId: "preallocated-dispatch-event"
+  }), { code: "X11_JOURNAL_EVENT_ID_DUPLICATE" });
+  assert.equal(journal.verify().ok, true);
+});
