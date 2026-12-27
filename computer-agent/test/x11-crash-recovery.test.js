@@ -45,7 +45,7 @@ const crashScript = String.raw`
 
   // Deterministic stand-in for the external side effect. This is not a browser test.
   const fd = fs.openSync(effects, "a", 0o600);
-  try { fs.writeSync(fd, "effect-applied\\n"); fs.fsyncSync(fd); }
+  try { fs.writeSync(fd, "effect-applied"); fs.fsyncSync(fd); }
   finally { fs.closeSync(fd); }
   if (stage === "effect") process.exit(86);
 
@@ -92,11 +92,11 @@ for (const [stage, expectedStatus, expectedEffects] of scenarios) {
     const recovered = store.get("crash-job");
     assert.equal(recovered.status, expectedStatus);
     assert.equal(recovered.result.automaticRetry, false);
-    assert.equal((fs.existsSync(f.effects) ? fs.readFileSync(f.effects, "utf8").split(/\r?\n/).filter(Boolean).length : 0), expectedEffects);
+    assert.equal((fs.existsSync(f.effects) ? fs.readFileSync(f.effects, "utf8") : ""), expectedEffects ? "effect-applied" : "");
 
     // A second startup is idempotent: terminal recovery classification is not replayed.
     assert.deepEqual(createJobStore(f.jobs).recoverInterrupted(journal), []);
     assert.equal(createJobStore(f.jobs).get("crash-job").status, expectedStatus);
-    assert.equal((fs.existsSync(f.effects) ? fs.readFileSync(f.effects, "utf8").split(/\r?\n/).filter(Boolean).length : 0), expectedEffects);
+    assert.equal((fs.existsSync(f.effects) ? fs.readFileSync(f.effects, "utf8") : ""), expectedEffects ? "effect-applied" : "");
   });
 }
