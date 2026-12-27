@@ -13,7 +13,7 @@ const { createRateLimiter } = require("./rate-limit");
 const dualAI = require("./dual-ai/engine");
 const agentControl = require("./agent-control");
 const agentControlGithub = require("./agent-control-github");
-const { createEngine } = require("./x10-engine/engine");
+const { createX10Runtime } = require("./x10-engine/composition");
 const { createBrowserAdapter } = require("./x10-engine/browser-adapter");
 
 const app = express();
@@ -27,7 +27,8 @@ const LEAD_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.LEAD_RATE_LI
 const LEAD_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LEAD_RATE_LIMIT_MAX || 20));
 const browserHostsConfigured = String(process.env.X10_BROWSER_ALLOWED_HOSTS || "").trim();
 const x10BrowserAdapter = browserHostsConfigured ? createBrowserAdapter() : null;
-const x10Engine = createEngine({ browserAdapter: x10BrowserAdapter });
+const x10Runtime = createX10Runtime({ browserAdapter: x10BrowserAdapter });
+const x10Engine = x10Runtime.engine;
 
 if (process.env.NODE_ENV === "production") {
   const missing = [];
@@ -93,7 +94,12 @@ app.get("/ready", (req, res) => {
 });
 app.get("/api/x10/health", requireApiKey, (_req, res) => {
   const health = x10Engine.health();
-  return res.status(health.evidence?.ok === false ? 503 : 200).json(health);
+  health.executionComposition = x10Runtime.coordination;
+  const healthy = health.evidence?.ok !== false &&
+    (!health.executionComposition.enabled ||
+      (health.executionComposition.reservationLedger?.ok === true &&
+       health.executionComposition.executionJournal?.ok === true));
+  return res.status(healthy ? 200 : 503).json(health);
 });
 
 app.post("/api/x10/tasks", requireApiKey, leadRateLimit, (req, res) => {
