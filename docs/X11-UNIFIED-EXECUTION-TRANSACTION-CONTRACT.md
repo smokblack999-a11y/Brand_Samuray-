@@ -293,3 +293,40 @@ This contract does not:
 - **TESTS ADDED / CI RUNNING:** unit tests cover journal snapshot and restart classification; child-process harnesses cover simulated external effects and real Playwright Chromium navigation against an isolated local HTTPS fixture. The Playwright test is not considered verified until the active GitHub Actions run completes successfully.
 - **NOT IMPLEMENTED / NOT VERIFIED:** third-party provider crash-injection integration; atomic cross-store transaction across X10, NEXUS, Computer Agent and evidence; NEXUS reservation/settlement; task-version binding into every journal event; independent witness/checkpoint anchoring of the new journal; provider-side idempotency and external-effect reconciliation.
 - **BLOCKED:** production-grade execution claims until those gaps and concurrency, replay, trust-continuity and isolation acceptance tests pass.
+
+
+## 15. NEXUS execution reservation ledger — initial isolated slice
+
+\`core/nexus-execution-reservations.js\` adds a durable resource-reservation primitive. This is separate from the existing NEXUS repair-state policy: that policy evaluates workflow/resource transitions and is not a quota or accounting ledger.
+
+The new ledger provides:
+- budget caps in integer units (no currency or provider pricing assumptions);
+- idempotent reservation by \`operationId\`, bound to \`taskId\`, the admitted \`taskVersion\`, and immutable \`envelopeHash\`;
+- atomic JSON snapshot replacement, exclusive directory locking, fsync, and fail-closed corruption/lock handling;
+- a durable dispatch-intent state that must be recorded before the external browser effect;
+- \`OUTCOME_UNKNOWN\` reservations remain held until evidence-backed settlement;
+- release is permitted only from \`RESERVED\`, before a dispatch intent has been committed;
+- settlement requires an evidence hash, cannot exceed the reserved amount, and is idempotent.
+
+### Ordering invariant for the future adapter
+
+1. Read the current X10 task and capture its CAS version.
+2. Validate the immutable execution envelope and policy authorization.
+3. Reserve NEXUS units for \`(operationId, taskId, taskVersion, envelopeHash)\`.
+4. Re-read/claim the X10 task with its expected CAS version; on conflict, release only while the reservation is still \`RESERVED\`.
+5. Persist the NEXUS dispatch intent, including the journal event identity/sequence/hash, before any browser/provider side effect.
+6. Append and fsync the Computer Agent journal intent; only then dispatch.
+7. If the outcome is uncertain, mark the reservation \`OUTCOME_UNKNOWN\` and keep units held.
+8. Settle only after independently verified evidence; release unused reserved units through settlement.
+
+This sequence is deliberately conservative. If the process stops after NEXUS records dispatch intent but before the Computer Agent journal append, the reservation remains non-releasable and requires reconciliation. It may temporarily over-reserve, but it must not falsely release capacity for an effect that could have happened.
+
+### Explicit limits
+
+- **CODE EXISTS:** durable NEXUS reservation ledger and tests.
+- **NOT INTEGRATED:** the ledger is not yet called by X10 Engine or Computer Agent; no cross-store transaction is claimed.
+- **NOT VERIFIED:** the new core tests are awaiting their isolated GitHub Actions run.
+- **NOT IMPLEMENTED:** a trusted coordinator that performs the X10 CAS check and NEXUS reservation in the required order; signed settlement evidence validation; independent budget authority/witness anchoring; currency/pricing conversion.
+- **BLOCKED:** enabling any write-capable provider or production execution until the coordinator and cross-store crash tests are implemented.
+
+The NEXUS ledger records the task version supplied by its caller; it does not independently read or validate the X10 Task Store. The future coordinator must enforce the CAS check and prove that the dispatch envelope still matches the version recorded in the reservation.
