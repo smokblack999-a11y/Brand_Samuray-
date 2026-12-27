@@ -100,6 +100,28 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
     return { ok: true, records: records.length, head: previousHash, unresolvedIntents: Array.from(pending.values()) };
   }
 
+  // Take a stable, verified startup view while holding the same lock used by append().
+  // This prevents recovery from classifying a partial append or a moving journal head.
+  function recoverySnapshot() {
+    return withLock(() => {
+      const integrity = verify();
+      if (!integrity.ok) return { ...integrity, jobs: {} };
+      const jobs = Object.create(null);
+      for (const record of readRecords()) {
+        if (!jobs[record.jobId]) jobs[record.jobId] = {
+          attemptStarted: false,
+          dispatchCount: 0,
+          resultCount: 0
+        };
+        const state = jobs[record.jobId];
+        if (record.type === "ATTEMPT_STARTED") state.attemptStarted = true;
+        if (record.type === "DISPATCH_INTENT_RECORDED") state.dispatchCount += 1;
+        if (record.type === "ACTION_RESULT_RECORDED") state.resultCount += 1;
+      }
+      return { ...integrity, jobs };
+    });
+  }
+
   function append({ jobId, type, details = {} } = {}) {
     if (typeof jobId !== "string" || !jobId || jobId.length > 128) fail("X11_JOURNAL_JOB_ID_INVALID");
     if (typeof type !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(type)) fail("X11_JOURNAL_EVENT_TYPE_INVALID");
@@ -151,7 +173,7 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
     catch (error) { return { ok: false, backend: "append-only-jsonl-fsync", error: error.code || "X11_JOURNAL_UNAVAILABLE" }; }
   }
 
-  return { append, verify, read: readRecords, health, file };
+  return { append, verify, recoverySnapshot, read: readRecords, health, file };
 }
 
 module.exports = { createExecutionJournal };
