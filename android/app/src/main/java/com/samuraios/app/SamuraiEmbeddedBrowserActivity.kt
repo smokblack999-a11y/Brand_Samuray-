@@ -175,7 +175,10 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
-        if (taskId.isNotBlank()) handler.post(commandPoll)
+        if (taskId.isNotBlank()) {
+            handler.removeCallbacks(commandPoll)
+            handler.post(commandPoll)
+        }
     }
 
     override fun onDestroy() {
@@ -374,27 +377,30 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             (() => {
               const action = $actionJson, target = $targetJson, value = $valueJson, checked = $checkedJson;
               const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+              const redactText = s => norm(s).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]').replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, '[redacted-phone]').replace(/(password|passwd|token|secret|api[_ -]?key|пароль)\s*[:=]\s*\S+/gi, '$1=[redacted]');
+              const clip = s => redactText(s).slice(0,240);
+              const safeUrl = u => { try { const x = new URL(u, location.href); x.search = ''; x.hash = ''; return x.href.slice(0,500); } catch (_) { return ''; } };
               const visible = el => {
                 if (!el || !el.isConnected) return false;
                 const r = el.getBoundingClientRect(), s = getComputedStyle(el);
                 return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
               };
               const snapshot = () => {
-                const text = el => norm(el.innerText || el.textContent || '');
-                const labels = Array.from(document.querySelectorAll('label')).filter(visible).map(text).filter(Boolean).slice(0,100);
-                const headings = Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(text).filter(Boolean).slice(0,40);
+                const text = el => clip(el.innerText || el.textContent || '');
+                const labels = Array.from(document.querySelectorAll('label')).filter(visible).map(text).filter(Boolean).slice(0,60);
+                const headings = Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(text).filter(Boolean).slice(0,20);
                 const buttons = Array.from(document.querySelectorAll('button,input[type=button],input[type=submit],[role=button]')).filter(visible).map(el => ({
                   text: text(el), aria_label: el.getAttribute('aria-label') || '', role: el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : ''), type: (el.type || '').toLowerCase(), disabled: !!el.disabled
-                })).slice(0,100);
-                const links = Array.from(document.querySelectorAll('a[href]')).filter(visible).map(el => ({text:text(el),href:el.href})).slice(0,120);
+                })).slice(0,60);
+                const links = Array.from(document.querySelectorAll('a[href]')).filter(visible).map(el => ({text:text(el),href:safeUrl(el.href)})).slice(0,60);
                 const fields = Array.from(document.querySelectorAll('input,textarea,select')).filter(visible).map(el => ({
                   element:el.tagName.toLowerCase(), type:(el.type || '').toLowerCase(), name:el.name || '',
                   placeholder:el.getAttribute('placeholder') || '', aria_label:el.getAttribute('aria-label') || '',
                   labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => norm(o.text)).slice(0,60) : [],
                   required:!!el.required, disabled:!!el.disabled
-                })).slice(0,100);
-                const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => el.getAttribute('data-testid')).filter(Boolean).slice(0,100);
-                return {url:location.href,title:document.title,headings,labels,buttons,links,fields,test_ids,choices:[]};
+                })).slice(0,30);
+                const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
+                return {url:safeUrl(location.href),title:clip(document.title),headings,labels,buttons,links,fields,test_ids,choices:[]};
               };
               if (action === 'inspect') return {ok:true,snapshot:snapshot()};
               if (action === 'wait_text') {
