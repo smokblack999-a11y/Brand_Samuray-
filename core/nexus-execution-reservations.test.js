@@ -199,6 +199,10 @@ test("preallocated NEXUS dispatch intent holds budget before journal append is b
   assert.throws(() => f.ledger.release({
     operationId: "op-001", taskVersion: 7, reason: "PRE_DISPATCH_ABORT"
   }), /NEXUS_RESERVATION_RELEASE_AFTER_DISPATCH_BLOCKED/);
+  assert.throws(() => f.ledger.settle({
+    operationId: "op-001", taskVersion: 7, actualAmount: 10,
+    evidenceHash: "sha256:" + "c".repeat(64)
+  }), /NEXUS_SETTLEMENT_JOURNAL_BINDING_REQUIRED/);
 
   const bound = f.ledger.bindJournalRecord({
     operationId: "op-001",
