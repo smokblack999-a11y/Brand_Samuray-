@@ -9,6 +9,9 @@ on:
       - "core/x10-engine/**"
       - "core/nexus-execution-reservations.js"
       - "computer-agent/src/execution-journal.js"
+      - "computer-agent/src/x11-operation-protocol.js"
+      - "computer-agent/src/server.js"
+      - "computer-agent/test/x11-operation-protocol.test.js"
       - ".github/workflows/x11-runtime-composition.yml"
   workflow_dispatch:
 
@@ -37,4 +40,5 @@ jobs:
             core/x10-engine/execution-coordinator.test.js \
             core/nexus-execution-reservations.test.js \
             computer-agent/test/execution-journal.test.js \
-            computer-agent/test/x11-crash-recovery.test.js
+            computer-agent/test/x11-crash-recovery.test.js \\
+            computer-agent/test/x11-operation-protocol.test.js
