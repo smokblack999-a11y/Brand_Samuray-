@@ -46,7 +46,7 @@ function createX10Runtime(options = {}) {
     "X10_EXECUTION_BUDGET_LIMIT_INVALID"
   );
   if (!/^[a-zA-Z0-9._:-]{1,80}$/.test(budgetKey)) fail("X10_EXECUTION_BUDGET_KEY_INVALID");
-  if (!/^[a-zA-Z0-9._:-]{1,24}$/.test(unit)) fail("X10_EXECUTION_BUDGET_UNIT_INVALID");
+  if (!/^[a-zA-Z][a-zA-Z0-9._-]{0,31}$/.test(unit)) fail("X10_EXECUTION_BUDGET_UNIT_INVALID");
 
   const taskStore = options.taskStore || createStore(path.join(dataDir, "x10-engine.json"));
   const reservationLedger = options.reservationLedger ||
