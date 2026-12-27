@@ -233,9 +233,10 @@ Do not fabricate monetary cost when provider pricing or usage is unavailable. Di
 
 ### Slice B — Durable dispatch journal
 - **Implemented as an initial code slice:** `computer-agent/src/execution-journal.js` provides an append-only JSONL event stream with exclusive directory locking, monotonic global sequence, SHA-256 predecessor chain, bounded event payloads, fsync, and fail-closed integrity checks. Dispatch intents and action results are paired by operation ID; unresolved intents remain visible in verification output.
-- **Integrated at the Computer Agent boundary:** admission and attempt-start events are recorded; navigation, fill, and click dispatch intents are fsynced before the browser action; action-return events are recorded afterward. The journal is verified before the server recovers or accepts jobs.
-- **Tests added, execution pending:** focused tests cover ordered append, intent/result pairing, unresolved intents, hash tampering, corrupt records, abandoned locks, and invalid/oversized events. They have not yet been run in a verified CI result.
-- Remaining: crash-injection tests at every boundary; independent checkpoint/witness anchoring; task-version and envelope binding across X10, NEXUS and this journal; provider idempotency/reconciliation proof. No exactly-once claim.
+- **Integrated at the Computer Agent boundary:** admission and attempt-start events are recorded; navigation, fill, and click dispatch intents are fsynced before the browser action; action-return events are recorded afterward. At startup, the server obtains a lock-consistent, integrity-verified per-job journal snapshot before recovery.
+- **X11-01B recovery classification added:** queued jobs with no dispatch are marked `interrupted_before_attempt`; a running job is marked `interrupted_before_dispatch` only when the journal proves an attempt started and contains zero dispatch intents; any possibly dispatched job, and any legacy running job without sufficient journal facts, remains `outcome_unknown`. No class is automatically replayed. Explicit re-admission is required for pre-dispatch cases; external reconciliation is required for unknown outcomes.
+- **Tests added, execution pending:** focused tests cover recovery snapshots, pre-dispatch classification, conservative handling of missing/legacy traces, and rejection of an unverified recovery snapshot, in addition to journal integrity tests. They have not yet been run in a verified CI result.
+- Remaining: process-kill crash injection at every boundary; independent checkpoint/witness anchoring; task-version and envelope binding across X10, NEXUS and this journal; provider idempotency/reconciliation proof. No exactly-once claim.
 
 ### Slice C — NEXUS transaction integration
 - Reserve before dispatch.
@@ -287,7 +288,7 @@ This contract does not:
 ## 14. Current status
 
 - **CODE EXISTS:** X10 Engine, local task store/CAS, explicit read-only tool registry, Computer Agent Job Store and server integration, reconciliation classifier, recovery governor, P0.4–P0.7 trust components, and the X11 execution journal module.
-- **INTEGRATED (code inspection):** Computer Agent server persists job snapshots and recovery context; the X11 journal is verified at startup and records admission, attempt start, pre-action dispatch intent, and post-action return for navigation/fill/click.
-- **TESTS ADDED / NOT RUN HERE:** focused execution-journal tests exist. No successful CI run has yet been confirmed for this commit.
-- **NOT IMPLEMENTED / NOT VERIFIED:** atomic cross-store transaction across X10, NEXUS, Computer Agent and evidence; NEXUS reservation/settlement; task-version binding into every journal event; independent witness/checkpoint anchoring of the new journal; crash-injection and end-to-end external-effect reconciliation.
+- **INTEGRATED (code inspection):** Computer Agent server persists job snapshots and recovery context; the X11 journal is verified at startup and provides a lock-consistent per-job recovery snapshot. Startup distinguishes provably pre-dispatch interruptions from jobs whose external effects may have occurred; the latter remain `outcome_unknown`.
+- **TESTS ADDED / NOT RUN HERE:** unit tests cover journal snapshot and restart classification. They have not been run in a verified runtime or CI for this commit.
+- **NOT IMPLEMENTED / NOT VERIFIED:** process-kill crash injection; atomic cross-store transaction across X10, NEXUS, Computer Agent and evidence; NEXUS reservation/settlement; task-version binding into every journal event; independent witness/checkpoint anchoring of the new journal; provider-side idempotency and external-effect reconciliation.
 - **BLOCKED:** production-grade execution claims until those gaps and concurrency, replay, trust-continuity and isolation acceptance tests pass.
