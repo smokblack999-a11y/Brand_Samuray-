@@ -213,22 +213,55 @@ function createJobStore(filePath = process.env.COMPUTER_AGENT_JOB_STORE ||
     return snapshot.jobs.slice(-bounded).map(clone);
   }
 
-  function recoverInterrupted() {
+  function recoverInterrupted(recoverySnapshot = null) {
+    if (recoverySnapshot !== null &&
+        (!recoverySnapshot || recoverySnapshot.ok !== true ||
+         !recoverySnapshot.jobs || typeof recoverySnapshot.jobs !== "object" ||
+         Array.isArray(recoverySnapshot.jobs))) {
+      throw codedError("JOB_RECOVERY_JOURNAL_INVALID");
+    }
     return withLock(() => {
       const snapshot = readSnapshot();
       const changed = [];
       for (const job of snapshot.jobs) {
-        if (["queued", "running", "cancelling"].includes(job.status)) {
+        if (!["queued", "running", "cancelling"].includes(job.status)) continue;
+
+        const trace = recoverySnapshot && recoverySnapshot.jobs[job.id];
+        const dispatchCount = trace && Number.isSafeInteger(trace.dispatchCount) && trace.dispatchCount >= 0
+          ? trace.dispatchCount : 0;
+        const attemptStarted = Boolean(trace && trace.attemptStarted);
+
+        // A queued job with no dispatch record never entered the browser attempt.
+        // A running job is considered pre-dispatch only when the journal proves
+        // ATTEMPT_STARTED and proves that no dispatch intent was appended.
+        // Missing/legacy trace data is conservative: preserve OUTCOME_UNKNOWN.
+        if (job.status === "queued" && dispatchCount === 0) {
+          job.status = "interrupted_before_attempt";
+          job.result = {
+            error: "PROCESS_RESTART_BEFORE_ATTEMPT",
+            externalEffect: "not_dispatched",
+            automaticRetry: false,
+            recovery: "EXPLICIT_RE_ADMISSION_REQUIRED"
+          };
+        } else if (attemptStarted && dispatchCount === 0) {
+          job.status = "interrupted_before_dispatch";
+          job.result = {
+            error: "PROCESS_RESTART_BEFORE_DISPATCH",
+            externalEffect: "not_dispatched",
+            automaticRetry: false,
+            recovery: "EXPLICIT_RE_ADMISSION_REQUIRED"
+          };
+        } else {
           job.status = "outcome_unknown";
           job.result = {
             error: "PROCESS_RESTART_OUTCOME_UNKNOWN",
             automaticRetry: false,
             recovery: "RECONCILE_EXTERNAL_STATE_BEFORE_ANY_RETRY"
           };
-          job.finishedAt = new Date().toISOString();
-          job.version += 1;
-          changed.push(job.id);
         }
+        job.finishedAt = new Date().toISOString();
+        job.version += 1;
+        changed.push(job.id);
       }
       if (changed.length) {
         snapshot.revision += 1;
