@@ -18,16 +18,40 @@ test("persists jobs across store instances and reloads fresh state", (t) => {
   assert.equal(createJobStore(f.file).get("job-1").status, "queued");
 });
 
-test("marks interrupted jobs outcome_unknown without automatic retry", (t) => {
+test("recovers pre-dispatch jobs separately and quarantines any possibly dispatched job", (t) => {
   const f = fixture(); t.after(() => f.close());
   const store = createJobStore(f.file);
   store.create({ id: "queued", status: "queued", result: null });
-  store.create({ id: "running", status: "running", result: null });
+  store.create({ id: "pre-dispatch", status: "running", result: null });
+  store.create({ id: "dispatched", status: "running", result: null });
+  store.create({ id: "legacy-running", status: "running", result: null });
   store.create({ id: "done", status: "completed", result: { ok: true } });
-  assert.deepEqual(createJobStore(f.file).recoverInterrupted().sort(), ["queued", "running"]);
-  assert.equal(store.get("queued").status, "outcome_unknown");
-  assert.equal(store.get("running").result.automaticRetry, false);
+  const journal = {
+    ok: true,
+    jobs: {
+      "pre-dispatch": { attemptStarted: true, dispatchCount: 0, resultCount: 0 },
+      dispatched: { attemptStarted: true, dispatchCount: 1, resultCount: 1 }
+    }
+  };
+  assert.deepEqual(createJobStore(f.file).recoverInterrupted(journal).sort(),
+    ["dispatched", "legacy-running", "pre-dispatch", "queued"]);
+  assert.equal(store.get("queued").status, "interrupted_before_attempt");
+  assert.equal(store.get("queued").result.externalEffect, "not_dispatched");
+  assert.equal(store.get("pre-dispatch").status, "interrupted_before_dispatch");
+  assert.equal(store.get("pre-dispatch").result.externalEffect, "not_dispatched");
+  assert.equal(store.get("dispatched").status, "outcome_unknown");
+  assert.equal(store.get("dispatched").result.automaticRetry, false);
+  assert.equal(store.get("legacy-running").status, "outcome_unknown");
   assert.equal(store.get("done").status, "completed");
+});
+
+test("rejects an unverified journal recovery snapshot", (t) => {
+  const f = fixture(); t.after(() => f.close());
+  const store = createJobStore(f.file);
+  store.create({ id: "x", status: "running" });
+  assert.throws(() => store.recoverInterrupted({ ok: false, jobs: {} }),
+    { code: "JOB_RECOVERY_JOURNAL_INVALID" });
+  assert.equal(store.get("x").status, "running");
 });
 
 test("fails closed on corrupt store without overwriting it", (t) => {
