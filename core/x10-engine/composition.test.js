@@ -56,4 +56,17 @@ test("opt-in composition rejects invalid budget identifiers and units", t => {
     dataDir: f.dir, executionCoordinationEnabled: true,
     budgetKey: "valid", budgetLimit: 25, budgetUnit: "credit units"
   }), /X10_EXECUTION_BUDGET_UNIT_INVALID/);
+});\n
+test("component health is read live and fails closed after journal corruption", t => {
+  const f = fixture(); t.after(f.cleanup);
+  const runtime = createX10Runtime({
+    dataDir: f.dir,
+    executionCoordinationEnabled: true,
+    budgetKey: "composition-health",
+    budgetLimit: 25,
+    budgetUnit: "credits"
+  });
+  const journalPath = runtime.coordination.executionJournal.file;
+  fs.writeFileSync(journalPath, "{corrupt\\n", "utf8");
+  assert.equal(runtime.coordination.executionJournal.ok, false);
 });
