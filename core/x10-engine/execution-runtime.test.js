@@ -23,12 +23,12 @@ function fixture({ enabled = true, run = async () => ({ ok: true, value: "read-o
     enabled: true,
     idempotent: true,
     timeoutMs: 1000,
-    resourceBudget: {
+    ...(enabled ? { resourceBudget: {
       budgetKey: "runtime-test",
       amount: 10,
       unit: "credits",
       measureUsage
-    },
+    } } : {}),
     run
   }]]);
   const engine = createEngine({
