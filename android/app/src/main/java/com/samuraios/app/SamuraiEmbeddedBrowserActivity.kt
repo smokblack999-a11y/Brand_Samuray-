@@ -480,7 +480,10 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             }
             handler.post {
                 commandInFlight = false
-                if (ack.isFailure) status.text = "COMMAND ACK FAILED · ${ack.exceptionOrNull()?.message ?: "unknown"}"
+                if (ack.isFailure) {
+                    val reason = ack.exceptionOrNull()?.message ?: "unknown"
+                    status.text = "COMMAND ACK FAILED · $reason"
+                }
                 if (controlOwner == "engine") handler.postDelayed(commandPoll, 350L)
             }
         }
