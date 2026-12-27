@@ -7,6 +7,11 @@ on:
     paths:
       - "core/nexus-execution-reservations.js"
       - "core/nexus-execution-reservations.test.js"
+      - "core/x10-engine/execution-coordinator.js"
+      - "core/x10-engine/execution-coordinator.test.js"
+      - "core/x10-engine/store.js"
+      - "computer-agent/src/execution-journal.js"
+      - "computer-agent/test/execution-journal.test.js"
       - ".github/workflows/nexus-execution-reservations.yml"
   pull_request:
     paths:
@@ -30,5 +35,8 @@ jobs:
         run: |
           node --check core/nexus-execution-reservations.js
           node --check core/nexus-execution-reservations.test.js
-      - name: Reservation ledger tests
-        run: node --test core/nexus-execution-reservations.test.js
+          node --check core/x10-engine/execution-coordinator.js
+          node --check core/x10-engine/execution-coordinator.test.js
+          node --check computer-agent/src/execution-journal.js
+      - name: X10 NEXUS coordination tests
+        run: node --test core/nexus-execution-reservations.test.js core/x10-engine/execution-coordinator.test.js computer-agent/test/execution-journal.test.js
