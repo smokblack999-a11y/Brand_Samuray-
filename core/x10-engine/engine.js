@@ -41,6 +41,26 @@ function createEngine(options = {}) {
   const evidence = options.evidence || createEvidenceLedger(options.evidenceFile || path.join(dataDir, "x10-evidence.jsonl"));
   const tools = options.tools || createToolRegistry({ store, browserAdapter: options.browserAdapter || null });
   const clock = options.clock || now;
+
+  const executionCoordinationEnabled = options.executionCoordinationEnabled === true;
+  const executionCoordinator = options.executionCoordinator || null;
+  if (executionCoordinationEnabled && (!executionCoordinator ||
+      typeof executionCoordinator.reserveForTask !== "function" ||
+      typeof executionCoordinator.beginDispatch !== "function" ||
+      typeof executionCoordinator.recordActionResult !== "function" ||
+      typeof executionCoordinator.markOutcomeUnknown !== "function" ||
+      typeof executionCoordinator.settle !== "function" ||
+      typeof executionCoordinator.releaseBeforeDispatch !== "function")) {
+    throw Object.assign(new Error("X10_EXECUTION_COORDINATOR_REQUIRED"), { code: "X10_EXECUTION_COORDINATOR_REQUIRED" });
+  }
+
+  function validResourceBudget(budget) {
+    return Boolean(budget && typeof budget === "object" && !Array.isArray(budget) &&
+      typeof budget.budgetKey === "string" && /^[a-zA-Z0-9._:-]{1,80}$/.test(budget.budgetKey) &&
+      Number.isSafeInteger(budget.amount) && budget.amount > 0 &&
+      typeof budget.unit === "string" && /^[a-zA-Z0-9._:-]{1,24}$/.test(budget.unit) &&
+      typeof budget.measureUsage === "function");
+  }
   let plannerConfigurationError = null;
   let configuredPlanner = options.planner || null;
   if (!options.planner && String(process.env.X10_PLANNER_PROVIDER || "").toLowerCase() === "ollama") {
@@ -117,9 +137,14 @@ function createEngine(options = {}) {
       return task;
     }
     const validation = validatePlan(planned, tools);
-    if (!validation.ok || planned.steps.some(step => !isToolEnabled(step.tool, tools.get(step.tool)))) {
+    const coordinatedSteps = executionCoordinationEnabled
+      ? planned.steps.filter(step => Boolean(tools.get(step.tool)?.resourceBudget))
+      : [];
+    const coordinationInvalid = coordinatedSteps.length > 1 ||
+      coordinatedSteps.some(step => !validResourceBudget(tools.get(step.tool).resourceBudget));
+    if (!validation.ok || coordinationInvalid || planned.steps.some(step => !isToolEnabled(step.tool, tools.get(step.tool)))) {
       task.state = "BLOCKED";
-      task.result = { ok: false, code: validation.reason || "TOOL_POLICY_BLOCKED" };
+      task.result = { ok: false, code: coordinationInvalid ? "EXECUTION_RESOURCE_BUDGET_INVALID_OR_MULTIPLE" : (validation.reason || "TOOL_POLICY_BLOCKED") };
       event(task, "PLAN_REJECTED", task.result);
       task.updatedAt = clock();
       store.update(task);
@@ -149,6 +174,59 @@ function createEngine(options = {}) {
     event(task, "STEP_STARTED", { index: step.index, tool: step.tool });
     store.update(task);
 
+    let coordination = null;
+    const resourceBudget = executionCoordinationEnabled ? tool.resourceBudget : null;
+    if (resourceBudget) {
+      const operationId = crypto.randomUUID();
+      const envelopeHash = "sha256:" + crypto.createHash("sha256").update(JSON.stringify({
+        schema: "samurai-x10-resource-envelope/v1",
+        taskId: task.id,
+        taskVersion: task.version,
+        step: step.index,
+        tool: step.tool,
+        input: step.input || {},
+        budgetKey: resourceBudget.budgetKey,
+        amount: resourceBudget.amount,
+        unit: resourceBudget.unit
+      })).digest("hex");
+      const reserved = executionCoordinator.reserveForTask({
+        taskId: task.id,
+        expectedVersion: task.version,
+        operationId,
+        envelopeHash,
+        budgetKey: resourceBudget.budgetKey,
+        amount: resourceBudget.amount,
+        unit: resourceBudget.unit
+      });
+      Object.assign(task, reserved.task);
+      coordination = { operationId, taskVersion: task.version, resourceBudget, released: false, unknown: false, settled: false };
+      try {
+        executionCoordinator.beginDispatch({
+          taskId: task.id,
+          operationId,
+          taskVersion: task.version,
+          action: "tool_run",
+          target: step.tool,
+          step: step.index
+        });
+      } catch (error) {
+        try {
+          executionCoordinator.releaseBeforeDispatch({
+            operationId, taskVersion: task.version, reason: "DISPATCH_NOT_AUTHORIZED"
+          });
+          coordination.released = true;
+        } catch {
+          try {
+            executionCoordinator.markOutcomeUnknown({
+              operationId, taskVersion: task.version, reason: "DISPATCH_INTENT_PERSISTENCE_UNCERTAIN"
+            });
+            coordination.unknown = true;
+          } catch {}
+        }
+        throw error;
+      }
+    }
+
     let timeout;
     const controller = new AbortController();
     try {
@@ -161,12 +239,34 @@ function createEngine(options = {}) {
           }, Math.max(100, Math.min(tool.timeoutMs || 5000, 30000)));
         })
       ]);
+      if (coordination) {
+        executionCoordinator.recordActionResult({
+          taskId: task.id,
+          operationId: coordination.operationId,
+          taskVersion: coordination.taskVersion,
+          action: "tool_run",
+          step: step.index
+        });
+      }
       const serialized = JSON.stringify(output);
       if (Buffer.byteLength(serialized || "", "utf8") > MAX_OUTPUT_BYTES) throw new Error("TOOL_OUTPUT_TOO_LARGE");
       step.result = output;
       step.status = "SUCCEEDED";
       step.finishedAt = clock();
       step.critic = verifyStep(step, output);
+      if (coordination && step.critic.verdict === "PASS") {
+        const actualAmount = coordination.resourceBudget.measureUsage(output, clone(step.input));
+        if (!Number.isSafeInteger(actualAmount) || actualAmount < 0) {
+          throw Object.assign(new Error("X10_RESOURCE_USAGE_MEASUREMENT_INVALID"), { code: "X10_RESOURCE_USAGE_MEASUREMENT_INVALID" });
+        }
+        executionCoordinator.settle({
+          operationId: coordination.operationId,
+          taskVersion: coordination.taskVersion,
+          actualAmount,
+          evidenceHash: "sha256:" + step.critic.evidenceHash
+        });
+        coordination.settled = true;
+      }
       if (step.critic.verdict !== "PASS") {
         step.status = "FAILED";
         step.error = "KILL_CRITIC_REJECTED_RESULT";
@@ -175,6 +275,16 @@ function createEngine(options = {}) {
         index: step.index, evidenceHash: step.critic.evidenceHash, verdict: step.critic.verdict
       });
     } catch (error) {
+      if (coordination && !coordination.released && !coordination.unknown && !coordination.settled) {
+        try {
+          executionCoordinator.markOutcomeUnknown({
+            operationId: coordination.operationId,
+            taskVersion: coordination.taskVersion,
+            reason: String(error.code || error.message || "RESOURCE_EXECUTION_OUTCOME_UNKNOWN").slice(0, 120)
+          });
+          coordination.unknown = true;
+        } catch {}
+      }
       step.status = "FAILED";
       step.error = String(error.code || error.message || "TOOL_FAILED").slice(0, 120);
       step.finishedAt = clock();
@@ -301,6 +411,7 @@ function createEngine(options = {}) {
       tools: [...tools.keys()].filter(name => isToolEnabled(name, tools.get(name))),
       policies: { maxSteps: 5, maxGoalChars: MAX_GOAL_CHARS, defaultRisk: "READ_ONLY", arbitraryCodeExecution: false },
       storage,
+      executionCoordination: { enabled: executionCoordinationEnabled, mode: executionCoordinationEnabled ? "OPT_IN_READ_ONLY_RESOURCE_METERING" : "DISABLED" },
       evidence: evidence.verify()
     };
   }
