@@ -136,3 +136,40 @@ test("journal failure after NEXUS intent leaves reservation held and non-releasa
     reason: "PRE_DISPATCH_ABORT"
   }), /X10_EXECUTION_RELEASE_NOT_PRE_DISPATCH/);
 });
+
+
+test("task CAS change after journal binding quarantines the operation before effect", t => {
+  const f = fixture(); t.after(f.close);
+  const journal = {
+    append(input) {
+      const record = f.executionJournal.append(input);
+      const changed = f.taskStore.get("task-001");
+      changed.metadata.concurrentWriter = "after-journal";
+      f.taskStore.update(changed);
+      return record;
+    }
+  };
+  const coordinator = createExecutionCoordinator({
+    taskStore: f.taskStore,
+    reservationLedger: f.reservationLedger,
+    executionJournal: journal
+  });
+  const { task } = coordinator.reserveForTask({
+    taskId: "task-001",
+    expectedVersion: 1,
+    operationId: "operation-001",
+    envelopeHash: "sha256:" + "a".repeat(64),
+    budgetKey: "bounded-test",
+    amount: 30,
+    unit: "credits"
+  });
+  assert.throws(() => coordinator.beginDispatch({
+    taskId: task.id,
+    operationId: "operation-001",
+    taskVersion: task.version,
+    action: "click",
+    target: "#confirm"
+  }), /X10_EXECUTION_TASK_CHANGED_AFTER_DISPATCH_INTENT/);
+  assert.equal(f.reservationLedger.get("operation-001").state, "OUTCOME_UNKNOWN");
+  assert.equal(f.executionJournal.read().length, 1);
+});
