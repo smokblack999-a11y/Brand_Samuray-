@@ -437,13 +437,30 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     box(0f,0.62f,0.23f,0.92f,0.055f,0.06f,chrome)
                 }
                 Kind.PALETTE -> {
-                    // Sculpted artist palette rim and four inset enamel wells.
-                    torus(0f,0f,0.24f,0.68f,0.055f,chrome)
-                    torus(0f,0f,0.29f,0.56f,0.025f,brass)
-                    for((x,y,color) in listOf(Triple(-0.27f,0.25f,rgb(255,88,87)),Triple(0.20f,0.32f,rgb(255,198,74)),Triple(-0.30f,-0.25f,rgb(83,220,151)),Triple(0.22f,-0.23f,rgb(77,177,255)))) {
-                        torus(x,y,0.34f,0.14f,0.018f,chrome)
-                        sphere(x,y,0.35f,0.105f,color)
-                        sphere(x-0.035f,y+0.035f,0.43f,0.022f,highlight)
+                    // One unified color-forge sigil: all sixteen launcher themes are visible in one icon.
+                    // Layered alloy carrier with a recessed 4x4 enamel matrix.
+                    box(0f,0f,0.18f,1.12f,1.12f,0.14f,darkSteel,0f,0f,-4f)
+                    box(0f,0f,0.25f,1.02f,1.02f,0.075f,brass,0f,0f,-4f)
+                    box(0f,0f,0.30f,0.94f,0.94f,0.055f,rgb(10,20,33),0f,0f,-4f)
+                    val themeColors=listOf(
+                        rgb(65,190,255), rgb(180,125,255), rgb(255,45,90), rgb(190,255,0),
+                        rgb(174,255,0), rgb(66,220,205), rgb(0,255,210), rgb(0,238,255),
+                        rgb(214,72,255), rgb(255,70,180), rgb(255,105,25), rgb(56,190,255),
+                        rgb(255,35,210), rgb(0,255,150), rgb(65,105,255), rgb(255,205,35)
+                    )
+                    val coords=listOf(-0.33f,-0.11f,0.11f,0.33f)
+                    var colorIndex=0
+                    for(row in 0..3) for(col in 0..3) {
+                        val x=coords[col]; val y=coords[3-row]; val color=themeColors[colorIndex++]
+                        // Individual metal socket, raised enamel dome and specular glint.
+                        torus(x,y,0.385f,0.082f,0.014f,chrome)
+                        sphere(x,y,0.395f,0.064f,color)
+                        sphere(x-0.022f,y+0.024f,0.445f,0.014f,highlight)
+                    }
+                    // Crown rail and four corner fasteners complete the single palette emblem.
+                    box(0f,0.57f,0.29f,0.34f,0.045f,0.045f,chrome)
+                    for(sx in listOf(-1f,1f)) for(sy in listOf(-1f,1f)) {
+                        sphere(sx*0.48f,sy*0.48f,0.36f,0.026f,highlight)
                     }
                 }
             }
