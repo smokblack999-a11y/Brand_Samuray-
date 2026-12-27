@@ -11,19 +11,19 @@ const { createExecutionJournal } = require("../../computer-agent/src/execution-j
 const { createExecutionReservationLedger } = require("../nexus-execution-reservations");
 const { createExecutionCoordinator } = require("./execution-coordinator");
 
-function fixture({ enabled = true, run = async () => ({ ok: true, value: "read-only" }), measureUsage = () => 4 } = {}) {
+function fixture({ enabled = true, includeBudget = enabled, configureBudget = true, run = async () => ({ ok: true, value: "read-only" }), measureUsage = () => 4 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "samurai-x11-runtime-"));
   const store = createStore(path.join(dir, "tasks.json"));
   const ledger = createExecutionReservationLedger(path.join(dir, "reservations.json"));
   const journal = createExecutionJournal(path.join(dir, "execution.jsonl"));
-  ledger.configureBudget({ budgetKey: "runtime-test", limit: 100, unit: "credits" });
+  if (configureBudget) ledger.configureBudget({ budgetKey: "runtime-test", limit: 100, unit: "credits" });
   const coordinator = createExecutionCoordinator({ taskStore: store, reservationLedger: ledger, executionJournal: journal });
   const tools = new Map([["test.read", {
     risk: "READ_ONLY",
     enabled: true,
     idempotent: true,
     timeoutMs: 1000,
-    ...(enabled ? { resourceBudget: {
+    ...(includeBudget ? { resourceBudget: {
       budgetKey: "runtime-test",
       amount: 10,
       unit: "credits",
@@ -71,6 +71,28 @@ test("coordination remains disabled by default and does not call the coordinator
   assert.equal(f.ledger.list().length, 0);
   assert.equal(f.journal.read().length, 0);
   assert.equal(f.engine.health().executionCoordination.enabled, false);
+});
+
+
+test("budgeted tools are blocked when the coordination flag is off", async t => {
+  const f = fixture({ enabled: false, includeBudget: true });
+  t.after(f.close);
+  const task = f.engine.createTask({ goal: "bounded resource test" });
+  const result = await f.engine.runTask(task.id);
+  assert.equal(result.state, "BLOCKED");
+  assert.equal(result.result.code, "EXECUTION_COORDINATION_REQUIRED");
+  assert.equal(f.ledger.list().length, 0);
+});
+
+test("missing NEXUS budget fails the task closed without dispatch", async t => {
+  const f = fixture({ configureBudget: false });
+  t.after(f.close);
+  const task = f.engine.createTask({ goal: "bounded resource test" });
+  const result = await f.engine.runTask(task.id);
+  assert.equal(result.state, "FAILED");
+  assert.equal(result.result.code, "NEXUS_BUDGET_NOT_CONFIGURED");
+  assert.equal(f.journal.read().length, 0);
+  assert.equal(f.ledger.list().length, 0);
 });
 
 test("invalid usage measurement quarantines the reservation instead of releasing it", async t => {
