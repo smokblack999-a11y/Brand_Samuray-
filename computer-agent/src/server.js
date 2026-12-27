@@ -26,9 +26,9 @@ const PORT = Number(process.env.PORT || 8790);
 const HOST = "127.0.0.1";
 const jobStore = createJobStore();
 const executionJournal = createExecutionJournal();
-const journalStartup = executionJournal.verify();
+const journalStartup = executionJournal.recoverySnapshot();
 if (!journalStartup.ok) throw Object.assign(new Error("X11_EXECUTION_JOURNAL_INTEGRITY_FAILURE"), { code: "X11_EXECUTION_JOURNAL_INTEGRITY_FAILURE" });
-jobStore.recoverInterrupted();
+jobStore.recoverInterrupted(journalStartup);
 const jobControllers = new Map();
 
 function readPemEnv(name) {
