@@ -298,13 +298,17 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     cylinder(0f,0f,0.37f,0.29f,0.12f,darkSteel)
                     torus(0f,0f,0.46f,0.25f,0.025f,brass)
                     sphere(0f,0f,0.48f,0.13f,accent)
-                    // Wrench silhouette crossing the gear: handle and open-jaw head.
-                    box(0.03f,-0.02f,0.59f,0.105f,0.66f,0.075f,chrome,0f,0f,-39f)
-                    box(-0.37f,0.43f,0.59f,0.22f,0.105f,0.075f,chrome,0f,0f,-39f)
-                    box(-0.49f,0.52f,0.59f,0.075f,0.20f,0.075f,chrome,0f,0f,20f)
-                    box(-0.27f,0.34f,0.59f,0.075f,0.20f,0.075f,chrome,0f,0f,-20f)
-                    box(0.39f,-0.43f,0.59f,0.12f,0.17f,0.07f,brass,0f,0f,-39f)
-                    torus(0.39f,-0.43f,0.65f,0.07f,0.018f,darkSteel)
+                    // Crossed forged wrench: rounded steel shaft, open jaw, collars and end cap.
+                    cylinder(0.03f,-0.02f,0.59f,0.052f,0.36f,chrome,-39f)
+                    sphere(0.03f,-0.02f,0.59f,0.058f,chrome)
+                    sphere(0.44f,-0.52f,0.59f,0.060f,chrome)
+                    sphere(-0.39f,0.47f,0.59f,0.082f,chrome)
+                    cylinder(-0.49f,0.52f,0.59f,0.052f,0.115f,chrome,20f)
+                    cylinder(-0.27f,0.34f,0.59f,0.052f,0.115f,chrome,-20f)
+                    // Machined grip collar and a dark inset at the handle heel.
+                    torus(0.34f,-0.43f,0.63f,0.071f,0.018f,brass)
+                    sphere(0.39f,-0.43f,0.59f,0.052f,darkSteel)
+                    torus(0.39f,-0.43f,0.635f,0.052f,0.012f,highlight)
                 }
                 Kind.HOME -> {
                     // Antique mechanical observatory / steam-engine housing.
@@ -527,8 +531,9 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
             val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,r,r)
             drawMesh(Sphere.data,Sphere.buffer,c,local)
         }
-        private fun cylinder(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray) {
-            val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z); Matrix.scaleM(local,0,r,h,r)
+        private fun cylinder(x:Float,y:Float,z:Float,r:Float,h:Float,c:FloatArray,rz:Float=0f) {
+            val local=FloatArray(16); Matrix.setIdentityM(local,0); Matrix.translateM(local,0,x,y,z)
+            Matrix.rotateM(local,0,rz,0f,0f,1f); Matrix.scaleM(local,0,r,h,r)
             drawMesh(Cylinder.data,Cylinder.buffer,c,local)
         }
         private fun torus(x:Float,y:Float,z:Float,r:Float,t:Float,c:FloatArray) {
