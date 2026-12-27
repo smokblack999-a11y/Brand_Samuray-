@@ -49,13 +49,17 @@ test("fails closed on malformed JSON and abandoned lock", (t) => {
     { code: "X11_JOURNAL_LOCK_TIMEOUT" });
 });
 
-test("reports an unresolved dispatch intent after a crash boundary", (t) => {
+test("reports unresolved dispatch and per-job recovery facts from a stable snapshot", (t) => {
   const f = fixture(); t.after(() => f.close());
   const journal = createExecutionJournal(f.file);
+  journal.append({ jobId: "job-pre", type: "ATTEMPT_STARTED" });
+  journal.append({ jobId: "job-pending", type: "ATTEMPT_STARTED" });
   journal.append({ jobId: "job-pending", type: "DISPATCH_INTENT_RECORDED", details: { operationId: "op-pending", action: "click" } });
-  const result = journal.verify();
+  const result = journal.recoverySnapshot();
   assert.equal(result.ok, true);
-  assert.deepEqual(result.unresolvedIntents, [{ jobId: "job-pending", operationId: "op-pending", action: "click", sequence: 1 }]);
+  assert.deepEqual(result.unresolvedIntents, [{ jobId: "job-pending", operationId: "op-pending", action: "click", sequence: 3 }]);
+  assert.deepEqual(result.jobs["job-pre"], { attemptStarted: true, dispatchCount: 0, resultCount: 0 });
+  assert.deepEqual(result.jobs["job-pending"], { attemptStarted: true, dispatchCount: 1, resultCount: 0 });
 });
 
 test("rejects an action result without a preceding matching intent", (t) => {
