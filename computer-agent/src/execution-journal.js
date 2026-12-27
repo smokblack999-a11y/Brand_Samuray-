@@ -71,14 +71,17 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
     const records = readRecords();
     let previousHash = "GENESIS";
     const pending = new Map();
+    const eventIds = new Set();
     for (let i = 0; i < records.length; i += 1) {
       const record = records[i];
       if (!record || record.schema !== SCHEMA || record.sequence !== i + 1 ||
           typeof record.jobId !== "string" || !record.jobId ||
+          typeof record.eventId !== "string" || !record.eventId || eventIds.has(record.eventId) ||
           typeof record.type !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(record.type) ||
           record.previousHash !== previousHash || typeof record.hash !== "string") {
         return { ok: false, reason: "X11_JOURNAL_RECORD_INVALID", records: records.length };
       }
+      eventIds.add(record.eventId);
       const operationId = record.details && record.details.operationId;
       const operationKey = record.jobId + ":" + operationId;
       if (record.type === "DISPATCH_INTENT_RECORDED") {
@@ -122,10 +125,13 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
     });
   }
 
-  function append({ jobId, type, details = {} } = {}) {
+  function append({ jobId, type, details = {}, eventId: requestedEventId = null } = {}) {
     if (typeof jobId !== "string" || !jobId || jobId.length > 128) fail("X11_JOURNAL_JOB_ID_INVALID");
     if (typeof type !== "string" || !/^[A-Z][A-Z0-9_]{1,63}$/.test(type)) fail("X11_JOURNAL_EVENT_TYPE_INVALID");
     if (!details || typeof details !== "object" || Array.isArray(details)) fail("X11_JOURNAL_DETAILS_INVALID");
+    if (requestedEventId !== null && (typeof requestedEventId !== "string" || !requestedEventId || requestedEventId.length > 128)) {
+      fail("X11_JOURNAL_EVENT_ID_INVALID");
+    }
     const safeDetails = JSON.parse(JSON.stringify(details));
     const detailBytes = Buffer.byteLength(JSON.stringify(safeDetails), "utf8");
     if (detailBytes > MAX_EVENT_BYTES) fail("X11_JOURNAL_EVENT_TOO_LARGE");
@@ -145,10 +151,12 @@ function createExecutionJournal(filePath = process.env.COMPUTER_AGENT_EXECUTION_
           fail("X11_JOURNAL_RESULT_WITHOUT_INTENT");
         }
       }
+      const eventId = requestedEventId || crypto.randomUUID();
+      if (readRecords().some(record => record.eventId === eventId)) fail("X11_JOURNAL_EVENT_ID_DUPLICATE");
       const body = {
         schema: SCHEMA,
         sequence: current.records + 1,
-        eventId: crypto.randomUUID(),
+        eventId,
         jobId,
         type,
         actor: "computer-agent-runtime",
