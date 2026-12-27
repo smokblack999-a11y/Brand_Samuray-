@@ -267,6 +267,134 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
                     torus(0f,0f,0.18f,0.52f,0.045f,accent)
                 }
             }
+            drawSculptedDetails()
+        }
+
+        /** High-detail metalwork layered over the semantic silhouette. */
+        private fun drawSculptedDetails() {
+            val chrome = rgb(174,194,211)
+            val highlight = rgb(231,241,248)
+            val darkSteel = rgb(29,43,58)
+            val brass = when(frameStyle) {
+                "VOID" -> rgb(137,119,224)
+                "PRISM" -> rgb(75,202,231)
+                "AETHER" -> rgb(88,219,184)
+                "TITANIUM" -> rgb(194,211,226)
+                "SHOGUN" -> rgb(226,169,83)
+                else -> rgb(190,128,78)
+            }
+            when(kind) {
+                Kind.ENGINE -> {
+                    // Machined gear crown, hub rings and radial teeth.
+                    torus(0f,0f,0.30f,0.79f,0.045f,chrome)
+                    torus(0f,0f,0.34f,0.48f,0.035f,brass)
+                    for(i in 0 until 12) {
+                        val a=i*PI/6
+                        val x=cos(a).toFloat()*0.79f
+                        val y=sin(a).toFloat()*0.79f
+                        box(x,y,0.23f,0.105f,0.15f,0.12f,chrome,0f,0f,(i*30).toFloat())
+                        sphere(x,y,0.315f,0.027f,highlight)
+                    }
+                    cylinder(0f,0f,0.37f,0.29f,0.12f,darkSteel)
+                    torus(0f,0f,0.46f,0.25f,0.025f,brass)
+                    sphere(0f,0f,0.48f,0.13f,accent)
+                    // Wrench silhouette crossing the gear: handle and open-jaw head.
+                    box(0.03f,-0.02f,0.59f,0.105f,0.66f,0.075f,chrome,0f,0f,-39f)
+                    box(-0.37f,0.43f,0.59f,0.22f,0.105f,0.075f,chrome,0f,0f,-39f)
+                    box(-0.49f,0.52f,0.59f,0.075f,0.20f,0.075f,chrome,0f,0f,20f)
+                    box(-0.27f,0.34f,0.59f,0.075f,0.20f,0.075f,chrome,0f,0f,-20f)
+                    box(0.39f,-0.43f,0.59f,0.12f,0.17f,0.07f,brass,0f,0f,-39f)
+                    torus(0.39f,-0.43f,0.65f,0.07f,0.018f,darkSteel)
+                }
+                Kind.HOME -> {
+                    // Antique mechanical observatory / steam-engine housing.
+                    box(0f,-0.52f,0.30f,0.79f,0.12f,0.13f,darkSteel)
+                    box(0f,-0.43f,0.39f,0.70f,0.055f,0.045f,brass)
+                    for(sx in listOf(-1f,1f)) {
+                        torus(sx*0.62f,-0.35f,0.42f,0.22f,0.035f,brass)
+                        torus(sx*0.62f,-0.35f,0.45f,0.12f,0.022f,chrome)
+                        for(i in 0..3) sphere(sx*0.62f,-0.35f+i*0.07f,0.48f,0.018f,highlight)
+                    }
+                    cylinder(0f,0.70f,0.05f,0.22f,0.18f,brass)
+                    torus(0f,0.70f,0.16f,0.22f,0.035f,chrome)
+                    for(i in 0..5) {
+                        val x=(i-2.5f)*0.20f
+                        box(x,0.46f,0.34f,0.035f,0.16f,0.035f,brass,0f,0f,(i-2.5f)*7f)
+                    }
+                    // Riveted book-plinth under the machine.
+                    for(sx in listOf(-1f,1f)) {
+                        sphere(sx*0.72f,-0.64f,0.43f,0.035f,highlight)
+                        box(sx*0.42f,-0.64f,0.30f,0.30f,0.025f,0.08f,brass)
+                    }
+                }
+                Kind.DEVICE -> {
+                    // Bezel rails, camera optics, side controls and machined fasteners.
+                    box(-0.72f,0f,0.19f,0.045f,1.08f,0.09f,brass)
+                    box(0.72f,0f,0.19f,0.045f,1.08f,0.09f,brass)
+                    torus(0f,0.48f,0.25f,0.105f,0.018f,chrome)
+                    sphere(0f,0.48f,0.28f,0.055f,rgb(35,95,132))
+                    sphere(0f,0.48f,0.325f,0.022f,highlight)
+                    for(sx in listOf(-1f,1f)) for(y in listOf(-0.82f,0.82f)) {
+                        sphere(sx*0.68f,y,0.25f,0.025f,highlight)
+                    }
+                    box(-0.76f,0.15f,0.10f,0.045f,0.17f,0.10f,chrome)
+                    box(-0.76f,-0.12f,0.10f,0.045f,0.11f,0.10f,brass)
+                }
+                Kind.TASKS -> {
+                    // Raised checklist plaques with metal checkmarks and screw heads.
+                    for(y in listOf(0.34f,0f,-0.34f)) {
+                        box(-0.48f,y,0.235f,0.15f,0.15f,0.075f,brass,0f,0f,8f)
+                        box(-0.50f,y-0.005f,0.285f,0.035f,0.085f,0.025f,highlight,0f,0f,-42f)
+                        box(-0.45f,y+0.02f,0.30f,0.035f,0.12f,0.025f,highlight,0f,0f,42f)
+                        sphere(0.68f,y+0.07f,0.22f,0.025f,chrome)
+                    }
+                    box(0f,0.58f,0.20f,0.52f,0.045f,0.04f,brass)
+                }
+                Kind.SHIELD -> {
+                    // Layered crest rim, central boss and riveted armor edge.
+                    torus(0f,0.10f,0.27f,0.70f,0.035f,brass)
+                    box(0f,0.16f,0.32f,0.09f,0.55f,0.055f,chrome,0f,0f,0f)
+                    box(0.10f,-0.05f,0.34f,0.09f,0.38f,0.055f,highlight,0f,0f,42f)
+                    for(sx in listOf(-1f,1f)) {
+                        sphere(sx*0.56f,0.35f,0.31f,0.04f,chrome)
+                        sphere(sx*0.45f,-0.40f,0.31f,0.035f,brass)
+                    }
+                    sphere(0f,0.52f,0.34f,0.07f,highlight)
+                }
+                Kind.MODULES -> {
+                    // Interlocking machined module gears and inset bolts.
+                    for(sx in listOf(-1f,1f)) for(sy in listOf(-1f,1f)) {
+                        val x=sx*0.34f; val y=sy*0.34f
+                        torus(x,y,0.36f,0.22f,0.025f,chrome)
+                        cylinder(x,y,0.38f,0.095f,0.06f,brass)
+                        sphere(x,y,0.43f,0.045f,highlight)
+                    }
+                    for(i in 0 until 8) {
+                        val a=i*PI/4
+                        box(cos(a).toFloat()*0.78f,sin(a).toFloat()*0.78f,0.22f,0.07f,0.12f,0.06f,chrome,0f,0f,(i*45).toFloat())
+                    }
+                }
+                Kind.LOGS -> {
+                    // Bound archive spine, brass corner guards and embossed index rails.
+                    box(-0.72f,0f,0.20f,0.07f,1.12f,0.08f,brass)
+                    for(y in listOf(0.78f,0.28f,-0.22f,-0.72f)) {
+                        box(0.05f,y,0.20f,0.76f,0.018f,0.04f,brass)
+                        sphere(-0.55f,y,0.25f,0.035f,chrome)
+                        sphere(0.55f,y,0.25f,0.035f,highlight)
+                    }
+                    box(0f,0.62f,0.23f,0.92f,0.055f,0.06f,chrome)
+                }
+                Kind.PALETTE -> {
+                    // Sculpted artist palette rim and four inset enamel wells.
+                    torus(0f,0f,0.24f,0.68f,0.055f,chrome)
+                    torus(0f,0f,0.29f,0.56f,0.025f,brass)
+                    for((x,y,color) in listOf(Triple(-0.27f,0.25f,rgb(255,88,87)),Triple(0.20f,0.32f,rgb(255,198,74)),Triple(-0.30f,-0.25f,rgb(83,220,151)),Triple(0.22f,-0.23f,rgb(77,177,255)))) {
+                        torus(x,y,0.34f,0.14f,0.018f,chrome)
+                        sphere(x,y,0.35f,0.105f,color)
+                        sphere(x-0.035f,y+0.035f,0.43f,0.022f,highlight)
+                    }
+                }
+            }
         }
 
         /** True volumetric icon bezel: layered 3D rails, machined bevels and fasteners. */
