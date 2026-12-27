@@ -48,6 +48,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8801)
+        }
         taskId = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
             .ifBlank { getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_TASK_ID, "").orEmpty() }
 
@@ -124,7 +127,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             val restored = webView.restoreState(savedInstanceState)
             if (restored == null && !initialUrl.isNullOrBlank()) webView.loadUrl(initialUrl)
         } else if (!initialUrl.isNullOrBlank() && initialUrl != "https://") {
-            webView.loadUrl(initialUrl)
+            val parsed = android.net.Uri.parse(initialUrl)
+            if (parsed.scheme == "https" || parsed.scheme == "http") webView.loadUrl(initialUrl)
+            else Toast.makeText(this, "Разрешены только HTTP/HTTPS адреса", Toast.LENGTH_LONG).show()
         }
         if (taskId.isNotBlank()) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TASK_ID, taskId).apply()
