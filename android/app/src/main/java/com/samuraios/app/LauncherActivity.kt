@@ -1292,10 +1292,10 @@ class LauncherActivity : ComponentActivity() {
         val current=prefs.getString("icon_pack","NEON") ?: "NEON"
         val grid=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(8),dp(13),dp(8))}
         val dialog=AlertDialog.Builder(this)
-            .setTitle(s("3D ICON ARMORY · X10","3D ICON ARMORY · X10"))
+            .setTitle(s("ICON STYLE · X10","ICON STYLE · X10"))
             .setView(ScrollView(this).apply{isFillViewport=true;addView(grid)})
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).create()
-        val previewViews=mutableListOf<DeckDepthIconView>()
+        val previewViews=mutableListOf<ClassicSemanticIconView>()
         dialog.setOnDismissListener{
             previewViews.forEach{view->runCatching{view.onPause()};depthViews.remove(view)}
             previewViews.clear()
