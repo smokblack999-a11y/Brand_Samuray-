@@ -328,7 +328,7 @@ This sequence is deliberately conservative. If the process stops after NEXUS rec
 - **CODE EXISTS:** durable NEXUS reservation ledger and tests.
 - **CODE EXISTS:** `core/x10-engine/execution-coordinator.js` coordinates X10 task-version CAS, NEXUS reservation, preallocated Computer Agent journal event identity, durable journal append, and journal-hash binding. Its tests cover stale task versions and quarantine when the task changes after journal binding.
 - **NOT INTEGRATED:** the coordinator is not yet wired into `createEngine().runTask()` or the Computer Agent HTTP/browser dispatch path; it is an injected orchestration primitive, not an active runtime gate. No distributed ACID transaction is claimed.
-- **VERIFIED (prior isolated CI):** reservation-ledger tests passed in GitHub Actions run #52141108689. The expanded coordinator + journal test set is pending a fresh run.
+- **VERIFIED (CI):** reservation ledger, X10 coordinator, and Computer Agent journal binding tests passed in GitHub Actions run #52141316811. The Computer Agent suite, including real Chromium crash tests and PostgreSQL tests, passed in run #52141034981.
 - **NOT IMPLEMENTED:** a trusted coordinator that performs the X10 CAS check and NEXUS reservation in the required order; signed settlement evidence validation; independent budget authority/witness anchoring; currency/pricing conversion.
 - **BLOCKED:** enabling any write-capable provider or production execution until the coordinator and cross-store crash tests are implemented.
 
