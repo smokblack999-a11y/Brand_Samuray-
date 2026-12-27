@@ -142,9 +142,11 @@ function createEngine(options = {}) {
       : [];
     const coordinationInvalid = coordinatedSteps.length > 1 ||
       coordinatedSteps.some(step => !validResourceBudget(tools.get(step.tool).resourceBudget));
-    if (!validation.ok || coordinationInvalid || planned.steps.some(step => !isToolEnabled(step.tool, tools.get(step.tool)))) {
+    const uncoordinatedBudgetedSteps = !executionCoordinationEnabled &&
+      planned.steps.some(step => Boolean(tools.get(step.tool)?.resourceBudget));
+    if (!validation.ok || coordinationInvalid || uncoordinatedBudgetedSteps || planned.steps.some(step => !isToolEnabled(step.tool, tools.get(step.tool)))) {
       task.state = "BLOCKED";
-      task.result = { ok: false, code: coordinationInvalid ? "EXECUTION_RESOURCE_BUDGET_INVALID_OR_MULTIPLE" : (validation.reason || "TOOL_POLICY_BLOCKED") };
+      task.result = { ok: false, code: coordinationInvalid ? "EXECUTION_RESOURCE_BUDGET_INVALID_OR_MULTIPLE" : (uncoordinatedBudgetedSteps ? "EXECUTION_COORDINATION_REQUIRED" : (validation.reason || "TOOL_POLICY_BLOCKED")) };
       event(task, "PLAN_REJECTED", task.result);
       task.updatedAt = clock();
       store.update(task);
@@ -175,6 +177,9 @@ function createEngine(options = {}) {
     store.update(task);
 
     let coordination = null;
+    let timeout;
+    const controller = new AbortController();
+    try {
     const resourceBudget = executionCoordinationEnabled ? tool.resourceBudget : null;
     if (resourceBudget) {
       const operationId = crypto.randomUUID();
@@ -227,9 +232,6 @@ function createEngine(options = {}) {
       }
     }
 
-    let timeout;
-    const controller = new AbortController();
-    try {
       const output = await Promise.race([
         Promise.resolve().then(() => tool.run(clone(step.input), { taskId: task.id, signal: controller.signal })),
         new Promise((_, reject) => {
