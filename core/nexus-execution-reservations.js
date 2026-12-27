@@ -185,22 +185,49 @@ function createExecutionReservationLedger(filePath = process.env.NEXUS_EXECUTION
     }
   }
 
-  function recordDispatchIntent({ operationId, taskVersion, journalEventId, journalSequence, intentHash } = {}) {
-    if (!validId(journalEventId) || !Number.isSafeInteger(journalSequence) || journalSequence < 1 || !validHash(intentHash)) {
+  function recordDispatchIntent({ operationId, taskVersion, journalEventId, intentHash } = {}) {
+    if (!validId(journalEventId) || !validHash(intentHash)) {
       fail("NEXUS_RESERVATION_DISPATCH_WITNESS_INVALID");
     }
     return mutate(snapshot => {
       const item = findByOperation(snapshot, operationId);
       assertTaskVersion(item, taskVersion);
-      const dispatch = { journalEventId, journalSequence, intentHash };
+      const identity = { journalEventId, intentHash };
       if (item.state === "DISPATCH_INTENT_RECORDED" || item.state === "OUTCOME_UNKNOWN" || item.state === "SETTLED") {
-        if (JSON.stringify(item.dispatch) !== JSON.stringify(dispatch)) fail("NEXUS_RESERVATION_DISPATCH_CONFLICT");
+        if (!item.dispatch || item.dispatch.journalEventId !== journalEventId ||
+            item.dispatch.intentHash !== intentHash) fail("NEXUS_RESERVATION_DISPATCH_CONFLICT");
         return item;
       }
       if (item.state !== "RESERVED") fail("NEXUS_RESERVATION_STATE_INVALID");
-      item.dispatch = dispatch;
+      item.dispatch = { ...identity, journalSequence: null, journalHash: null };
       item.state = "DISPATCH_INTENT_RECORDED";
       item.dispatchRecordedAt = new Date().toISOString();
+      return item;
+    });
+  }
+
+  function bindJournalRecord({ operationId, taskVersion, journalEventId, journalSequence, journalHash } = {}) {
+    if (!validId(journalEventId) || !Number.isSafeInteger(journalSequence) ||
+        journalSequence < 1 || !validHash(journalHash)) {
+      fail("NEXUS_RESERVATION_JOURNAL_BINDING_INVALID");
+    }
+    return mutate(snapshot => {
+      const item = findByOperation(snapshot, operationId);
+      assertTaskVersion(item, taskVersion);
+      if (!["DISPATCH_INTENT_RECORDED", "OUTCOME_UNKNOWN", "SETTLED"].includes(item.state) ||
+          !item.dispatch || item.dispatch.journalEventId !== journalEventId) {
+        fail("NEXUS_RESERVATION_JOURNAL_BINDING_CONFLICT");
+      }
+      const binding = { journalEventId, journalSequence, journalHash };
+      if (item.dispatch.journalSequence !== null || item.dispatch.journalHash !== null) {
+        if (item.dispatch.journalSequence !== journalSequence || item.dispatch.journalHash !== journalHash) {
+          fail("NEXUS_RESERVATION_JOURNAL_BINDING_CONFLICT");
+        }
+        return item;
+      }
+      item.dispatch.journalSequence = journalSequence;
+      item.dispatch.journalHash = journalHash;
+      item.journalBoundAt = new Date().toISOString();
       return item;
     });
   }
@@ -291,7 +318,7 @@ function createExecutionReservationLedger(filePath = process.env.NEXUS_EXECUTION
     }
   }
 
-  return Object.freeze({ configureBudget, reserve, recordDispatchIntent, markOutcomeUnknown, settle, release, get, list, health, file });
+  return Object.freeze({ configureBudget, reserve, recordDispatchIntent, bindJournalRecord, markOutcomeUnknown, settle, release, get, list, health, file });
 }
 
 module.exports = { createExecutionReservationLedger };
