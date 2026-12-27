@@ -133,6 +133,17 @@ function createExecutionCoordinator({ taskStore, reservationLedger, executionJou
       journalSequence: record.sequence,
       journalHash: "sha256:" + record.hash
     });
+    const latestTask = taskStore.get(taskId);
+    const latestBinding = latestTask && latestTask.metadata && latestTask.metadata.executionReservation;
+    if (!latestTask || latestTask.version !== taskVersion ||
+        !latestBinding || latestBinding.operationId !== operationId) {
+      try {
+        reservationLedger.markOutcomeUnknown({
+          operationId, taskVersion, reason: "x10_task_changed_after_dispatch_intent"
+        });
+      } catch {}
+      fail("X10_EXECUTION_TASK_CHANGED_AFTER_DISPATCH_INTENT");
+    }
     return {
       operationId,
       eventId,
