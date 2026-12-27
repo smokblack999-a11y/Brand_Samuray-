@@ -17,6 +17,11 @@ on:
     paths:
       - "core/nexus-execution-reservations.js"
       - "core/nexus-execution-reservations.test.js"
+      - "core/x10-engine/execution-coordinator.js"
+      - "core/x10-engine/execution-coordinator.test.js"
+      - "core/x10-engine/store.js"
+      - "computer-agent/src/execution-journal.js"
+      - "computer-agent/test/execution-journal.test.js"
       - ".github/workflows/nexus-execution-reservations.yml"
 
 permissions:
