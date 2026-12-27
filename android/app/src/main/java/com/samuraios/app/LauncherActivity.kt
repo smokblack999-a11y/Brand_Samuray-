@@ -170,6 +170,32 @@ class LauncherActivity : ComponentActivity() {
             .show()
     }
 
+    private fun iconFrameStrengthDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        var strength=prefs.getInt("icon_frame_strength",82).coerceIn(0,100)
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
+        val label=txt("",12f,c().accent,true)
+        val bar=SeekBar(this).apply{
+            max=100
+            progress=strength
+            progressTintList=android.content.res.ColorStateList.valueOf(c().accent)
+            thumbTintList=android.content.res.ColorStateList.valueOf(c().accent)
+        }
+        fun update(){label.text=s("ЯРКОСТЬ РАМКИ: $strength%","FRAME INTENSITY: $strength%")}
+        update()
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onProgressChanged(seekBar:SeekBar?,value:Int,fromUser:Boolean){strength=value;update()}
+            override fun onStartTrackingTouch(seekBar:SeekBar?){}
+            override fun onStopTrackingTouch(seekBar:SeekBar?){}
+        })
+        panel.addView(label);panel.addView(bar)
+        AlertDialog.Builder(this).setTitle(s("СИЛА КОНТУРА ИКОНОК","ICON FRAME INTENSITY"))
+            .setView(panel)
+            .setNegativeButton(s("ОТМЕНА","CANCEL"),null)
+            .setPositiveButton(s("ПРИМЕНИТЬ","APPLY")){_,_->prefs.edit().putInt("icon_frame_strength",strength).apply();render()}
+            .show()
+    }
+
     private fun frameWeightDialog() {
         val prefs=getSharedPreferences("samurai_launcher",0)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),dp(8))}
@@ -1164,6 +1190,13 @@ class LauncherActivity : ComponentActivity() {
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
         icon3dSettings()
+        content.addView(button(s("ЭКСКЛЮЗИВНАЯ РАМКА КАЖДОЙ ИКОНКИ · 6 СТИЛЕЙ","EXCLUSIVE FRAME FOR EVERY ICON · 6 STYLES")){iconFrameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
+        content.addView(button(s("ИНТЕНСИВНОСТЬ КОНТУРА ИКОНОК","ICON FRAME INTENSITY")){iconFrameStrengthDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
+        val iconFramePreview=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=bg(p.panel,p.raised)}
+        listOf(DeckDepthIconView.Kind.HOME,DeckDepthIconView.Kind.ENGINE,DeckDepthIconView.Kind.SHIELD,DeckDepthIconView.Kind.MODULES).forEachIndexed{index,kind->
+            iconFramePreview.addView(depthIcon(kind),LinearLayout.LayoutParams(dp(54),dp(54)).apply{if(index<3)marginEnd=dp(7)})
+        }
+        content.addView(iconFramePreview,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         heading("SIDE ARMOR / X10",s("БОКОВЫЕ 3D-ПАНЕЛИ","SIDE 3D PANELS"),s("Металлическая боковая грань, контурная подсветка и точная регулировка толщины.","Machined side rail, rim lighting and adjustable edge thickness."))
         content.addView(button(s("НАСТРОИТЬ БОКОВЫЕ ГРАНИ","CUSTOMIZE SIDE EDGES")){sidePanelSettings()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
         content.addView(button(s("НАСТРОИТЬ БЫСТРЫЕ ИКОНКИ","CUSTOMIZE QUICK ICONS")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
