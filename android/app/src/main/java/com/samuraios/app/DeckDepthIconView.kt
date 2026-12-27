@@ -14,7 +14,7 @@ import kotlin.math.*
  * Geometry is rendered by OpenGL ES 2.0 with perspective, depth, normals,
  * diffuse/specular lighting and real 3D primitives (not Canvas extrusion).
  */
-class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: String? = null) : GLSurfaceView(context) {
+class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: String? = null, frameAccent: Int = 0xFF5AD7F2.toInt()) : GLSurfaceView(context) {
     enum class Kind { HOME, ENGINE, DEVICE, TASKS, SHIELD, MODULES, LOGS, PALETTE }
 
     private val prefs = context.getSharedPreferences("samurai_launcher", Context.MODE_PRIVATE)
@@ -32,7 +32,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         renderMode = if (motion) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
         contentDescription = kind.name.lowercase()
-        setBackgroundColor(Color.TRANSPARENT)
+        background = SamuraiIconFrameDrawable(context, frameAccent)
         requestRender()
     }
 
