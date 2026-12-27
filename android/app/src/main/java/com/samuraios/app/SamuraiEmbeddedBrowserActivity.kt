@@ -347,13 +347,13 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                     acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "navigation_host_not_allowlisted"))
                 } else {
                     webView.loadUrl(targetUrl)
-                    acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", true).put("execution", "navigation_started").put("url", targetUrl))
+                    acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", true).put("execution", "navigation_started").put("host", host))
                 }
             }
             "wait_url" -> {
                 val expected = payload.optString("value")
                 val current = webView.url.orEmpty()
-                acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", current.contains(expected)).put("url", current).put("needs_human", !current.contains(expected)))
+                acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", current.contains(expected)).put("url", runCatching { android.net.Uri.parse(current).buildUpon().clearQuery().fragment(null).build().toString() }.getOrDefault("")).put("needs_human", !current.contains(expected)))
             }
             "inspect", "click", "fill", "select", "check", "wait_text" -> {
                 val target = payload.optJSONObject("target") ?: JSONObject()
@@ -390,13 +390,13 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 const labels = Array.from(document.querySelectorAll('label')).filter(visible).map(text).filter(Boolean).slice(0,60);
                 const headings = Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(text).filter(Boolean).slice(0,20);
                 const buttons = Array.from(document.querySelectorAll('button,input[type=button],input[type=submit],[role=button]')).filter(visible).map(el => ({
-                  text: text(el), aria_label: el.getAttribute('aria-label') || '', role: el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : ''), type: (el.type || '').toLowerCase(), disabled: !!el.disabled
+                  text: text(el), aria_label: clip(el.getAttribute('aria-label') || ''), role: el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : ''), type: (el.type || '').toLowerCase(), disabled: !!el.disabled
                 })).slice(0,60);
                 const links = Array.from(document.querySelectorAll('a[href]')).filter(visible).map(el => ({text:text(el),href:safeUrl(el.href)})).slice(0,60);
                 const fields = Array.from(document.querySelectorAll('input,textarea,select')).filter(visible).map(el => ({
-                  element:el.tagName.toLowerCase(), type:(el.type || '').toLowerCase(), name:el.name || '',
-                  placeholder:el.getAttribute('placeholder') || '', aria_label:el.getAttribute('aria-label') || '',
-                  labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => norm(o.text)).slice(0,60) : [],
+                  element:el.tagName.toLowerCase(), type:(el.type || '').toLowerCase(), name:clip(el.name || ''),
+                  placeholder:clip(el.getAttribute('placeholder') || ''), aria_label:clip(el.getAttribute('aria-label') || ''),
+                  labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => clip(o.text)).slice(0,40) : [],
                   required:!!el.required, disabled:!!el.disabled
                 })).slice(0,30);
                 const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
@@ -405,7 +405,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
               if (action === 'inspect') return {ok:true,snapshot:snapshot()};
               if (action === 'wait_text') {
                 const found = norm(document.body ? document.body.innerText : '').includes(value);
-                return {ok:found,needs_human:!found,url:location.href,title:document.title};
+                return {ok:found,needs_human:!found,url:safeUrl(location.href),title:clip(document.title)};
               }
               const candidates = [];
               const add = el => { if (el && visible(el) && !candidates.includes(el)) candidates.push(el); };
@@ -445,7 +445,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 if (!(tag === 'button' || tag === 'a' || ['button','link','menuitem','tab'].includes(el.getAttribute('role'))))
                   return {ok:false,needs_human:true,error:'not_interactive'};
                 el.click();
-                return {ok:true,execution:'click_dispatched',url:location.href};
+                return {ok:true,execution:'click_dispatched',url:safeUrl(location.href)};
               }
               if (action === 'fill') {
                 if (!(['input','textarea'].includes(tag)) || ['password','hidden','file','checkbox','radio','submit','button'].includes(type) || el.isContentEditable)
