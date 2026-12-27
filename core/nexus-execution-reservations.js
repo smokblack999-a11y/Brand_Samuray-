@@ -193,6 +193,10 @@ function createExecutionReservationLedger(filePath = process.env.NEXUS_EXECUTION
       const item = findByOperation(snapshot, operationId);
       assertTaskVersion(item, taskVersion);
       const identity = { journalEventId, intentHash };
+      if (snapshot.reservations.some(other => other.operationId !== operationId &&
+          other.dispatch && other.dispatch.journalEventId === journalEventId)) {
+        fail("NEXUS_RESERVATION_JOURNAL_EVENT_ID_DUPLICATE");
+      }
       if (item.state === "DISPATCH_INTENT_RECORDED" || item.state === "OUTCOME_UNKNOWN" || item.state === "SETTLED") {
         if (!item.dispatch || item.dispatch.journalEventId !== journalEventId ||
             item.dispatch.intentHash !== intentHash) fail("NEXUS_RESERVATION_DISPATCH_CONFLICT");
@@ -259,6 +263,10 @@ function createExecutionReservationLedger(filePath = process.env.NEXUS_EXECUTION
       }
       if (!["DISPATCH_INTENT_RECORDED", "OUTCOME_UNKNOWN"].includes(item.state)) {
         fail("NEXUS_SETTLEMENT_STATE_INVALID");
+      }
+      if (!item.dispatch || !Number.isSafeInteger(item.dispatch.journalSequence) ||
+          item.dispatch.journalSequence < 1 || !validHash(item.dispatch.journalHash)) {
+        fail("NEXUS_SETTLEMENT_JOURNAL_BINDING_REQUIRED");
       }
       if (actualAmount > item.amount) fail("NEXUS_SETTLEMENT_EXCEEDS_RESERVATION");
       item.state = "SETTLED";
