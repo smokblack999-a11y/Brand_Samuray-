@@ -230,7 +230,7 @@ app.post("/v1/jobs", auth, async (req, res) => {
       }
     });
   } catch (error) {
-    if (operation) {
+    if (operation && error.code === "JOB_ID_INVALID_OR_DUPLICATE") {
       const existing = jobStore.get(id);
       if (existing) {
         try {
