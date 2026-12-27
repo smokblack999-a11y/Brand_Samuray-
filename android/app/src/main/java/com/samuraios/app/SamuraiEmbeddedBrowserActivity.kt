@@ -23,6 +23,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.UUID
 
 /**
  * Persistent in-app browser surface. It deliberately does not export cookies or
@@ -38,6 +39,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private var taskId: String = ""
     private var lastNotifiedStatus: String = ""
     private var polling = false
+    private var deviceSessionId: String = ""
+    private var controlOwner: String = "manual"
+    private lateinit var controlButton: Button
 
     private val statusPoll = object : Runnable {
         override fun run() {
@@ -88,13 +92,11 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             text = "↻"
             setOnClickListener { webView.reload() }
         })
-        controls.addView(Button(this).apply {
+        controlButton = Button(this).apply {
             text = "ЗАБРАТЬ УПРАВЛЕНИЕ"
-            setOnClickListener {
-                status.text = "РУЧНОЙ РЕЖИМ · ТА ЖЕ ВКЛАДКА"
-                Toast.makeText(this@SamuraiEmbeddedBrowserActivity, "Управление у пользователя. Вкладка и cookies не сбрасываются.", Toast.LENGTH_SHORT).show()
-            }
-        })
+            setOnClickListener { changeControlOwner(if (controlOwner == "engine") "manual" else "engine") }
+        }
+        controls.addView(controlButton)
         top.addView(status)
         top.addView(address)
         top.addView(controls)
@@ -133,7 +135,12 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         }
         if (taskId.isNotBlank()) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TASK_ID, taskId).apply()
+            deviceSessionId = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_DEVICE_SESSION, null) ?: UUID.randomUUID().toString().also {
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_DEVICE_SESSION, it).apply()
+                }
             createNotificationChannel()
+            attachDeviceSession()
             handler.post(statusPoll)
         }
     }
@@ -161,6 +168,78 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         webView.destroy()
         io.shutdownNow()
         super.onDestroy()
+    }
+
+
+    private fun deviceApi(method: String, path: String, body: JSONObject? = null): JSONObject {
+        val cfg = EngineConnectionConfig.load(this)
+        require(EngineConnectionConfig.isAllowedBaseUrl(cfg.baseUrl) && cfg.apiToken.length >= 24)
+        val connection = (URL(cfg.baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 5000
+            readTimeout = 7000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer " + cfg.apiToken)
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            require(code in 200..299) { "Device bridge HTTP $code: $text" }
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        } finally { connection.disconnect() }
+    }
+
+    private fun attachDeviceSession() {
+        if (taskId.isBlank() || deviceSessionId.isBlank()) return
+        io.execute {
+            val result = runCatching {
+                deviceApi("POST", "/api/tasks/$taskId/device/attach",
+                    JSONObject().put("session_id", deviceSessionId))
+            }
+            handler.post {
+                result.onSuccess {
+                    controlOwner = it.optString("state", "manual")
+                    updateControlButton()
+                }.onFailure {
+                    status.text = "DEVICE BRIDGE OFFLINE · ${it.message ?: "unknown error"}"
+                }
+            }
+        }
+    }
+
+    private fun changeControlOwner(owner: String) {
+        if (taskId.isBlank() || deviceSessionId.isBlank()) return
+        controlButton.isEnabled = false
+        io.execute {
+            val result = runCatching {
+                deviceApi("POST", "/api/tasks/$taskId/device/$deviceSessionId/control/$owner")
+            }
+            handler.post {
+                controlButton.isEnabled = true
+                result.onSuccess {
+                    controlOwner = it.optString("owner", owner)
+                    updateControlButton()
+                    status.text = if (controlOwner == "manual") "РУЧНОЙ РЕЖИМ · ТА ЖЕ WEBVIEW" else "ENGINE MODE · WEBVIEW SESSION"
+                    Toast.makeText(this, if (controlOwner == "manual") "Управление у пользователя" else "Управление передано Engine", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(this, "Не удалось сменить владельца: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun updateControlButton() {
+        controlButton.text = if (controlOwner == "engine") "ЗАБРАТЬ УПРАВЛЕНИЕ" else "ВЕРНУТЬ УПРАВЛЕНИЕ ENGINE"
     }
 
     private fun pollTaskStatus() {
@@ -247,6 +326,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         private const val PREFS = "samurai_embedded_browser"
         private const val KEY_URL = "last_url"
         private const val KEY_TASK_ID = "last_task_id"
+        private const val KEY_DEVICE_SESSION = "device_session_id"
         private const val STATE_URL = "browser_url"
         private const val CHANNEL_ID = "samurai_task_updates"
     }
