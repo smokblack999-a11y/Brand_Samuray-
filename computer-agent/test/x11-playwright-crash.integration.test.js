@@ -10,7 +10,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { createJobStore } = require("../src/job-store");
 const { createExecutionJournal } = require("../src/execution-journal");
 
-const childScript = String.raw\`
+const childScript = String.raw`
   const targetUrl = process.argv[1];
   const crashAt = process.argv[2];
   const { validateTask } = require("./src/policy");
@@ -45,7 +45,7 @@ const childScript = String.raw\`
     process.stderr.write(String(error.stack || error));
     process.exit(1);
   });
-\`;
+`;
 
 const scenarios = [
   ["attempt_started", "interrupted_before_dispatch", 0],
