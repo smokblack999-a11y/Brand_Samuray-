@@ -33,7 +33,7 @@ class DeckDepthIconView(context: Context, private val kind: Kind, packOverride: 
         renderMode = if (motion) RENDERMODE_CONTINUOUSLY else RENDERMODE_WHEN_DIRTY
         setZOrderOnTop(false)
         contentDescription = kind.name.lowercase()
-        background = SamuraiIconFrameDrawable(context, frameAccent)
+        setBackgroundColor(Color.TRANSPARENT)
         requestRender()
     }
 
