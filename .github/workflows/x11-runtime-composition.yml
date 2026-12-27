@@ -1,0 +1,40 @@
+name: X11 Runtime Composition
+
+on:
+  push:
+    branches:
+      - feat/x11-unified-execution-transaction-20261227
+    paths:
+      - "core/server.js"
+      - "core/x10-engine/**"
+      - "core/nexus-execution-reservations.js"
+      - "computer-agent/src/execution-journal.js"
+      - ".github/workflows/x11-runtime-composition.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  x11-runtime-composition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax checks
+        run: |
+          node --check core/server.js
+          node --check core/x10-engine/composition.js
+          node --check core/x10-engine/engine.js
+      - name: X10, NEXUS and journal tests
+        run: |
+          node --test \
+            core/x10-engine/composition.test.js \
+            core/x10-engine/engine.test.js \
+            core/x10-engine/execution-coordinator.test.js \
+            core/nexus-execution-reservations.test.js \
+            computer-agent/test/execution-journal.test.js \
+            computer-agent/test/x11-crash-recovery.test.js
