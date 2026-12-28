@@ -133,13 +133,14 @@ internal class TaskWebViewProxy(
             }
 
             activeSockets.add(remote)
-            remote.use { destination ->
-                incoming.soTimeout = 0
-                output.write(RESPONSE_ESTABLISHED)
-                output.flush()
-                tunnel(incoming, destination)
-            }
-            activeSockets.remove(remote)
+            try {
+                remote.use { destination ->
+                    incoming.soTimeout = 0
+                    output.write(RESPONSE_ESTABLISHED)
+                    output.flush()
+                    tunnel(incoming, destination)
+                }
+            } finally { activeSockets.remove(remote) }
         }
     }
 
