@@ -146,14 +146,14 @@ internal class TaskWebViewProxy(
     }
 
     private fun tunnel(client: Socket, remote: Socket) {
-        val finished = CountDownLatch(2)
+        val firstDirectionClosed = CountDownLatch(1)
         workers.execute {
             try {
                 client.getInputStream().copyTo(remote.getOutputStream())
             } catch (_: IOException) {
             } finally {
                 runCatching { remote.shutdownOutput() }
-                finished.countDown()
+                firstDirectionClosed.countDown()
             }
         }
         workers.execute {
@@ -162,10 +162,14 @@ internal class TaskWebViewProxy(
             } catch (_: IOException) {
             } finally {
                 runCatching { client.shutdownOutput() }
-                finished.countDown()
+                firstDirectionClosed.countDown()
             }
         }
-        finished.await(TUNNEL_MAX_MINUTES, TimeUnit.MINUTES)
+        // Once either peer closes, allow a short response-drain window, then
+        // close both sockets so abandoned keep-alive tunnels cannot linger.
+        firstDirectionClosed.await(TUNNEL_DRAIN_SECONDS, TimeUnit.SECONDS)
+        runCatching { client.close() }
+        runCatching { remote.close() }
     }
 
     private fun parseAuthority(raw: String): Pair<String, Int>? {
@@ -277,7 +281,7 @@ internal class TaskWebViewProxy(
         const val MAX_HEADER_BYTES = 32768
         const val HEADER_TIMEOUT_MS = 10000
         const val CONNECT_TIMEOUT_MS = 8000
-        const val TUNNEL_MAX_MINUTES = 30L
+        const val TUNNEL_DRAIN_SECONDS = 5L
         val RESPONSE_ESTABLISHED = "HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()
         val RESPONSE_FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
         val RESPONSE_BAD_REQUEST = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
