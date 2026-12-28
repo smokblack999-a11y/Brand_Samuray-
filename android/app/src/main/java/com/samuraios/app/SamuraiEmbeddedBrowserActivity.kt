@@ -157,12 +157,11 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         val initialUrl = savedInstanceState?.getString(STATE_URL)
             ?: intent.getStringExtra(EXTRA_URL)
             ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_URL, null)
-        if (savedInstanceState != null) {
+        if (taskId.isBlank() && savedInstanceState != null) {
             val restored = webView.restoreState(savedInstanceState)
-            if (restored == null && !initialUrl.isNullOrBlank()) {
-                if (taskId.isBlank()) loadManualUrl(initialUrl) else pendingTaskUrl = initialUrl
-            }
+            if (restored == null && !initialUrl.isNullOrBlank()) loadManualUrl(initialUrl)
         } else if (!initialUrl.isNullOrBlank() && initialUrl != "https://") {
+            // Never restore a task WebView before its server allowlist is loaded.
             if (taskId.isBlank()) loadManualUrl(initialUrl) else pendingTaskUrl = initialUrl
         }
         if (taskId.isNotBlank()) {
