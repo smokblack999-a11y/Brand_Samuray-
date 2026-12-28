@@ -40,7 +40,9 @@ class LauncherActivity : ComponentActivity() {
     private var healthText = "ENGINE NOT CHECKED"
     private val soundGenerator by lazy { ToneGenerator(AudioManager.STREAM_SYSTEM, 72) }
     private val depthViews=mutableListOf<DeckDepthIconView>()
-    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):DeckDepthIconView {
+    private fun depthIcon(kind:DeckDepthIconView.Kind,packOverride:String?=null):View {
+        val mode=getSharedPreferences("samurai_launcher",0).getString("icon_render_mode","3D") ?: "3D"
+        if(mode=="CLASSIC") return ClassicSemanticIconView(this,kind,c().accent)
         val view=DeckDepthIconView(this,kind,packOverride,c().accent)
         depthViews.add(view)
         if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) view.onResume()
@@ -147,6 +149,21 @@ class LauncherActivity : ComponentActivity() {
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
             .show()
     }
+    private fun iconModeDialog() {
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        val modes=listOf("3D" to s("НАСТОЯЩИЙ 3D · ОБЪЁМ И МЕТАЛЛ","TRUE 3D · DEPTH & METAL"),"CLASSIC" to s("КЛАССИЧЕСКИЕ · ЧЁТКИЕ ЗНАКИ","CLASSIC · CLEAN VECTOR ICONS"))
+        val current=prefs.getString("icon_render_mode","3D") ?: "3D"
+        AlertDialog.Builder(this)
+            .setTitle(s("РЕЖИМ ОТОБРАЖЕНИЯ ИКОНОК","ICON RENDERING MODE"))
+            .setSingleChoiceItems(modes.map{it.second}.toTypedArray(),modes.indexOfFirst{it.first==current}.coerceAtLeast(0)){dialog,which->
+                prefs.edit().putString("icon_render_mode",modes[which].first).apply()
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null)
+            .show()
+    }
+
     private fun iconFrameStyleDialog() {
         val prefs=getSharedPreferences("samurai_launcher",0)
         val values=listOf("KATANA","SHOGUN","VOID","PRISM","AETHER","TITANIUM")
@@ -1214,8 +1231,14 @@ class LauncherActivity : ComponentActivity() {
         content.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         content.addView(button(s("ВЫБРАТЬ ШРИФТЫ · LIVE PREVIEW","CHOOSE TYPEFACE · LIVE PREVIEW")){fontDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         content.addView(button(s("НАБОР ИКОНОК · ВЫБРАТЬ","ICON PACK · SELECT")){iconDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(16)})
-        heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
-        icon3dSettings()
+        heading("ICON RENDERING / X10",s("РЕЖИМ ИКОНОК","ICON RENDERING MODE"),s("Выбери полноценные объёмные 3D-иконки или чистый классический вариант.","Choose dimensional 3D icons or a clean classic icon system."))
+        content.addView(button(s("ВЫБРАТЬ РЕЖИМ 3D / CLASSIC","CHOOSE 3D / CLASSIC MODE")){iconModeDialog()},LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(12)})
+        if((prefs.getString("icon_render_mode","3D") ?: "3D")=="3D") {
+            heading("TRUE 3D / MATERIAL LAB",s("НАСТРОЙКА ЭКСКЛЮЗИВНОГО 3D","EXCLUSIVE 3D CONTROL"),s("Регулируй объём, контровой свет, материал и вращение каждой 3D-иконки.","Tune depth, rim lighting, materials and rotation for 3D icons."))
+            icon3dSettings()
+        } else {
+            content.addView(txt(s("КЛАССИЧЕСКИЙ РЕЖИМ АКТИВЕН · ЛЁГКИЕ ВЕКТОРНЫЕ ЗНАКИ","CLASSIC MODE ACTIVE · LIGHTWEIGHT VECTOR SYMBOLS"),11f,p.accent,true).apply{setPadding(dp(4),dp(4),dp(4),dp(12))})
+        }
         content.addView(button(s("ЭКСКЛЮЗИВНАЯ РАМКА КАЖДОЙ ИКОНКИ · 6 СТИЛЕЙ","EXCLUSIVE FRAME FOR EVERY ICON · 6 STYLES")){iconFrameStyleDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(7)})
         content.addView(button(s("ИНТЕНСИВНОСТЬ КОНТУРА ИКОНОК","ICON FRAME INTENSITY")){iconFrameStrengthDialog()},LinearLayout.LayoutParams(-1,dp(44)).apply{bottomMargin=dp(8)})
         val iconFramePreview=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(8),dp(8),dp(8),dp(8));background=bg(p.panel,p.raised)}
