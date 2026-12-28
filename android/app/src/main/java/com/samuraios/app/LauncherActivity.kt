@@ -67,7 +67,8 @@ class LauncherActivity : ComponentActivity() {
     private data class QuickIcon(val id:String,val ru:String,val en:String,val tag:String,val kind:DeckDepthIconView.Kind)
     private fun quickIcons() = listOf(
         QuickIcon("ENGINE", "Движок", "Engine", "RUNTIME", DeckDepthIconView.Kind.ENGINE),
-        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE)
+        QuickIcon("DEVICE", "Устройство", "Device", "ANDROID", DeckDepthIconView.Kind.DEVICE),
+        QuickIcon("BROWSER", "Браузер", "Browser", "WEB", DeckDepthIconView.Kind.HOME)
     )
     private fun quickIconOrder(prefs:android.content.SharedPreferences):List<String> {
         val valid=quickIcons().map{it.id}
@@ -459,8 +460,20 @@ class LauncherActivity : ComponentActivity() {
         val nick=getSharedPreferences("samurai_launcher",0).getString("nickname","SAMURAI").orEmpty().ifBlank{"SAMURAI"}
         brand.addView(txt(nick,22f,p.text,true));brand.addView(txt("X10  /  COMMAND DECK",10f,p.accent,true))
         head.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        headerStatus=txt(healthText,9f,p.muted,true);head.addView(headerStatus)
-        head.addView(button(getSharedPreferences("samurai_launcher",0).getString("language","RU")!!){val prefs=getSharedPreferences("samurai_launcher",0);prefs.edit().putString("language",if(prefs.getString("language","RU")=="RU")"EN" else "RU").apply();render()},LinearLayout.LayoutParams(dp(48),dp(40)).apply{marginStart=dp(8)})
+        headerStatus=txt(healthText,9f,p.muted,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        head.addView(headerStatus,LinearLayout.LayoutParams(0,-2,1f))
+        val paletteEntry=FrameLayout(this).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel)).apply{
+                cornerRadius=dp(12).toFloat();setStroke(dp(1),p.accent)
+            }
+            contentDescription=s("Открыть палитру и оформление","Open color palette and appearance")
+            isFocusable=true
+            setOnClickListener{playUiSound("NAV");page="STYLE";render()}
+            addView(depthIcon(DeckDepthIconView.Kind.PALETTE),FrameLayout.LayoutParams(dp(38),dp(38),Gravity.CENTER))
+            pressFeedback(this)
+        }
+        head.addView(paletteEntry,LinearLayout.LayoutParams(dp(44),dp(40)).apply{marginStart=dp(6)})
+        head.addView(button(getSharedPreferences("samurai_launcher",0).getString("language","RU")!!){val prefs=getSharedPreferences("samurai_launcher",0);prefs.edit().putString("language",if(prefs.getString("language","RU")=="RU")"EN" else "RU").apply();render()},LinearLayout.LayoutParams(dp(48),dp(40)).apply{marginStart=dp(6)})
         root.addView(head)
         root.addView(View(this).apply{setBackgroundColor(p.raised)},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(14);bottomMargin=dp(14)})
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
@@ -492,7 +505,6 @@ class LauncherActivity : ComponentActivity() {
             Triple("HOME",s("ГЛАВНАЯ","HOME"),DeckDepthIconView.Kind.HOME),
             Triple("ENGINE",s("ДВИЖОК","ENGINE"),DeckDepthIconView.Kind.ENGINE),
             Triple("DEVICE",s("УСТР.","DEVICE"),DeckDepthIconView.Kind.DEVICE),
-            Triple("STYLE",s("ДИЗАЙН","STYLE"),DeckDepthIconView.Kind.PALETTE),
             Triple("PRO","PRO",DeckDepthIconView.Kind.MODULES)
         )
         tabs.forEachIndexed{index,item->
@@ -736,32 +748,17 @@ class LauncherActivity : ComponentActivity() {
             group.forEachIndexed { index,spec ->
                 val title=if(prefs.getString("language","RU")=="RU")spec.ru else spec.en
                 row.addView(shortcut(spec.kind,title,spec.tag,iconSize){
-                    when(spec.id){"ENGINE"->{page="ENGINE";render()} "DEVICE"->{page="DEVICE";render()} "STYLE"->{page="STYLE";render()}}
+                    when(spec.id){
+                        "ENGINE"->{page="ENGINE";render()}
+                        "DEVICE"->{page="DEVICE";render()}
+                        "BROWSER"->startActivity(Intent(this,SamuraiEmbeddedBrowserActivity::class.java))
+                    }
                 },LinearLayout.LayoutParams(0,-2,1f).apply{if(index<group.lastIndex)marginEnd=dp(7)})
             }
             if(group.size<3) repeat(3-group.size){row.addView(View(this),LinearLayout.LayoutParams(0,1,1f))}
             content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
         }
         content.addView(button(s("НАСТРОИТЬ ИКОНКИ · ВИДИМОСТЬ · ПОРЯДОК · РАЗМЕР","CUSTOMIZE ICONS · VISIBILITY · ORDER · SIZE")){manageQuickAccessIcons()},LinearLayout.LayoutParams(-1,dp(42)).apply{bottomMargin=dp(12)})
-
-        val appearance=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(15),dp(14),dp(15),dp(14))
-            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{
-                cornerRadius=dp(21).toFloat()
-                setStroke(dp(1),p.accent)
-            }
-            setOnClickListener{page="STYLE";render()}
-        }
-        appearance.addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(68),dp(68)).apply{marginEnd=dp(14)})
-        val appearanceText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        appearanceText.addView(txt(s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),10f,p.accent,true))
-        appearanceText.addView(txt(s("Иконки · цвета · шрифты","Icons · colors · typefaces"),14f,p.text,true).apply{setPadding(0,dp(5),0,dp(3))})
-        appearanceText.addView(txt(s("Отдельное пространство настройки интерфейса","A dedicated space to customize the interface"),10f,p.muted))
-        appearance.addView(appearanceText,LinearLayout.LayoutParams(0,-2,1f))
-        appearance.addView(txt("↗",22f,p.accent,true))
-        content.addView(appearance,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
 
         card("SAMURAI PRO",s("Премиальный центр управления: звуки, системные параметры и быстрый доступ к функциям.","Premium control center: sound effects, system settings and quick access to features."),"PRO CONTROL") { page="PRO";render() }
 
