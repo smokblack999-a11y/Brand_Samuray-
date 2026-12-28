@@ -22,6 +22,7 @@ import androidx.activity.ComponentActivity
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
