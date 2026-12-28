@@ -2,7 +2,7 @@ name: Build SamuraiOS APK
 
 on:
   push:
-    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d", "feat/samurai-x10-rebuild-layout", "feat/samurai-x-ultra-forge-core", "feat/samurai-embedded-browser-session" ]
+    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d", "feat/samurai-x10-rebuild-layout", "feat/samurai-x-ultra-forge-core", "feat/samurai-embedded-browser-session", "fix/samurai-core-nullable-url-20261228" ]
   pull_request:
   workflow_dispatch:
 
