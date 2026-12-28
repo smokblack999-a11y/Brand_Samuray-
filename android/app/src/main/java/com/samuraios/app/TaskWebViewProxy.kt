@@ -199,7 +199,7 @@ internal class TaskWebViewProxy(
             if (line.isEmpty()) return true
             if (line.startsWith(" ") || line.startsWith("\\t") || ':' !in line) return false
             val name = line.substringBefore(':').trim().lowercase(Locale.ROOT)
-            if (name in setOf("proxy-authorization", "proxy-connection")) return false
+            if (name == "proxy-authorization") return false
         }
     }
 
@@ -230,7 +230,7 @@ internal class TaskWebViewProxy(
             if (a == 100 && c in 64..127) return false
             if (a == 169 && c == 254) return false
             if (a == 172 && c in 16..31) return false
-            if (a == 192 && (c == 0 || c == 168)) return false
+            if (a == 192 && (c == 0 || c == 2 || c == 168)) return false
             if (a == 192 && c == 88 && d == 99) return false
             if (a == 198 && c in 18..19) return false
             if (a == 198 && c == 51 && d == 100) return false
