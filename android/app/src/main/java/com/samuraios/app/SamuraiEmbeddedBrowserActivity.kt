@@ -46,7 +46,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private var commandInFlight = false
     @Volatile private var allowedDomains: Set<String> = emptySet()
     private var deviceSessionId: String = ""
-    private var controlOwner: String = "manual"
+    @Volatile private var controlOwner: String = "manual"
     @Volatile private var pendingTaskUrl: String? = null
     private lateinit var controlButton: Button
     private var taskProxy: TaskWebViewProxy? = null
@@ -130,22 +130,22 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                     val target = request?.url ?: return true
                     if (taskId.isBlank()) {
-                        return target.scheme !in setOf("https", "http")
+                        return target.scheme != "https"
                     }
                     val host = target.host?.lowercase().orEmpty()
                     // Task-controlled navigation is HTTPS-only and restricted to the
                     // server-provided task allowlist. This is top-level navigation
                     // protection, not a substitute for the network-level pinned proxy.
-                    return target.scheme != "https" || host.isBlank() || host !in allowedDomains
+                    return target.scheme != "https" || host.isBlank() || uri.userInfo != null || (controlOwner == "engine" && host !in allowedDomains)
                 }
 
                 @Suppress("DEPRECATION")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) return false
                     val target = runCatching { android.net.Uri.parse(url.orEmpty()) }.getOrNull() ?: return true
-                    if (taskId.isBlank()) return target.scheme !in setOf("https", "http")
+                    if (taskId.isBlank()) return target.scheme != "https"
                     val host = target.host?.lowercase().orEmpty()
-                    return target.scheme != "https" || host.isBlank() || host !in allowedDomains
+                    return target.scheme != "https" || host.isBlank() || target.userInfo != null || (controlOwner == "engine" && host !in allowedDomains)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -247,7 +247,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             return
         }
         try {
-            val proxy = TaskWebViewProxy { allowedDomains }
+            val proxy = TaskWebViewProxy({ allowedDomains }) { controlOwner == "manual" }
             val port = proxy.start()
             taskProxy = proxy
             val config = ProxyConfig.Builder()
