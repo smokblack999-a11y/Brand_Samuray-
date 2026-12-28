@@ -205,7 +205,7 @@ internal class TaskWebViewProxy(
             total += line.length + 2
             if (total > MAX_HEADER_BYTES) return false
             if (line.isEmpty()) return true
-            if (line.startsWith(" ") || line.startsWith("\\t") || ':' !in line) return false
+            if (line.startsWith(" ") || line.startsWith("\t") || ':' !in line) return false
             val name = line.substringBefore(':').trim().lowercase(Locale.ROOT)
             if (name == "proxy-authorization") return false
         }
@@ -277,10 +277,10 @@ internal class TaskWebViewProxy(
         const val HEADER_TIMEOUT_MS = 10000
         const val CONNECT_TIMEOUT_MS = 8000
         const val TUNNEL_MAX_MINUTES = 30L
-        val RESPONSE_ESTABLISHED = "HTTP/1.1 200 Connection Established\\r\\n\\r\\n".toByteArray()
-        val RESPONSE_FORBIDDEN = "HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n".toByteArray()
-        val RESPONSE_BAD_REQUEST = "HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n".toByteArray()
-        val RESPONSE_BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n".toByteArray()
-        val RESPONSE_BUSY = "HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n".toByteArray()
+        val RESPONSE_ESTABLISHED = "HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()
+        val RESPONSE_FORBIDDEN = "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
+        val RESPONSE_BAD_REQUEST = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
+        val RESPONSE_BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
+        val RESPONSE_BUSY = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray()
     }
 }
