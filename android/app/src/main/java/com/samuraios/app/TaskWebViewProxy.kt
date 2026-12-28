@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Fail-closed loopback CONNECT proxy for task WebViews.
  *
- * Only HTTPS CONNECT to an exact task-allowlisted hostname on port 443 is accepted.
+ * Only HTTPS CONNECT to port 443 is accepted. Engine ownership additionally
+ * requires an exact task-allowlisted hostname; manual ownership allows public hosts.
  * DNS is resolved once per tunnel; mixed public/private answers are rejected and
  * the upstream socket connects to the selected resolved IP, never the hostname.
  * TLS remains end-to-end between WebView and origin (no certificate interception).
@@ -261,6 +262,10 @@ internal class TaskWebViewProxy(
             return true
         }
         return false
+    }
+
+    fun closeActiveConnections() {
+        activeSockets.toList().forEach { runCatching { it.close() } }
     }
 
     @Synchronized
