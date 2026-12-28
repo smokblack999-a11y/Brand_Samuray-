@@ -7,10 +7,10 @@
 - Language data comes from the official `tesseract-ocr/tessdata_fast` repository, pinned to commit `87416418657359cb625c412a48b6e1d6d41c29bd`.
 - Models are not bundled in the APK. The user explicitly starts installation with the browser toolbar action **УСТАНОВИТЬ OCR RU+EN · ОФЛАЙН**.
 - Verified model files are stored in the app-private directory `filesDir/samurai-ocr/tessdata`.
-- Before installation, each download is checked against its exact size and Git blob SHA-1. The file is installed atomically only after verification.
+- Before installation, each download is checked against its exact size and Git blob SHA-1. The file is installed with same-directory atomic replacement only after verification; a failed download does not delete the previous model. Model integrity is rechecked when the private file's size or modification timestamp changes, rather than hashing both ~8 MB model files on every screenshot.
 - Recognition runs locally from the captured JPEG bytes. No OCR inference request is sent to a cloud service.
 - If models are absent or invalid, screenshot capture still works, but OCR is omitted. No silent model download occurs.
-- OCR output is redacted for common email, phone, and credential patterns and capped at 3,000 characters.
+- OCR output is capped to 12,000 raw characters before redaction, then capped to 3,000 output characters. Redaction covers email, phone, Luhn-valid payment-card numbers, bearer credentials, common key/value secrets, JWT-shaped tokens, and PEM private-key blocks. This is defense in depth, not a guarantee that all sensitive content is removed.
 - OCR text is attached to the read-only ObservationFrame after a consented screenshot capture. The Engine already requires `allow_page_context_to_llm=true` for this execution path; screenshot capture separately requires `store_screenshots=true`.
 
 ## Pinned language models
