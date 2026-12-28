@@ -76,7 +76,7 @@ class OfflineOcrEngine(context: Context) : AutoCloseable {
                         output.fd.sync()
                     }
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 require(total == model.bytes && actual == model.gitBlobSha1) { "OCR model integrity check failed: ${model.language}" }
                 val installed = if (android.os.Build.VERSION.SDK_INT >= 26) {
                     java.nio.file.Files.move(
