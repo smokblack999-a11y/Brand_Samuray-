@@ -285,7 +285,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
 
     private fun loadManualUrl(raw: String) {
         val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull()
-        if (uri?.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+        if (uri != null && uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null) {
             webView.loadUrl(raw)
         } else {
             Toast.makeText(this, "Некорректный HTTP/HTTPS адрес", Toast.LENGTH_LONG).show()
