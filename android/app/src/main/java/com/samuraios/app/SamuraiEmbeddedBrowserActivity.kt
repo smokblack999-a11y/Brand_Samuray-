@@ -44,6 +44,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private lateinit var status: TextView
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
+    private val offlineOcr = OfflineOcrEngine(this)
     private var taskId: String = ""
     private var lastNotifiedStatus: String = ""
     private var polling = false
@@ -121,6 +122,10 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             setOnClickListener { changeControlOwner(if (controlOwner == "engine") "manual" else "engine") }
         }
         controls.addView(controlButton)
+        controls.addView(Button(this).apply {
+            text = "OCR RU+EN"
+            setOnClickListener { prepareOfflineOcrModels() }
+        })
         top.addView(status)
         top.addView(address)
         top.addView(controls)
@@ -246,7 +251,8 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 taskProxy = null
             }
         }
-        io.shutdownNow()
+        io.execute { offlineOcr.close() }
+        io.shutdown()
         super.onDestroy()
     }
 
@@ -521,6 +527,22 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     }
 
 
+    private fun prepareOfflineOcrModels() {
+        status.text = "OCR · DOWNLOADING RU+EN MODELS"
+        io.execute {
+            val result = runCatching {
+                offlineOcr.prepareModels { progress ->
+                    handler.post { status.text = "OCR · $progress" }
+                }
+            }
+            handler.post {
+                val ready = result.getOrDefault(false)
+                status.text = if (ready) "OCR RU+EN · OFFLINE READY" else "OCR BLOCKED · MODEL DOWNLOAD/VERIFY FAILED"
+                Toast.makeText(this, if (ready) "Русский и английский OCR готовы офлайн" else "Не удалось подготовить OCR-модели", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun captureAndUploadScreenshot(commandId: String, leaseToken: String) {
         if (controlOwner != "engine" || webView.width <= 0 || webView.height <= 0) {
             acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_unavailable"))
@@ -555,6 +577,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             return
         }
         io.execute {
+            val ocrText = runCatching { offlineOcr.recognize(bytes) }.getOrNull()
             val uploaded = runCatching {
                 val cfg = EngineConnectionConfig.load(this)
                 require(EngineConnectionConfig.isAllowedBaseUrl(cfg.baseUrl) && cfg.apiToken.length >= 24)
@@ -583,7 +606,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 onSuccess = { response ->
                     val ref = response.optString("screenshot_ref")
                     if (ref.isBlank()) JSONObject().put("ok", false).put("error", "missing_screenshot_ref")
-                    else JSONObject().put("ok", true).put("execution", "screenshot_captured").put("screenshot_ref", ref).put("bytes", bytes.size)
+                    else JSONObject().put("ok", true).put("execution", "screenshot_captured").put("screenshot_ref", ref).put("bytes", bytes.size).apply {
+                        if (!ocrText.isNullOrBlank()) put("ocr_text", ocrText.take(3000))
+                    }
                 },
                 onFailure = { error ->
                     JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_upload_failed").put("detail", error.message.orEmpty().take(160))
