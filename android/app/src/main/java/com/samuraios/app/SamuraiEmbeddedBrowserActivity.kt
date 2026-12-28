@@ -611,7 +611,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
               const visible = el => {
                 if (!el || !el.isConnected) return false;
                 const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && !el.closest('[aria-hidden=true]');
               };
               const collectChoices = () => {
                 const contextOf = el => clip((el.closest('fieldset,[role=group],article,section,li,[class*=card],[class*=plan]') || el.parentElement || el).innerText || '').slice(0,180);
@@ -628,7 +628,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                   }
                 };
                 add('button', Array.from(document.querySelectorAll('button,input[type=button],[role=button]')), el => el.getAttribute('aria-label') || el.innerText || el.value || el.textContent);
-                add('link', Array.from(document.querySelectorAll('a[href],[role=link]')), el => el.getAttribute('aria-label') || el.innerText || el.textContent);
+                add('link', Array.from(document.querySelectorAll('a[href]')), el => el.getAttribute('aria-label') || el.innerText || el.textContent);
                 add('radio', Array.from(document.querySelectorAll('input[type=radio],[role=radio]')), el => el.getAttribute('aria-label') || (el.labels && Array.from(el.labels).map(x => x.innerText).join(' ')) || (el.parentElement && el.parentElement.innerText));
                 return result;
               };
