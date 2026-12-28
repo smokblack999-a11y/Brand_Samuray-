@@ -44,6 +44,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     @Volatile private var allowedDomains: Set<String> = emptySet()
     private var deviceSessionId: String = ""
     private var controlOwner: String = "manual"
+    @Volatile private var pendingTaskUrl: String? = null
     private lateinit var controlButton: Button
 
     private val commandPoll = object : Runnable {
@@ -120,6 +121,27 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             settings.setSupportMultipleWindows(false)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val target = request?.url ?: return true
+                    if (taskId.isBlank()) {
+                        return target.scheme !in setOf("https", "http")
+                    }
+                    val host = target.host?.lowercase().orEmpty()
+                    // Task-controlled navigation is HTTPS-only and restricted to the
+                    // server-provided task allowlist. This is top-level navigation
+                    // protection, not a substitute for the network-level pinned proxy.
+                    return target.scheme != "https" || host.isBlank() || host !in allowedDomains
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) return false
+                    val target = runCatching { android.net.Uri.parse(url.orEmpty()) }.getOrNull() ?: return true
+                    if (taskId.isBlank()) return target.scheme !in setOf("https", "http")
+                    val host = target.host?.lowercase().orEmpty()
+                    return target.scheme != "https" || host.isBlank() || host !in allowedDomains
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (!url.isNullOrBlank()) {
                         address.text = url
@@ -137,11 +159,11 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_URL, null)
         if (savedInstanceState != null) {
             val restored = webView.restoreState(savedInstanceState)
-            if (restored == null && !initialUrl.isNullOrBlank()) webView.loadUrl(initialUrl)
+            if (restored == null && !initialUrl.isNullOrBlank()) {
+                if (taskId.isBlank()) loadManualUrl(initialUrl) else pendingTaskUrl = initialUrl
+            }
         } else if (!initialUrl.isNullOrBlank() && initialUrl != "https://") {
-            val parsed = android.net.Uri.parse(initialUrl)
-            if (parsed.scheme == "https" || parsed.scheme == "http") webView.loadUrl(initialUrl)
-            else Toast.makeText(this, "Разрешены только HTTP/HTTPS адреса", Toast.LENGTH_LONG).show()
+            if (taskId.isBlank()) loadManualUrl(initialUrl) else pendingTaskUrl = initialUrl
         }
         if (taskId.isNotBlank()) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_TASK_ID, taskId).apply()
@@ -190,6 +212,15 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+
+    private fun loadManualUrl(raw: String) {
+        val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull()
+        if (uri?.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+            webView.loadUrl(raw)
+        } else {
+            Toast.makeText(this, "Некорректный HTTP/HTTPS адрес", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private fun deviceApi(method: String, path: String, body: JSONObject? = null): JSONObject {
         val cfg = EngineConnectionConfig.load(this)
@@ -299,6 +330,17 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             handler.post {
                 polling = false
                 result.getOrNull()?.let { state ->
+                    pendingTaskUrl?.let { pending ->
+                        val uri = runCatching { android.net.Uri.parse(pending) }.getOrNull()
+                        val host = uri?.host?.lowercase().orEmpty()
+                        if (uri?.scheme == "https" && host.isNotBlank() && host in allowedDomains) {
+                            pendingTaskUrl = null
+                            webView.loadUrl(pending)
+                        } else if (allowedDomains.isNotEmpty()) {
+                            pendingTaskUrl = null
+                            status.text = "BLOCKED · URL вне разрешённого списка задачи"
+                        }
+                    }
                     status.text = "TASK $taskId · $state"
                     val terminal = state in setOf("completed", "succeeded", "failed", "cancelled", "stopped", "awaiting_approval", "needs_human")
                     if (terminal && state != lastNotifiedStatus) {
