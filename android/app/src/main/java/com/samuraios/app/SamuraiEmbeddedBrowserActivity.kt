@@ -629,7 +629,17 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 };
                 add('button', Array.from(document.querySelectorAll('button,input[type=button],[role=button]')), el => el.getAttribute('aria-label') || el.innerText || el.value || el.textContent);
                 add('link', Array.from(document.querySelectorAll('a[href]')), el => el.getAttribute('aria-label') || el.innerText || el.textContent);
-                add('radio', Array.from(document.querySelectorAll('input[type=radio],[role=radio]')), el => el.getAttribute('aria-label') || (el.labels && Array.from(el.labels).map(x => x.innerText).join(' ')) || (el.parentElement && el.parentElement.innerText));
+                let radioIndex = 0;
+                for (const el of Array.from(document.querySelectorAll('input[type=radio],[role=radio]'))) {
+                  const labels = el.labels ? Array.from(el.labels) : [];
+                  const visibleLabel = labels.find(visible) || (el.parentElement && visible(el.parentElement) ? el.parentElement : null);
+                  if ((!visible(el) && !visibleLabel) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+                  const label = clip(el.getAttribute('aria-label') || labels.map(x => x.innerText).join(' ') || (visibleLabel && visibleLabel.innerText));
+                  if (!label) continue;
+                  result.push({kind:'radio',index:radioIndex,label,context:contextOf(visibleLabel || el),el,clickTarget:visible(el) ? el : visibleLabel});
+                  radioIndex += 1;
+                  if (radioIndex >= 61) break;
+                }
                 return result;
               };
               const fingerprint = data => {
@@ -654,7 +664,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 })).slice(0,30);
                 const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
                 const choiceElements = collectChoices();
-                const choices = choiceElements.map(({el,...item}) => item);
+                const choices = choiceElements.map(({el,clickTarget,...item}) => item);
                 const projection = {url:safeUrl(location.href),title:clip(document.title),headings,labels,buttons,links,fields,test_ids,choices};
                 return {...projection,body_text:redactText(document.body ? document.body.innerText : '').slice(0,4000),dom_fingerprint:fingerprint(projection),choiceElements};
               };
@@ -671,12 +681,12 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                   item.label === choice.choice_candidate && item.context === choice.choice_context
                 );
                 if (matches.length !== 1) return {ok:false,needs_human:true,error:'choice_candidate_changed',matches:matches.length};
-                const selected = matches[0], el = selected.el, tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase();
+                const selected = matches[0], el = selected.el, clickTarget = selected.clickTarget || el, tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase();
                 if (/(pay|payment|purchase|checkout|delete|remove|submit|send|publish|transfer|withdraw|оплат|плат[её]ж|купить|удалить|отправить|опубликовать|перевод|вывести)/i.test(selected.label + ' ' + selected.context))
                   return {ok:false,needs_human:true,error:'sensitive_choice_blocked'};
                 if (selected.kind === 'radio') {
                   if (type !== 'radio' && el.getAttribute('role') !== 'radio') return {ok:false,needs_human:true,error:'radio_type_changed'};
-                  el.click();
+                  clickTarget.click();
                   return {ok:true,execution:'radio_choice_selected',choice:selected.label};
                 }
                 if (selected.kind === 'link') {
