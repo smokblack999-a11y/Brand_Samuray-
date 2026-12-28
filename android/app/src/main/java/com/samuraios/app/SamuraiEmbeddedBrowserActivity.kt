@@ -122,13 +122,13 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             setOnClickListener { changeControlOwner(if (controlOwner == "engine") "manual" else "engine") }
         }
         controls.addView(controlButton)
-        controls.addView(Button(this).apply {
-            text = "OCR RU+EN"
-            setOnClickListener { prepareOfflineOcrModels() }
-        })
         top.addView(status)
         top.addView(address)
         top.addView(controls)
+        top.addView(Button(this).apply {
+            text = "УСТАНОВИТЬ OCR RU+EN · ОФЛАЙН"
+            setOnClickListener { prepareOfflineOcrModels() }
+        })
         root.addView(top)
 
         webView = WebView(this).apply {
