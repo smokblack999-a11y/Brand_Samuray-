@@ -105,7 +105,7 @@ internal class TaskWebViewProxy(
             val addresses = try {
                 InetAddress.getAllByName(host).distinctBy { it.hostAddress }
             } catch (_: Exception) {
-                emptyArray()
+                emptyList<InetAddress>()
             }
             if (addresses.isEmpty() || addresses.any { !isPublicUnicast(it) }) {
                 output.write(RESPONSE_FORBIDDEN)
