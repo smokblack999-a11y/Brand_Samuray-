@@ -27,6 +27,41 @@ import java.util.concurrent.TimeUnit
  * the upstream socket connects to the selected resolved IP, never the hostname.
  * TLS remains end-to-end between WebView and origin (no certificate interception).
  */
+/**
+ * Conservative public-unicast filter for resolved proxy destinations.
+ * Rejects special-purpose IPv4/IPv6 ranges in addition to Java's local/link/site checks.
+ */
+internal fun isPublicUnicastAddress(address: InetAddress): Boolean {
+    if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+        address.isLinkLocalAddress || address.isSiteLocalAddress ||
+        address.isMulticastAddress) return false
+    val b = address.address.map { it.toInt() and 0xff }
+    if (address is Inet4Address) {
+        val a = b[0]; val c = b[1]; val d = b[2]
+        if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+        if (a == 100 && c in 64..127) return false // 100.64.0.0/10
+        if (a == 169 && c == 254) return false // link-local
+        if (a == 172 && c in 16..31) return false // RFC1918
+        if (a == 192 && (c == 0 || c == 2 || c == 168)) return false
+        if (a == 192 && c == 88 && d == 99) return false // 6to4 relay anycast
+        if (a == 198 && c in 18..19) return false // benchmarking
+        if (a == 198 && c == 51 && d == 100) return false // documentation
+        if (a == 203 && c == 0 && d == 113) return false // documentation
+        return true
+    }
+    if (address is Inet6Address) {
+        // Permit global-unicast 2000::/3 only; reject IETF protocol assignments,
+        // documentation, 6to4 and other transition/special-purpose prefixes.
+        if ((b[0] and 0xe0) != 0x20) return false
+        if (b[0] == 0x20 && b[1] == 0x01 && (b[2] and 0xfe) == 0x00) return false // 2001:0000::/23
+        if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false // 2001:db8::/32
+        if (b[0] == 0x20 && b[1] == 0x02) return false // 6to4
+        if (b[0] == 0x3f && (b[1] and 0xf0) == 0xf0) return false // 3fff::/20 documentation
+        return true
+    }
+    return false
+}
+
 internal class TaskWebViewProxy(
     private val allowedHosts: () -> Set<String>,
     private val manualMode: () -> Boolean = { false }
@@ -109,7 +144,7 @@ internal class TaskWebViewProxy(
             } catch (_: Exception) {
                 emptyList<InetAddress>()
             }
-            if (addresses.isEmpty() || addresses.any { !isPublicUnicast(it) }) {
+            if (addresses.isEmpty() || addresses.any { !isPublicUnicastAddress(it) }) {
                 output.write(RESPONSE_FORBIDDEN)
                 output.flush()
                 return
@@ -233,36 +268,6 @@ internal class TaskWebViewProxy(
         throw IOException("Proxy header line too long")
     }
 
-    private fun isPublicUnicast(address: InetAddress): Boolean {
-        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
-            address.isLinkLocalAddress || address.isSiteLocalAddress ||
-            address.isMulticastAddress) return false
-        val b = address.address.map { it.toInt() and 0xff }
-        if (address is Inet4Address) {
-            val a = b[0]; val c = b[1]; val d = b[2]
-            if (a == 0 || a == 10 || a == 127 || a >= 224) return false
-            if (a == 100 && c in 64..127) return false
-            if (a == 169 && c == 254) return false
-            if (a == 172 && c in 16..31) return false
-            if (a == 192 && (c == 0 || c == 2 || c == 168)) return false
-            if (a == 192 && c == 88 && d == 99) return false
-            if (a == 198 && c in 18..19) return false
-            if (a == 198 && c == 51 && d == 100) return false
-            if (a == 203 && c == 0 && d == 113) return false
-            if (a == 255 && c == 255 && d == 255) return false
-            return true
-        }
-        if (address is Inet6Address) {
-            // Permit only global-unicast 2000::/3. Exclude documentation and
-            // transition ranges whose embedded IPv4 address is not safely pinned.
-            if ((b[0] and 0xe0) != 0x20) return false
-            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false // 2001:db8::/32
-            if (b[0] == 0x20 && b[1] == 0x02) return false // 6to4
-            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00) return false // Teredo
-            return true
-        }
-        return false
-    }
 
     fun closeActiveConnections() {
         activeSockets.toList().forEach { runCatching { it.close() } }
