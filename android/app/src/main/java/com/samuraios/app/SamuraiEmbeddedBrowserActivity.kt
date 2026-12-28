@@ -130,20 +130,19 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                     val target = request?.url ?: return true
                     if (taskId.isBlank()) {
-                        return target.scheme != "https"
+                        return target.scheme !in setOf("https", "http")
                     }
                     val host = target.host?.lowercase().orEmpty()
-                    // Task-controlled navigation is HTTPS-only and restricted to the
-                    // server-provided task allowlist. This is top-level navigation
-                    // protection, not a substitute for the network-level pinned proxy.
-                    return target.scheme != "https" || host.isBlank() || uri.userInfo != null || (controlOwner == "engine" && host !in allowedDomains)
+                    // Task WebViews are HTTPS-only. Engine ownership additionally enforces
+                    // the server host allowlist; the proxy validates every CONNECT.
+                    return target.scheme != "https" || host.isBlank() || target.userInfo != null || (controlOwner == "engine" && host !in allowedDomains)
                 }
 
                 @Suppress("DEPRECATION")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) return false
                     val target = runCatching { android.net.Uri.parse(url.orEmpty()) }.getOrNull() ?: return true
-                    if (taskId.isBlank()) return target.scheme != "https"
+                    if (taskId.isBlank()) return target.scheme !in setOf("https", "http")
                     val host = target.host?.lowercase().orEmpty()
                     return target.scheme != "https" || host.isBlank() || target.userInfo != null || (controlOwner == "engine" && host !in allowedDomains)
                 }
