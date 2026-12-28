@@ -1113,11 +1113,6 @@ class LauncherActivity : ComponentActivity() {
         val prefs=getSharedPreferences("samurai_launcher",0)
         val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
         heading("COLOR SYSTEM / X10",s("ЦВЕТОВАЯ СИСТЕМА","COLOR SYSTEM"),s("16 готовых цветовых тем и отдельная настройка собственной палитры.","16 curated color themes plus a custom palette editor."))
-        val p=c()
-        val prefs=getSharedPreferences("samurai_launcher",0)
-        val selected=prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN"
-        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Собери визуальную систему: палитра, типографика, иконки и обложка.","Configure the visual system: palette, typography, iconography and cover."))
-
         val preview=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
             setPadding(dp(17),dp(15),dp(17),dp(15))
@@ -1277,6 +1272,26 @@ class LauncherActivity : ComponentActivity() {
         }
         content.addView(button(s("СОБСТВЕННАЯ ПАЛИТРА · HSV / 6 ЦВЕТОВ","CUSTOM PALETTE · HSV / 6 COLORS")){paletteDialog()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(4);bottomMargin=dp(16)})
 
+    }
+
+    private fun stylePage(){
+        val p=c()
+        val prefs=getSharedPreferences("samurai_launcher",0)
+        heading("PERSONALIZATION / X10",s("СТУДИЯ ОФОРМЛЕНИЯ","APPEARANCE STUDIO"),s("Типографика, 3D-иконки, рамки, обложка и элементы интерфейса.","Typography, 3D icons, frames, cover and interface elements."))
+        val themeShortcut=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(13),dp(10),dp(13),dp(10))
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(p.raised,p.panel,p.bg)).apply{cornerRadius=dp(18).toFloat();setStroke(dp(1),p.accent)}
+            setOnClickListener{page="COLOR";render()}
+            addView(depthIcon(DeckDepthIconView.Kind.PALETTE),LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(11)})
+            val labels=LinearLayout(this@LauncherActivity).apply{orientation=LinearLayout.VERTICAL}
+            labels.addView(txt(s("ЦВЕТОВЫЕ ТЕМЫ","COLOR THEMES"),9f,p.accent,true))
+            labels.addView(txt(prefs.getString("theme","OBSIDIAN") ?: "OBSIDIAN",15f,p.text,true).apply{setPadding(0,dp(3),0,0)})
+            addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+            addView(txt("↗",22f,p.accent,true))
+        }
+        content.addView(themeShortcut,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(16)})
         heading("TYPE / ICONOGRAPHY",s("ТИПОГРАФИКА И ЗНАКИ","TYPE & ICONOGRAPHY"),s("Предпросмотр шрифтов и выбор набора значков интерфейса.","Preview bundled typefaces and choose the interface icon pack."))
         val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(13),dp(12),dp(13),dp(12));background=bg(p.panel,p.raised)}
         typeRow.addView(depthIcon(DeckDepthIconView.Kind.MODULES),LinearLayout.LayoutParams(dp(43),dp(43)).apply{marginEnd=dp(11)})
