@@ -507,9 +507,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 val current = webView.url.orEmpty()
                 acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", current.contains(expected)).put("url", runCatching { android.net.Uri.parse(current).buildUpon().clearQuery().fragment(null).build().toString() }.getOrDefault("")).put("needs_human", !current.contains(expected)))
             }
-            "inspect", "click", "fill", "select", "check", "wait_text" -> {
+            "inspect", "click", "fill", "select", "check", "wait_text", "choose" -> {
                 val target = payload.optJSONObject("target") ?: JSONObject()
-                val script = buildDeviceScript(action, target, payload.optString("value"), payload.optBoolean("checked"))
+                val script = buildDeviceScript(action, target, payload.optString("value"), payload.optBoolean("checked"), payload, payload.optString("dom_fingerprint"))
                 webView.evaluateJavascript(script) { raw ->
                     val result = runCatching { JSONObject(raw ?: "{}") }
                         .getOrElse { JSONObject().put("ok", false).put("error", "invalid_webview_result") }
@@ -593,14 +593,17 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         }
     }
 
-    private fun buildDeviceScript(action: String, target: JSONObject, value: String, checked: Boolean): String {
+    private fun buildDeviceScript(action: String, target: JSONObject, value: String, checked: Boolean, choice: JSONObject? = null, expectedFingerprint: String = ""): String {
         val actionJson = JSONObject.quote(action)
         val targetJson = target.toString()
         val valueJson = JSONObject.quote(value)
         val checkedJson = checked.toString()
+        val choiceJson = (choice ?: JSONObject()).toString()
+        val expectedFingerprintJson = JSONObject.quote(expectedFingerprint)
         return """
             (() => {
               const action = $actionJson, target = $targetJson, value = $valueJson, checked = $checkedJson;
+              const choice = $choiceJson, expectedFingerprint = $expectedFingerprintJson;
               const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
               const redactText = s => norm(s).replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]').replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, '[redacted-phone]').replace(/(password|passwd|token|secret|api[_ -]?key|пароль)\s*[:=]\s*\S+/gi, '$1=[redacted]');
               const clip = s => redactText(s).slice(0,240);
@@ -609,6 +612,31 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 if (!el || !el.isConnected) return false;
                 const r = el.getBoundingClientRect(), s = getComputedStyle(el);
                 return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+              };
+              const collectChoices = () => {
+                const contextOf = el => clip((el.closest('fieldset,[role=group],article,section,li,[class*=card],[class*=plan]') || el.parentElement || el).innerText || '').slice(0,180);
+                const result = [];
+                const add = (kind, elements, labelOf) => {
+                  let index = 0;
+                  for (const el of elements) {
+                    if (!visible(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+                    const label = clip(labelOf(el));
+                    if (!label) continue;
+                    result.push({kind,index,label,context:contextOf(el),el});
+                    index += 1;
+                    if (index >= 61) break;
+                  }
+                };
+                add('button', Array.from(document.querySelectorAll('button,input[type=button],[role=button]')), el => el.getAttribute('aria-label') || el.innerText || el.value || el.textContent);
+                add('link', Array.from(document.querySelectorAll('a[href],[role=link]')), el => el.getAttribute('aria-label') || el.innerText || el.textContent);
+                add('radio', Array.from(document.querySelectorAll('input[type=radio],[role=radio]')), el => el.getAttribute('aria-label') || (el.labels && Array.from(el.labels).map(x => x.innerText).join(' ')) || (el.parentElement && el.parentElement.innerText));
+                return result;
+              };
+              const fingerprint = data => {
+                const raw = JSON.stringify(data);
+                let hash = 2166136261;
+                for (let i = 0; i < raw.length; i++) { hash ^= raw.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+                return (hash >>> 0).toString(16).padStart(8, '0');
               };
               const snapshot = () => {
                 const text = el => clip(el.innerText || el.textContent || '');
@@ -625,9 +653,41 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                   required:!!el.required, disabled:!!el.disabled
                 })).slice(0,30);
                 const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
-                return {url:safeUrl(location.href),title:clip(document.title),body_text:redactText(document.body ? document.body.innerText : '').slice(0,4000),headings,labels,buttons,links,fields,test_ids,choices:[]};
+                const choiceElements = collectChoices();
+                const choices = choiceElements.map(({el,...item}) => item);
+                const projection = {url:safeUrl(location.href),title:clip(document.title),headings,labels,buttons,links,fields,test_ids,choices};
+                return {...projection,body_text:redactText(document.body ? document.body.innerText : '').slice(0,4000),dom_fingerprint:fingerprint(projection),choiceElements};
               };
-              if (action === 'inspect') return {ok:true,snapshot:snapshot()};
+              if (action === 'inspect') {
+                const current = snapshot();
+                delete current.choiceElements;
+                return {ok:true,snapshot:current};
+              }
+              if (action === 'choose') {
+                const current = snapshot();
+                if (current.dom_fingerprint !== expectedFingerprint) return {ok:false,needs_human:true,error:'stale_dom_fingerprint'};
+                const matches = current.choiceElements.filter(item =>
+                  item.kind === choice.choice_kind && item.index === choice.choice_index &&
+                  item.label === choice.choice_candidate && item.context === choice.choice_context
+                );
+                if (matches.length !== 1) return {ok:false,needs_human:true,error:'choice_candidate_changed',matches:matches.length};
+                const selected = matches[0], el = selected.el, tag = el.tagName.toLowerCase(), type = (el.type || '').toLowerCase();
+                if (/(pay|payment|purchase|checkout|delete|remove|submit|send|publish|transfer|withdraw|оплат|плат[её]ж|купить|удалить|отправить|опубликовать|перевод|вывести)/i.test(selected.label + ' ' + selected.context))
+                  return {ok:false,needs_human:true,error:'sensitive_choice_blocked'};
+                if (selected.kind === 'radio') {
+                  if (type !== 'radio' && el.getAttribute('role') !== 'radio') return {ok:false,needs_human:true,error:'radio_type_changed'};
+                  el.click();
+                  return {ok:true,execution:'radio_choice_selected',choice:selected.label};
+                }
+                if (selected.kind === 'link') {
+                  if (el.closest('form') || new URL(el.href,location.href).origin !== location.origin)
+                    return {ok:false,needs_human:true,error:'unsafe_choice_link'};
+                } else if (el.closest('form') || (tag === 'button' && (type === 'submit' || type === 'image'))) {
+                  return {ok:false,needs_human:true,error:'form_submission_blocked'};
+                }
+                el.click();
+                return {ok:true,execution:'visible_choice_dispatched',choice:selected.label};
+              }
               if (action === 'wait_text') {
                 const found = norm(document.body ? document.body.innerText : '').includes(value);
                 return {ok:found,needs_human:!found,url:safeUrl(location.href),title:clip(document.title)};
