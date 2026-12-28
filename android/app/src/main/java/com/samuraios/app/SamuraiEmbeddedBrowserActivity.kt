@@ -649,7 +649,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 const fields = Array.from(document.querySelectorAll('input,textarea,select')).filter(visible).map(el => ({
                   element:el.tagName.toLowerCase(), type:(el.type || '').toLowerCase(), name:clip(el.name || ''),
                   placeholder:clip(el.getAttribute('placeholder') || ''), aria_label:clip(el.getAttribute('aria-label') || ''),
-                  labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => clip(o.text)).slice(0,40) : [],
+                  labels:Array.from(el.labels || []).map(text).filter(Boolean), options:el.tagName === 'SELECT' ? Array.from(el.options).filter(o => !o.disabled).map(o => ({value:String(o.value).slice(0,120),label:clip(o.text)})).slice(0,40) : [],
                   required:!!el.required, disabled:!!el.disabled
                 })).slice(0,30);
                 const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
