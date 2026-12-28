@@ -342,6 +342,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         if (taskId.isBlank() || deviceSessionId.isBlank()) return
         if (owner == "manual") {
             controlOwner = "manual"
+            taskProxy?.closeActiveConnections()
             webView.stopLoading()
             updateControlButton()
         }
@@ -353,7 +354,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             handler.post {
                 controlButton.isEnabled = true
                 result.onSuccess {
+                    val previousOwner = controlOwner
                     controlOwner = it.optString("owner", owner)
+                    if (previousOwner != controlOwner) taskProxy?.closeActiveConnections()
                     updateControlButton()
                     status.text = if (controlOwner == "manual") "РУЧНОЙ РЕЖИМ · ТА ЖЕ WEBVIEW" else "ENGINE MODE · WEBVIEW SESSION"
                     Toast.makeText(this, if (controlOwner == "manual") "Управление у пользователя" else "Управление передано Engine", Toast.LENGTH_SHORT).show()
