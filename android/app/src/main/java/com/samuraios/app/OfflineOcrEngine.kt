@@ -139,7 +139,7 @@ class OfflineOcrEngine(context: Context) : AutoCloseable {
                     digest.update(buffer, 0, count)
                 }
             }
-            digest.digest().joinToString("") { "%02x".format(it) } == model.gitBlobSha1
+            digest.digest().joinToString("") { it.toUByte().toString(16).padStart(2, '0') } == model.gitBlobSha1
         }.getOrDefault(false)
     }
 
