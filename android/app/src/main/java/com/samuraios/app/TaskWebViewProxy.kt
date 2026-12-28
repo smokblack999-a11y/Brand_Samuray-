@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
  * TLS remains end-to-end between WebView and origin (no certificate interception).
  */
 internal class TaskWebViewProxy(
-    private val allowedHosts: () -> Set<String>
+    private val allowedHosts: () -> Set<String>,
+    private val manualMode: () -> Boolean = { false }
 ) : Closeable {
     private val workers = Executors.newCachedThreadPool()
     private val permits = Semaphore(MAX_CONNECTIONS)
@@ -96,7 +97,7 @@ internal class TaskWebViewProxy(
             }
             val (host, targetPort) = authority
             val normalizedAllowed = allowedHosts().mapNotNull(::normalizeHost).toSet()
-            if (targetPort != 443 || host !in normalizedAllowed) {
+            if (targetPort != 443 || (!manualMode() && host !in normalizedAllowed)) {
                 output.write(RESPONSE_FORBIDDEN)
                 output.flush()
                 return
