@@ -506,7 +506,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                   required:!!el.required, disabled:!!el.disabled
                 })).slice(0,30);
                 const test_ids = Array.from(document.querySelectorAll('[data-testid]')).filter(visible).map(el => clip(el.getAttribute('data-testid'))).filter(Boolean).slice(0,60);
-                return {url:safeUrl(location.href),title:clip(document.title),headings,labels,buttons,links,fields,test_ids,choices:[]};
+                return {url:safeUrl(location.href),title:clip(document.title),body_text:redactText(document.body ? document.body.innerText : '').slice(0,4000),headings,labels,buttons,links,fields,test_ids,choices:[]};
               };
               if (action === 'inspect') return {ok:true,snapshot:snapshot()};
               if (action === 'wait_text') {
