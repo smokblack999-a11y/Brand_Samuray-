@@ -46,14 +46,14 @@ class OfflineOcrEngine(context: Context) : AutoCloseable {
         val EMAIL = Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)
         val PHONE = Regex("\\b(?:\\+?\\d[\\d\\s().-]{7,}\\d)\\b")
         val CREDENTIAL = Regex(
-            """(?i)\\b(password|passwd|token|secret|api[_ -]?key|пароль)\\b\\s*[:=]\\s*("[^"]*"|'[^']*'|\\S+)"""
+            """(?i)\b(password|passwd|token|secret|api[_ -]?key|пароль)\b\s*[:=]\s*("[^"]*"|'[^']*'|\S+)"""
         )
-        val BEARER = Regex("""(?i)\\b(authorization)\\s*:\\s*bearer\\s+\\S+""")
-        val JWT = Regex("""\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b""")
+        val BEARER = Regex("""(?i)\b(authorization)\s*:\s*bearer\s+\S+""")
+        val JWT = Regex("""\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b""")
         val PRIVATE_KEY = Regex(
-            """-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"""
+            """-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"""
         )
-        val CARD_CANDIDATE = Regex("""(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)""")
+        val CARD_CANDIDATE = Regex("""(?<!\d)(?:\d[ -]?){13,19}(?!\d)""")
     }
 
     @Synchronized
