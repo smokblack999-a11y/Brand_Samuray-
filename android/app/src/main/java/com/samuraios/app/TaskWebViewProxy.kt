@@ -15,6 +15,7 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -30,6 +31,7 @@ internal class TaskWebViewProxy(
 ) : Closeable {
     private val workers = Executors.newCachedThreadPool()
     private val permits = Semaphore(MAX_CONNECTIONS)
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
     @Volatile private var running = false
     private var server: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -55,8 +57,9 @@ internal class TaskWebViewProxy(
                         }
                         continue
                     }
+                    activeSockets.add(client)
                     workers.execute {
-                        try { handle(client) } finally { permits.release() }
+                        try { handle(client) } finally { activeSockets.remove(client); permits.release() }
                     }
                 } catch (_: SocketException) {
                     if (running) continue
@@ -129,12 +132,14 @@ internal class TaskWebViewProxy(
                 return
             }
 
+            activeSockets.add(remote)
             remote.use { destination ->
                 incoming.soTimeout = 0
                 output.write(RESPONSE_ESTABLISHED)
                 output.flush()
                 tunnel(incoming, destination)
             }
+            activeSockets.remove(remote)
         }
     }
 
@@ -184,11 +189,13 @@ internal class TaskWebViewProxy(
         return normalized to port
     }
 
-    private fun normalizeHost(raw: String): String? = runCatching {
-        val trimmed = raw.trim().trimEnd('.')
-        if (trimmed.isEmpty() || trimmed.length > 253) return null
-        IDN.toASCII(trimmed, IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
-    }.getOrNull()?.takeIf { it.isNotBlank() && !it.contains('*') }
+    private fun normalizeHost(raw: String): String? {
+        return runCatching {
+            val trimmed = raw.trim().trimEnd('.')
+            require(trimmed.isNotEmpty() && trimmed.length <= 253)
+            IDN.toASCII(trimmed, IDN.USE_STD3_ASCII_RULES).lowercase(Locale.ROOT)
+        }.getOrNull()?.takeIf { it.isNotBlank() && !it.contains('*') }
+    }
 
     private fun consumeHeaders(input: BufferedInputStream): Boolean {
         var total = 0
@@ -255,6 +262,8 @@ internal class TaskWebViewProxy(
         running = false
         runCatching { server?.close() }
         server = null
+        activeSockets.toList().forEach { runCatching { it.close() } }
+        activeSockets.clear()
         workers.shutdownNow()
         acceptThread?.interrupt()
         acceptThread = null
