@@ -4,6 +4,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.ByteArrayOutputStream
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -477,6 +480,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             return
         }
         when (action) {
+            "capture" -> captureAndUploadScreenshot(commandId, leaseToken)
             "goto" -> {
                 val targetUrl = payload.optString("url")
                 val uri = runCatching { android.net.Uri.parse(targetUrl) }.getOrNull()
@@ -513,6 +517,79 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 }
             }
             else -> acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "unsupported_action"))
+        }
+    }
+
+
+    private fun captureAndUploadScreenshot(commandId: String, leaseToken: String) {
+        if (controlOwner != "engine" || webView.width <= 0 || webView.height <= 0) {
+            acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_unavailable"))
+            return
+        }
+        val scale = minOf(1f, 1280f / webView.width.toFloat(), 1600f / webView.height.toFloat())
+        val width = (webView.width * scale).toInt().coerceAtLeast(1)
+        val height = (webView.height * scale).toInt().coerceAtLeast(1)
+        val bitmap = runCatching {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { image ->
+                val canvas = Canvas(image)
+                canvas.scale(width.toFloat() / webView.width, height.toFloat() / webView.height)
+                webView.draw(canvas)
+            }
+        }.getOrNull()
+        if (bitmap == null) {
+            acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_render_failed"))
+            return
+        }
+        val bytes = ByteArrayOutputStream().use { output ->
+            var quality = 72
+            do {
+                output.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                quality -= 8
+            } while (output.size() > 750_000 && quality >= 32)
+            output.toByteArray()
+        }
+        bitmap.recycle()
+        if (bytes.isEmpty() || bytes.size > 750_000) {
+            acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_size_limit"))
+            return
+        }
+        io.execute {
+            val uploaded = runCatching {
+                val cfg = EngineConnectionConfig.load(this)
+                require(EngineConnectionConfig.isAllowedBaseUrl(cfg.baseUrl) && cfg.apiToken.length >= 24)
+                val connection = (URL(cfg.baseUrl.trimEnd('/') + "/api/tasks/$taskId/device/$deviceSessionId/observations/screenshot").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 7000
+                    instanceFollowRedirects = false
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer " + cfg.apiToken)
+                    setRequestProperty("Content-Type", "image/jpeg")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-store")
+                    setFixedLengthStreamingMode(bytes.size)
+                }
+                try {
+                    connection.outputStream.use { it.write(bytes) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    require(code in 200..299) { "Screenshot upload HTTP $code: $text" }
+                    JSONObject(text)
+                } finally { connection.disconnect() }
+            }
+            val result = uploaded.fold(
+                onSuccess = { response ->
+                    val ref = response.optString("screenshot_ref")
+                    if (ref.isBlank()) JSONObject().put("ok", false).put("error", "missing_screenshot_ref")
+                    else JSONObject().put("ok", true).put("execution", "screenshot_captured").put("screenshot_ref", ref).put("bytes", bytes.size)
+                },
+                onFailure = { error ->
+                    JSONObject().put("ok", false).put("needs_human", true).put("error", "screenshot_upload_failed").put("detail", error.message.orEmpty().take(160))
+                }
+            )
+            acknowledgeDeviceCommand(commandId, leaseToken, result)
         }
     }
 
