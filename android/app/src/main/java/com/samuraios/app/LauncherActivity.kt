@@ -1344,9 +1344,9 @@ class LauncherActivity : ComponentActivity() {
             .setTitle(s("3D ICON ARMORY · X10","3D ICON ARMORY · X10"))
             .setView(ScrollView(this).apply{isFillViewport=true;addView(grid)})
             .setNegativeButton(s("ЗАКРЫТЬ","CLOSE"),null).create()
-        val previewViews=mutableListOf<DeckDepthIconView>()
+        val previewViews=mutableListOf<View>()
         dialog.setOnDismissListener{
-            previewViews.forEach{view->runCatching{view.onPause()};depthViews.remove(view)}
+            previewViews.forEach{view->(view as? DeckDepthIconView)?.let{glView->runCatching{glView.onPause()};depthViews.remove(glView)}}
             previewViews.clear()
         }
         packs.chunked(2).forEach{group->
