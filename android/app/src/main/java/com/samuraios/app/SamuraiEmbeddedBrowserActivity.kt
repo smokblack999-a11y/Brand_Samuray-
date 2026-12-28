@@ -35,6 +35,7 @@ import java.util.UUID
  * control this foreground window only when its own consent/settings are enabled.
  */
 class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
+    private data class PendingNavigationAck(val commandId: String, val leaseToken: String, val targetHost: String)
     private lateinit var webView: WebView
     private lateinit var address: TextView
     private lateinit var status: TextView
@@ -45,6 +46,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private var polling = false
     private var commandPolling = false
     private var commandInFlight = false
+    private var pendingNavigationAck: PendingNavigationAck? = null
     @Volatile private var allowedDomains: Set<String> = emptySet()
     private var deviceSessionId: String = ""
     @Volatile private var controlOwner: String = "manual"
@@ -153,6 +155,15 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                     if (!url.isNullOrBlank()) {
                         address.text = url
                         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_URL, url).apply()
+                        val pending = pendingNavigationAck
+                        val finishedHost = runCatching { android.net.Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
+                        if (pending != null && controlOwner == "engine" && finishedHost in allowedDomains) {
+                            pendingNavigationAck = null
+                            acknowledgeDeviceCommand(
+                                pending.commandId, pending.leaseToken,
+                                JSONObject().put("ok", true).put("execution", "navigation_finished").put("host", finishedHost)
+                            )
+                        }
                     }
                 }
             }
@@ -358,6 +369,13 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             controlOwner = "manual"
             taskProxy?.closeActiveConnections()
             webView.stopLoading()
+            pendingNavigationAck?.let { pending ->
+                pendingNavigationAck = null
+                acknowledgeDeviceCommand(
+                    pending.commandId, pending.leaseToken,
+                    JSONObject().put("ok", false).put("needs_human", true).put("error", "manual_takeover_during_navigation")
+                )
+            }
             updateControlButton()
         }
         controlButton.isEnabled = false
@@ -466,8 +484,18 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 if (!taskProxyReady || uri?.scheme != "https" || host.isBlank() || host !in allowedDomains || uri.userInfo != null) {
                     acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "navigation_host_not_allowlisted"))
                 } else {
+                    val pending = PendingNavigationAck(commandId, leaseToken, host)
+                    pendingNavigationAck = pending
                     webView.loadUrl(targetUrl)
-                    acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", true).put("execution", "navigation_started").put("host", host))
+                    handler.postDelayed({
+                        if (pendingNavigationAck === pending) {
+                            pendingNavigationAck = null
+                            acknowledgeDeviceCommand(
+                                commandId, leaseToken,
+                                JSONObject().put("ok", false).put("needs_human", true).put("error", "navigation_timeout")
+                            )
+                        }
+                    }, 25_000L)
                 }
             }
             "wait_url" -> {
