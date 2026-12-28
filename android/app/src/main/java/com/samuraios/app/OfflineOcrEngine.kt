@@ -146,5 +146,5 @@ class OfflineOcrEngine(context: Context) : AutoCloseable {
     private fun redact(value: String): String = value
         .replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[redacted-email]")
         .replace(Regex("\\b(?:\\+?\\d[\\d\\s().-]{7,}\\d)\\b"), "[redacted-phone]")
-        .replace(Regex("(password|passwd|token|secret|api[_ -]?key|пароль)\\s*[:=]\\s*\\S+", RegexOption.IGNORE_CASE), "$1=[redacted]")
+        .replace(Regex("(password|passwd|token|secret|api[_ -]?key|пароль)\\s*[:=]\\s*\\S+", RegexOption.IGNORE_CASE), "\\$1=[redacted]")
 }
