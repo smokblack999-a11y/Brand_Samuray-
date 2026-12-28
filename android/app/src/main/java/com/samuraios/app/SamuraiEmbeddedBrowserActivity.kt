@@ -663,7 +663,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         private const val WEBRTC_BLOCKER_SCRIPT = """
             (() => {
               const blocked = () => { throw new DOMException('WebRTC is disabled in SAMURAI task mode', 'NotAllowedError'); };
-              for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+              for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport']) {
                 try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (_) {}
               }
               try {
