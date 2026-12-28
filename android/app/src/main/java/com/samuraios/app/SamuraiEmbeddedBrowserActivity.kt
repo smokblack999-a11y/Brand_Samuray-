@@ -19,6 +19,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -46,6 +49,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private var controlOwner: String = "manual"
     @Volatile private var pendingTaskUrl: String? = null
     private lateinit var controlButton: Button
+    private var taskProxy: TaskWebViewProxy? = null
+    private var taskProxySetupAttempted = false
+    @Volatile private var taskProxyReady = false
 
     private val commandPoll = object : Runnable {
         override fun run() {
@@ -207,10 +213,76 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         handler.removeCallbacks(commandPoll)
         webView.stopLoading()
         webView.destroy()
+        if (taskProxy != null) {
+            runCatching {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                    ProxyController.getInstance().clearProxyOverride(
+                        java.util.concurrent.Executor { command -> handler.post(command) },
+                        Runnable { taskProxy?.close(); taskProxy = null; taskProxyReady = false }
+                    )
+                } else {
+                    taskProxy?.close()
+                    taskProxy = null
+                }
+            }.onFailure {
+                taskProxy?.close()
+                taskProxy = null
+            }
+        }
         io.shutdownNow()
         super.onDestroy()
     }
 
+
+    /**
+     * WebView proxy override is process-wide. Task mode therefore fails closed:
+     * no task URL is loaded unless the runtime supports PROXY_OVERRIDE and the
+     * loopback DNS-pinning proxy has been installed successfully.
+     */
+    private fun configureTaskProxy() {
+        if (taskId.isBlank() || taskProxySetupAttempted || allowedDomains.isEmpty()) return
+        taskProxySetupAttempted = true
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            status.text = "BLOCKED · WebView proxy feature unsupported"
+            return
+        }
+        try {
+            val proxy = TaskWebViewProxy { allowedDomains }
+            val port = proxy.start()
+            taskProxy = proxy
+            val config = ProxyConfig.Builder()
+                .addProxyRule("127.0.0.1:$port")
+                .removeImplicitRules()
+                .build()
+            ProxyController.getInstance().setProxyOverride(
+                config,
+                java.util.concurrent.Executor { command -> handler.post(command) },
+                Runnable {
+                    taskProxyReady = true
+                    status.text = "TASK $taskId · PINNED HTTPS PROXY"
+                    loadPendingTaskUrl()
+                }
+            )
+        } catch (error: Exception) {
+            taskProxy?.close()
+            taskProxy = null
+            status.text = "BLOCKED · proxy setup failed"
+        }
+    }
+
+    private fun loadPendingTaskUrl() {
+        if (!taskProxyReady) return
+        val pending = pendingTaskUrl ?: return
+        val uri = runCatching { android.net.Uri.parse(pending) }.getOrNull()
+        val host = uri?.host?.lowercase().orEmpty()
+        if (uri?.scheme == "https" && host.isNotBlank() && host in allowedDomains && uri.userInfo == null) {
+            pendingTaskUrl = null
+            webView.loadUrl(pending)
+        } else if (allowedDomains.isNotEmpty()) {
+            pendingTaskUrl = null
+            status.text = "BLOCKED · URL вне разрешённого списка задачи"
+        }
+    }
 
     private fun loadManualUrl(raw: String) {
         val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull()
@@ -329,18 +401,9 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             handler.post {
                 polling = false
                 result.getOrNull()?.let { state ->
-                    pendingTaskUrl?.let { pending ->
-                        val uri = runCatching { android.net.Uri.parse(pending) }.getOrNull()
-                        val host = uri?.host?.lowercase().orEmpty()
-                        if (uri?.scheme == "https" && host.isNotBlank() && host in allowedDomains) {
-                            pendingTaskUrl = null
-                            webView.loadUrl(pending)
-                        } else if (allowedDomains.isNotEmpty()) {
-                            pendingTaskUrl = null
-                            status.text = "BLOCKED · URL вне разрешённого списка задачи"
-                        }
-                    }
-                    status.text = "TASK $taskId · $state"
+                    if (allowedDomains.isNotEmpty()) configureTaskProxy()
+                    loadPendingTaskUrl()
+                    status.text = if (taskProxyReady) "TASK $taskId · $state · PROXY" else "TASK $taskId · $state"
                     val terminal = state in setOf("completed", "succeeded", "failed", "cancelled", "stopped", "awaiting_approval", "needs_human")
                     if (terminal && state != lastNotifiedStatus) {
                         lastNotifiedStatus = state
@@ -384,7 +447,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
                 val targetUrl = payload.optString("url")
                 val uri = runCatching { android.net.Uri.parse(targetUrl) }.getOrNull()
                 val host = uri?.host?.lowercase().orEmpty()
-                if (uri?.scheme != "https" || host.isBlank() || host !in allowedDomains || uri.userInfo != null) {
+                if (!taskProxyReady || uri?.scheme != "https" || host.isBlank() || host !in allowedDomains || uri.userInfo != null) {
                     acknowledgeDeviceCommand(commandId, leaseToken, JSONObject().put("ok", false).put("needs_human", true).put("error", "navigation_host_not_allowlisted"))
                 } else {
                     webView.loadUrl(targetUrl)
