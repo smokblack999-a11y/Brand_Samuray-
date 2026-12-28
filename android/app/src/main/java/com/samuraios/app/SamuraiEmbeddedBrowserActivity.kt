@@ -22,6 +22,7 @@ import androidx.activity.ComponentActivity
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -50,6 +51,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     @Volatile private var pendingTaskUrl: String? = null
     private lateinit var controlButton: Button
     private var taskProxy: TaskWebViewProxy? = null
+    private var webRtcBlocker: androidx.webkit.ScriptHandler? = null
     private var taskProxySetupAttempted = false
     @Volatile private var taskProxyReady = false
 
@@ -212,6 +214,8 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         handler.removeCallbacks(commandPoll)
         webView.stopLoading()
         webView.destroy()
+        webRtcBlocker?.remove()
+        webRtcBlocker = null
         if (taskProxy != null) {
             runCatching {
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
@@ -245,7 +249,17 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             status.text = "BLOCKED · WebView proxy feature unsupported"
             return
         }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            status.text = "BLOCKED · document-start WebRTC guard unsupported"
+            return
+        }
         try {
+            // Install before any task page is loaded. This blocks WebRTC's direct
+            // UDP/STUN path inside the task WebView; the HTTP(S) proxy alone cannot.
+            webRtcBlocker?.remove()
+            webRtcBlocker = WebViewCompat.addDocumentStartJavaScript(
+                webView, WEBRTC_BLOCKER_SCRIPT, setOf("*")
+            )
             val proxy = TaskWebViewProxy({ allowedDomains }) { controlOwner == "manual" }
             val port = proxy.start()
             taskProxy = proxy
@@ -646,5 +660,19 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         private const val KEY_DEVICE_SESSION = "device_session_id"
         private const val STATE_URL = "browser_url"
         private const val CHANNEL_ID = "samurai_task_updates"
+        private const val WEBRTC_BLOCKER_SCRIPT = """
+            (() => {
+              const blocked = () => { throw new DOMException('WebRTC is disabled in SAMURAI task mode', 'NotAllowedError'); };
+              for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+                try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch (_) {}
+              }
+              try {
+                if (navigator.mediaDevices) {
+                  Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => blocked(), writable: false });
+                  Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async () => blocked(), writable: false });
+                }
+              } catch (_) {}
+            })();
+        """
     }
 }
