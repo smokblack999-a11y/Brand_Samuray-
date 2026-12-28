@@ -2,7 +2,7 @@ name: Build SamuraiOS APK
 
 on:
   push:
-    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d", "feat/samurai-x10-rebuild-layout", "feat/samurai-x-ultra-forge-core" ]
+    branches: [ "main", "master", "feat/x10-android-accessibility-agent-v1", "feat/samurai-x10-android-launcher-v3", "feat/samurai-x10-splash-install-audit", "feat/samurai-x10-launcher-visual-customization", "feat/samurai-x10-command-deck-3d", "feat/samurai-x10-rebuild-layout", "feat/samurai-x-ultra-forge-core", "feat/samurai-embedded-browser-session" ]
   pull_request:
   workflow_dispatch:
 
@@ -59,6 +59,10 @@ jobs:
       - name: Make Gradle executable
         working-directory: android
         run: chmod +x gradlew
+
+      - name: Run JVM unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
         working-directory: android
