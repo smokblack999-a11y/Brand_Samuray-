@@ -44,6 +44,22 @@ SamuraiOS Core превращает входящие Telegram Business сооб�
 
 Telegram Bot API поддерживает `business_connection` и `business_message`; connected Business Bots могут обрабатывать сообщения бизнеса и отвечать от его имени. urlTelegram Bot APIhttps://core.telegram.org/bots/api
 
+## Android launcher and embedded browser
+
+The launcher redesign in the embedded-browser feature branch keeps the bottom navigation focused on Home, Engine, Device and Pro. The 16 color themes and appearance controls are opened from a dedicated 3D palette icon in the top bar instead of occupying a permanent bottom-navigation slot.
+
+Home quick access includes Engine, Device and Browser. Browser opens the in-app WebView in manual mode. Its address field is editable, supports the keyboard Go action and an explicit Open button, and persists the last visited URL for later continuation. In task mode, manual navigation is restricted to HTTPS hosts in the task allowlist and is disabled while the engine owns control.
+
+Build locally:
+
+```bash
+cd android
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+The CI workflow also builds and uploads `SamuraiOS-debug-apk` when its checks succeed. A source commit or open PR is not proof that an APK has built or works on a physical device; check the workflow run and test on the target Samsung device before treating it as release-ready.
+
 ## CI / automation
 
 Основные workflows:
