@@ -18,6 +18,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -40,7 +41,7 @@ import java.util.UUID
 class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     private data class PendingNavigationAck(val commandId: String, val leaseToken: String, val targetHost: String)
     private lateinit var webView: WebView
-    private lateinit var address: TextView
+    private lateinit var address: EditText
     private lateinit var status: TextView
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -96,14 +97,32 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
             setTextColor(0xFF7ECFFF.toInt())
             textSize = 12f
         }
-        address = TextView(this).apply {
-            text = savedInstanceState?.getString(STATE_URL)
+        address = EditText(this).apply {
+            setText(savedInstanceState?.getString(STATE_URL)
                 ?: intent.getStringExtra(EXTRA_URL)
-                ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_URL, "https://")
+                ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_URL, "https://"))
             setTextColor(0xFFEAF2FF.toInt())
-            textSize = 11f
-            setPadding(0, dp(4), 0, dp(8))
+            setHintTextColor(0xFF8195AE.toInt())
+            hint = "https://site.example"
+            textSize = 13f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setBackgroundColor(0xFF142237.toInt())
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO) {
+                    navigateFromAddress()
+                    true
+                } else false
+            }
         }
+        val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addressRow.addView(address, LinearLayout.LayoutParams(0, dp(44), 1f))
+        addressRow.addView(Button(this).apply {
+            text = "ОТКРЫТЬ"
+            setOnClickListener { navigateFromAddress() }
+        }, LinearLayout.LayoutParams(dp(92), dp(44)))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         controls.addView(Button(this).apply {
             text = "←"
@@ -123,7 +142,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         }
         controls.addView(controlButton)
         top.addView(status)
-        top.addView(address)
+        top.addView(addressRow)
         top.addView(controls)
         top.addView(Button(this).apply {
             text = "УСТАНОВИТЬ OCR RU+EN · ОФЛАЙН"
@@ -314,6 +333,25 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
         } else if (allowedDomains.isNotEmpty()) {
             pendingTaskUrl = null
             status.text = "BLOCKED · URL вне разрешённого списка задачи"
+        }
+    }
+
+    private fun navigateFromAddress() {
+        val raw = address.text.toString().trim()
+        if (taskId.isBlank()) {
+            loadManualUrl(raw)
+            return
+        }
+        if (controlOwner != "manual") {
+            Toast.makeText(this, "Сначала забери управление у движка", Toast.LENGTH_LONG).show()
+            return
+        }
+        val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull()
+        val host = uri?.host?.lowercase().orEmpty()
+        if (uri?.scheme == "https" && host.isNotBlank() && host in allowedDomains && uri.userInfo == null) {
+            webView.loadUrl(uri.toString())
+        } else {
+            Toast.makeText(this, "В задаче разрешены только HTTPS-домены из allowlist", Toast.LENGTH_LONG).show()
         }
     }
 
