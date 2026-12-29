@@ -180,7 +180,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (!url.isNullOrBlank()) {
-                        address.text = url
+                        address.setText(url)
                         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_URL, url).apply()
                         val pending = pendingNavigationAck
                         val finishedHost = runCatching { android.net.Uri.parse(url).host?.lowercase().orEmpty() }.getOrDefault("")
@@ -358,7 +358,7 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
 
     private fun loadManualUrl(raw: String) {
         val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull()
-        if (uri?.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+        if (uri != null && uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null) {
             webView.loadUrl(raw)
         } else {
             Toast.makeText(this, "Некорректный HTTP/HTTPS адрес", Toast.LENGTH_LONG).show()
