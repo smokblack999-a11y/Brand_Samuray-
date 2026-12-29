@@ -337,7 +337,8 @@ class SamuraiEmbeddedBrowserActivity : ComponentActivity() {
     }
 
     private fun navigateFromAddress() {
-        val raw = address.text.toString().trim()
+        val entered = address.text.toString().trim()
+        val raw = if (entered.isNotBlank() && "://" !in entered) "https://$entered" else entered
         if (taskId.isBlank()) {
             loadManualUrl(raw)
             return
