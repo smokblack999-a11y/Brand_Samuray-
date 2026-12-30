@@ -2,7 +2,7 @@ name: Build SamuraiOS, SAMURAI WhatsApp and X10 Launcher APKs
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "feat/samurai-mode-registry-v1-20261231" ]
   pull_request:
   workflow_dispatch:
 
