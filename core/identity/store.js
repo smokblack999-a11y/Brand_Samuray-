@@ -302,20 +302,23 @@ function openIdentityStore({ filename } = {}) {
     },
     createSession({ tenantId, userId, expiresAt, rotatedFrom = null }) {
       if (!tenantId || !userId) throw new TypeError("tenantId and userId are required");
-      if (!statements.activeUser.get(tenantId, userId)) {
-        const error = new Error("Cannot create a session for a missing or inactive user");
-        error.code = "IDENTITY_USER_INACTIVE";
-        throw error;
-      }
       const expiry = timestamp(expiresAt);
       if (Date.parse(expiry) <= Date.now()) throw new TypeError("expiresAt must be in the future");
-      // Generate the bearer secret inside the trusted storage boundary.
-      const secret = crypto.randomBytes(32).toString("base64url");
-      const id = crypto.randomUUID();
-      const secretHash = crypto.createHash("sha256").update(secret, "utf8").digest("hex");
-      statements.createSession.run(id, tenantId, userId, secretHash, new Date().toISOString(), expiry, rotatedFrom);
+      // Serialize the active-user check and session insert against status changes.
+      const session = transaction(() => {
+        if (!statements.activeUser.get(tenantId, userId)) {
+          const error = new Error("Cannot create a session for a missing or inactive user");
+          error.code = "IDENTITY_USER_INACTIVE";
+          throw error;
+        }
+        const secret = crypto.randomBytes(32).toString("base64url");
+        const id = crypto.randomUUID();
+        const secretHash = crypto.createHash("sha256").update(secret, "utf8").digest("hex");
+        statements.createSession.run(id, tenantId, userId, secretHash, new Date().toISOString(), expiry, rotatedFrom);
+        return { id, tenantId, userId, expiresAt: expiry, secret };
+      });
       // The raw secret is returned once and is never persisted.
-      return { id, tenantId, userId, expiresAt: expiry, secret };
+      return session;
     },
     findSession(secret, now = new Date()) {
       if (typeof secret !== "string" || secret.length < 32) return null;
