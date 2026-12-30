@@ -10,7 +10,7 @@ Native Android HOME launcher module. Visual direction: black/crimson tactical mi
 - Command Deck shortcuts for Telegram, camera, SAMURAI OS (when installed), and Android Settings.
 - Local clock/date display.
 - Versioned mission profile catalogue (`P01`, `P03`, `P20`, `P24`, `P45`, `P47`, `P80`) with a local-only selector and a strict result-envelope JSON Schema.
-- Revenue Audit (`P80`) preset for evidence-led lead-response/SLA and revenue-leakage analysis in auto services/detailing; it prohibits customer contact, CRM writes and invoice actions without separate authorization.
+- Revenue Audit (`P80`) preset for evidence-led lead-response/SLA and revenue-leakage analysis in auto services/detailing, with a dedicated report schema covering funnel, SLA percentiles, data quality, leakage basis and a 7-day pilot. It prohibits customer contact, CRM writes and invoice actions without separate authorization.
 - The launcher module declares no network permission, analytics, telemetry, or Google Play Services dependency.
 
 ## Mode registry boundary
