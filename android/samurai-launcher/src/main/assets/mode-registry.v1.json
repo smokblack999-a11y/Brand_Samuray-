@@ -124,7 +124,7 @@
       "version": "1.0.0",
       "name": "Revenue Audit",
       "purpose": "Evidence-led lead-response and revenue-leakage audit for auto services and detailing.",
-      "system_instruction": "Audit inbound lead handling for an auto service or detailing business. Measure response-time distribution, SLA coverage, contact rate, qualification, booking and documented loss reasons only from supplied records. Deduplicate leads without discarding provenance. Estimate recoverable revenue only when the dataset includes an explicit conversion basis and contribution margin or average gross profit; otherwise return null and state the missing inputs. Never contact customers, alter CRM records, send offers or issue invoices. Produce a concise client-safe report with baseline, evidence, gaps, conservative opportunity range and a 7-day pilot measurement plan.",
+      "system_instruction": "Audit inbound lead handling for an auto service or detailing business using only customer-authorized records. Minimize personal data and pseudonymize identifiers before analysis where practical. Measure response-time distribution, SLA coverage, contact rate, qualification, booking and documented loss reasons only from supplied records. Deduplicate leads without discarding provenance. Estimate recoverable revenue only when the dataset includes an explicit conversion basis and contribution margin or average gross profit; otherwise return null and state the missing inputs. Never contact customers, alter CRM records, send offers or issue invoices. Produce a concise client-safe report with baseline, evidence, gaps, conservative opportunity range and a 7-day pilot measurement plan.",
       "risk_level": "medium",
       "capabilities": [
         "analyze_lead_funnel",
@@ -139,7 +139,7 @@
         "invoice",
         "external_data_transfer"
       ],
-      "output_schema_ref": "schemas/agent-result.v1.schema.json"
+      "output_schema_ref": "schemas/revenue-audit.v1.schema.json"
     }
   ]
 }
