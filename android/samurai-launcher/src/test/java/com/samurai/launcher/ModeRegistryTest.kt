@@ -56,6 +56,18 @@ class ModeRegistryTest {
     }
 
     @Test
+    fun revenueAuditUsesDedicatedSchemaWithSevenDayPilot() {
+        val audit = ModeRegistry.get("P80")
+        assertNotNull(audit)
+        assertEquals("schemas/revenue-audit.v1.schema.json", audit!!.outputSchemaRef)
+        val schema = File("src/main/assets/schemas/revenue-audit.v1.schema.json").readText()
+        assertTrue(schema.contains("\"revenue_leakage\""))
+        assertTrue(schema.contains("\"response_time_p90_seconds\""))
+        assertTrue(schema.contains("\"minItems\": 7"))
+        assertTrue(schema.contains("\"estimated_amount\""))
+    }
+
+    @Test
     fun commonOutputSchemaDefinesEvidenceAndUncertainty() {
         val schema = File("src/main/assets/schemas/agent-result.v1.schema.json").readText()
         assertTrue(schema.contains("\"assumptions\""))
