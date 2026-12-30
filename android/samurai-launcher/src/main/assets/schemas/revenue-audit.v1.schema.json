@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://samurai.local/schemas/revenue-audit.v1.schema.json",
+  "title": "SAMURAI Revenue Audit Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "business_context", "data_quality", "funnel", "sla", "revenue_leakage", "findings", "seven_day_pilot", "client_safe_summary"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "business_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["business_type", "period_start", "period_end", "timezone"],
+      "properties": {
+        "business_type": { "type": "string", "enum": ["auto_service", "detailing", "both", "unknown"] },
+        "business_name": { "type": ["string", "null"] },
+        "location": { "type": ["string", "null"] },
+        "period_start": { "type": "string", "format": "date" },
+        "period_end": { "type": "string", "format": "date" },
+        "timezone": { "type": "string" }
+      }
+    },
+    "data_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_count", "rows_received", "duplicate_rows", "usable_leads", "missing_fields", "limitations"],
+      "properties": {
+        "source_count": { "type": "integer", "minimum": 0 },
+        "rows_received": { "type": "integer", "minimum": 0 },
+        "duplicate_rows": { "type": "integer", "minimum": 0 },
+        "usable_leads": { "type": "integer", "minimum": 0 },
+        "missing_fields": { "type": "array", "items": { "type": "string" } },
+        "limitations": { "type": "array", "items": { "type": "string" } },
+        "evidence_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "funnel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leads_received", "contacted", "qualified", "booked", "lost", "unknown_outcome"],
+      "properties": {
+        "leads_received": { "type": "integer", "minimum": 0 },
+        "contacted": { "type": "integer", "minimum": 0 },
+        "qualified": { "type": "integer", "minimum": 0 },
+        "booked": { "type": "integer", "minimum": 0 },
+        "lost": { "type": "integer", "minimum": 0 },
+        "unknown_outcome": { "type": "integer", "minimum": 0 },
+        "contact_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "booking_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "sla": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_seconds", "measured_leads", "within_target", "coverage_rate", "response_time_p50_seconds", "response_time_p90_seconds"],
+      "properties": {
+        "target_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "measured_leads": { "type": "integer", "minimum": 0 },
+        "within_target": { "type": ["integer", "null"], "minimum": 0 },
+        "coverage_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "response_time_p50_seconds": { "type": ["number", "null"], "minimum": 0 },
+        "response_time_p90_seconds": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "revenue_leakage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["estimated_amount", "currency", "calculation_status", "basis", "assumptions", "missing_inputs"],
+      "properties": {
+        "estimated_amount": { "type": ["number", "null"], "minimum": 0 },
+        "currency": { "type": "string", "enum": ["KZT", "USD", "EUR", "OTHER", "UNKNOWN"] },
+        "calculation_status": { "type": "string", "enum": ["calculated", "insufficient_data", "not_applicable"] },
+        "basis": { "type": ["string", "null"] },
+        "assumptions": { "type": "array", "items": { "type": "string" } },
+        "missing_inputs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "finding", "evidence_refs", "confidence"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "info"] },
+          "finding": { "type": "string" },
+          "evidence_refs": { "type": "array", "items": { "type": "string" } },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unknown"] }
+        }
+      }
+    },
+    "seven_day_pilot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objective", "baseline_metrics", "daily_actions", "success_criteria"],
+      "properties": {
+        "objective": { "type": "string" },
+        "baseline_metrics": { "type": "array", "items": { "type": "string" } },
+        "daily_actions": { "type": "array", "minItems": 7, "maxItems": 7, "items": { "type": "string" } },
+        "success_criteria": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "client_safe_summary": { "type": "string", "minLength": 1 }
+  }
+}
