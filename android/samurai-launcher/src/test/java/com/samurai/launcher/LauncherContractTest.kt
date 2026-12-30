@@ -58,4 +58,13 @@ class LauncherContractTest {
         assertFalse(source.contains("Firebase"))
         assertFalse(source.contains("analytics"))
     }
+    @Test
+    fun missionProfileSelectorPersistsOnlyLocalProfileSelection() {
+        val source = File("src/main/java/com/samurai/launcher/LauncherActivity.kt").readText()
+        assertTrue(source.contains("MISSION PROFILES"))
+        assertTrue(source.contains("selected_mode_profile_id"))
+        assertTrue(source.contains("Core execution is not connected"))
+        assertTrue(source.contains("renderModeProfiles()"))
+    }
+
 }
