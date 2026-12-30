@@ -9,7 +9,13 @@ Native Android HOME launcher module. Visual direction: black/crimson tactical mi
 - Persistent favorites: tap to launch, long-press to pin/unpin.
 - Command Deck shortcuts for Telegram, camera, SAMURAI OS (when installed), and Android Settings.
 - Local clock/date display.
+- Versioned mission profile catalogue (`P01`, `P03`, `P20`, `P24`, `P45`, `P47`, `P80`) with a local-only selector and a strict result-envelope JSON Schema.
+- Revenue Audit (`P80`) preset for evidence-led lead-response/SLA and revenue-leakage analysis in auto services/detailing; it prohibits customer contact, CRM writes and invoice actions without separate authorization.
 - The launcher module declares no network permission, analytics, telemetry, or Google Play Services dependency.
+
+## Mode registry boundary
+
+The launcher stores only the selected profile ID/version in private local preferences. It does not execute prompts, start workers, call SAMURAI Core, enforce backend permissions, or transmit profile data. The JSON registry is a portable contract snapshot; the Core-side registry, server-side validation, evidence-led execution and actual B2B report generation are not implemented by this Android module. Every external side effect must be gated again by the Core, regardless of the selected launcher profile.
 
 ## Not implemented / not claimed
 - No control of Android security permissions, notification shade, cellular network, VPN, or system kill switch.
