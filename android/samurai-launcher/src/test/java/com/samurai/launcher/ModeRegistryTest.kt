@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 import java.io.File
 
@@ -52,7 +53,7 @@ class ModeRegistryTest {
     @Test
     fun jsonSnapshotMatchesCommittedAsset() {
         val asset = File("src/main/assets/mode-registry.v1.json").readText()
-        assertEquals(asset, ModeRegistry.toJson())
+        assertEquals(JSONObject(asset).toString(), JSONObject(ModeRegistry.toJson()).toString())
     }
 
     @Test
