@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "audit/identity-p0-hardening-v1-20261215"
+      - "feat/identity-session-integrity-p0-20261230"
     paths:
       - "core/identity/**"
       - ".github/workflows/identity-p0.yml"
