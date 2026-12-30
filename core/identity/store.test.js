@@ -225,3 +225,51 @@ test("rejects an identity database in a shared POSIX directory", t => {
     /owner-only/
   );
 });
+
+test("inactive users cannot create sessions and suspension revokes existing sessions", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  const session = store.createSession({
+    tenantId: "tenant-a",
+    userId: user.id,
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+  assert.equal(store.findSession(session.secret).id, session.id);
+
+  assert.equal(store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "suspended" }), true);
+  assert.equal(store.findSession(session.secret), null);
+  assert.throws(
+    () => store.createSession({ tenantId: "tenant-a", userId: user.id, expiresAt: new Date(Date.now() + 60_000) }),
+    error => error.code === "IDENTITY_USER_INACTIVE"
+  );
+});
+
+test("disabled users cannot authenticate with an old session after reactivation", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  const session = store.createSession({
+    tenantId: "tenant-a",
+    userId: user.id,
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+
+  assert.equal(store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "disabled" }), true);
+  assert.equal(store.findSession(session.secret), null);
+  assert.equal(store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "active" }), true);
+  assert.equal(store.findSession(session.secret), null);
+  assert.equal(store.createSession({ tenantId: "tenant-a", userId: user.id, expiresAt: new Date(Date.now() + 60_000) }).userId, user.id);
+});
+
+test("status change is tenant-scoped and rejects invalid status", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  assert.equal(store.setUserStatus({ tenantId: "tenant-b", userId: user.id, status: "disabled" }), false);
+  assert.equal(store.getUser({ tenantId: "tenant-a", userId: user.id }).status, "active");
+  assert.throws(() => store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "root" }), /status must be/);
+});
