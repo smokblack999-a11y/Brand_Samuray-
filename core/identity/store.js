@@ -207,10 +207,11 @@ function openIdentityStore({ filename } = {}) {
     addCredential: db.prepare(`INSERT INTO webauthn_credentials
       (credential_id, tenant_id, user_id, public_key, sign_count, transports_json, backup_eligible, backup_state, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-    getCredential: db.prepare(`SELECT credential_id, tenant_id, user_id, public_key, sign_count,
-      transports_json, backup_eligible, backup_state, created_at, last_used_at
-      FROM webauthn_credentials
-      WHERE tenant_id = ? AND credential_id = ? AND revoked_at IS NULL`),
+    getCredential: db.prepare(`SELECT c.credential_id, c.tenant_id, c.user_id, c.public_key, c.sign_count,
+      c.transports_json, c.backup_eligible, c.backup_state, c.created_at, c.last_used_at
+      FROM webauthn_credentials c
+      INNER JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.user_id
+      WHERE c.tenant_id = ? AND c.credential_id = ? AND c.revoked_at IS NULL AND u.status = 'active'`),
     revokeCredential: db.prepare("UPDATE webauthn_credentials SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND credential_id = ? AND revoked_at IS NULL"),
     createSession: db.prepare(`INSERT INTO sessions(id, tenant_id, user_id, secret_hash, created_at, expires_at, rotated_from)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
@@ -262,13 +263,33 @@ function openIdentityStore({ filename } = {}) {
     getUser({ tenantId, userId }) {
       return statements.getUser.get(tenantId, userId) || null;
     },
-    setUserStatus({ tenantId, userId, status }) {
+    setUserStatus({ tenantId, userId, status, actorUserId = null, requestId = null, reason = null }) {
       if (!tenantId || !userId) throw new TypeError("tenantId and userId are required");
       if (!["active", "suspended", "disabled"].includes(status)) throw new TypeError("status must be active, suspended, or disabled");
+      if (reason != null && typeof reason !== "string") throw new TypeError("reason must be a string");
       return transaction(() => {
-        const changed = statements.updateUserStatus.run(status, new Date().toISOString(), tenantId, userId).changes === 1;
+        const previous = statements.getUser.get(tenantId, userId);
+        if (!previous) return false;
+        if (previous.status === status) return true;
+
+        const now = new Date().toISOString();
+        const changed = statements.updateUserStatus.run(status, now, tenantId, userId).changes === 1;
         if (!changed) return false;
-        if (status !== "active") statements.revokeUserSessions.run(new Date().toISOString(), tenantId, userId);
+
+        const revokedSessions = status !== "active"
+          ? statements.revokeUserSessions.run(now, tenantId, userId).changes
+          : 0;
+        const metadata = jsonObject({
+          previousStatus: previous.status,
+          status,
+          revokedSessions,
+          ...(reason ? { reason } : {})
+        });
+        // The status transition, session revocation, and audit record commit or roll back together.
+        statements.audit.run(
+          crypto.randomUUID(), tenantId, actorUserId, "identity.user.status_changed",
+          "user", userId, requestId, metadata, now
+        );
         return true;
       });
     },
