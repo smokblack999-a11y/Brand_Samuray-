@@ -197,6 +197,8 @@ function openIdentityStore({ filename } = {}) {
     createUser: db.prepare(`INSERT INTO users(id, tenant_id, status, created_at, updated_at)
       VALUES (?, ?, 'active', ?, ?)`),
     getUser: db.prepare("SELECT id, tenant_id, status, created_at, updated_at FROM users WHERE tenant_id = ? AND id = ?"),
+    updateUserStatus: db.prepare("UPDATE users SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?"),
+    activeUser: db.prepare("SELECT id FROM users WHERE tenant_id = ? AND id = ? AND status = 'active'"),
     createRole: db.prepare("INSERT INTO roles(id, tenant_id, name, created_at) VALUES (?, ?, ?, ?)"),
     assignRole: db.prepare("INSERT INTO user_roles(tenant_id, user_id, role_id, granted_at) VALUES (?, ?, ?, ?)"),
     listRoles: db.prepare(`SELECT r.id, r.name FROM roles r
@@ -212,8 +214,9 @@ function openIdentityStore({ filename } = {}) {
     revokeCredential: db.prepare("UPDATE webauthn_credentials SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND credential_id = ? AND revoked_at IS NULL"),
     createSession: db.prepare(`INSERT INTO sessions(id, tenant_id, user_id, secret_hash, created_at, expires_at, rotated_from)
       VALUES (?, ?, ?, ?, ?, ?, ?)`),
-    findSession: db.prepare(`SELECT id, tenant_id, user_id, created_at, expires_at, rotated_from
-      FROM sessions WHERE secret_hash = ? AND revoked_at IS NULL AND expires_at > ?`),
+    findSession: db.prepare(`SELECT s.id, s.tenant_id, s.user_id, s.created_at, s.expires_at, s.rotated_from
+      FROM sessions s INNER JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+      WHERE s.secret_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`),
     revokeSession: db.prepare("UPDATE sessions SET revoked_at = ? WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL"),
     revokeUserSessions: db.prepare("UPDATE sessions SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND revoked_at IS NULL"),
     audit: db.prepare(`INSERT INTO audit_events
@@ -259,6 +262,16 @@ function openIdentityStore({ filename } = {}) {
     getUser({ tenantId, userId }) {
       return statements.getUser.get(tenantId, userId) || null;
     },
+    setUserStatus({ tenantId, userId, status }) {
+      if (!tenantId || !userId) throw new TypeError("tenantId and userId are required");
+      if (!["active", "suspended", "disabled"].includes(status)) throw new TypeError("status must be active, suspended, or disabled");
+      return transaction(() => {
+        const changed = statements.updateUserStatus.run(status, new Date().toISOString(), tenantId, userId).changes === 1;
+        if (!changed) return false;
+        if (status !== "active") statements.revokeUserSessions.run(new Date().toISOString(), tenantId, userId);
+        return true;
+      });
+    },
     createRole({ tenantId, name, id = crypto.randomUUID() }) {
       if (!tenantId || !name) throw new TypeError("tenantId and name are required");
       statements.createRole.run(id, tenantId, name, new Date().toISOString());
@@ -289,6 +302,11 @@ function openIdentityStore({ filename } = {}) {
     },
     createSession({ tenantId, userId, expiresAt, rotatedFrom = null }) {
       if (!tenantId || !userId) throw new TypeError("tenantId and userId are required");
+      if (!statements.activeUser.get(tenantId, userId)) {
+        const error = new Error("Cannot create a session for a missing or inactive user");
+        error.code = "IDENTITY_USER_INACTIVE";
+        throw error;
+      }
       const expiry = timestamp(expiresAt);
       if (Date.parse(expiry) <= Date.now()) throw new TypeError("expiresAt must be in the future");
       // Generate the bearer secret inside the trusted storage boundary.
