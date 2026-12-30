@@ -273,3 +273,65 @@ test("status change is tenant-scoped and rejects invalid status", t => {
   assert.equal(store.getUser({ tenantId: "tenant-a", userId: user.id }).status, "active");
   assert.throws(() => store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "root" }), /status must be/);
 });
+
+
+test("suspended users cannot retrieve WebAuthn credentials for authentication", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  store.addCredential({
+    credentialId: "credential-suspend",
+    tenantId: "tenant-a",
+    userId: user.id,
+    publicKey: "base64url-public-key"
+  });
+
+  assert.ok(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-suspend" }));
+  assert.equal(store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "suspended" }), true);
+  assert.equal(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-suspend" }), null);
+  assert.equal(store.setUserStatus({ tenantId: "tenant-a", userId: user.id, status: "active" }), true);
+  assert.ok(store.getCredential({ tenantId: "tenant-a", credentialId: "credential-suspend" }));
+});
+
+test("status transition, session revocation, and audit event are atomic", t => {
+  const { filename } = fixture(t);
+  const store = openIdentityStore({ filename });
+  t.after(() => store.close());
+  const user = store.createUser({ tenantId: "tenant-a" });
+  const session = store.createSession({
+    tenantId: "tenant-a",
+    userId: user.id,
+    expiresAt: new Date(Date.now() + 60_000)
+  });
+
+  assert.throws(() => store.setUserStatus({
+    tenantId: "tenant-a",
+    userId: user.id,
+    status: "disabled",
+    actorUserId: "missing-actor",
+    requestId: "req-atomicity-1"
+  }));
+  assert.equal(store.getUser({ tenantId: "tenant-a", userId: user.id }).status, "active");
+  assert.equal(store.findSession(session.secret).id, session.id);
+  assert.equal(store.listAuditEvents({ tenantId: "tenant-a" }).length, 0);
+
+  assert.equal(store.setUserStatus({
+    tenantId: "tenant-a",
+    userId: user.id,
+    status: "disabled",
+    requestId: "req-atomicity-2",
+    reason: "security review"
+  }), true);
+  const event = store.listAuditEvents({ tenantId: "tenant-a" })[0];
+  assert.equal(event.action, "identity.user.status_changed");
+  assert.equal(event.resource_id, user.id);
+  assert.equal(event.request_id, "req-atomicity-2");
+  assert.deepEqual(event.metadata, {
+    previousStatus: "active",
+    status: "disabled",
+    revokedSessions: 1,
+    reason: "security review"
+  });
+  assert.equal(store.findSession(session.secret), null);
+});
