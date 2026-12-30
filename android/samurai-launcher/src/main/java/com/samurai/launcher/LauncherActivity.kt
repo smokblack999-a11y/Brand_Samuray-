@@ -402,8 +402,9 @@ class LauncherActivity : Activity() {
         }
 
         val storedId = prefs.getString("selected_mode_profile_id", ModeRegistry.DEFAULT_PROFILE_ID)
+        val storedVersion = prefs.getString("selected_mode_profile_version", null)
         val selected = ModeRegistry.get(storedId.orEmpty()) ?: ModeRegistry.get(ModeRegistry.DEFAULT_PROFILE_ID)!!
-        if (storedId != selected.id) {
+        if (storedId != selected.id || storedVersion != selected.version) {
             prefs.edit().putString("selected_mode_profile_id", selected.id)
                 .putString("selected_mode_profile_version", selected.version).apply()
         }
