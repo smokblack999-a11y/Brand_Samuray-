@@ -30,7 +30,7 @@ The filename is mandatory. There is deliberately no default path and no server r
 - opaque sessions with SHA-256 hashes of high-entropy secrets;
 - append-only application audit events protected by SQLite update/delete triggers.
 
-The repository does not implement WebAuthn ceremony verification, OAuth/OIDC, password authentication, authorization middleware, account recovery, tenant provisioning, or session rotation. The repository generates a 256-bit session secret with the Node.js CSPRNG and returns the raw value once from `createSession`; callers must deliver it only over a protected channel and must never log or persist the raw value.
+The repository does not implement WebAuthn ceremony verification, OAuth/OIDC, password authentication, authorization middleware, account recovery, tenant provisioning, or session rotation. `setUserStatus()` atomically revokes all existing sessions when a user is suspended or disabled; `findSession()` independently requires the linked user to remain active. This is a storage primitive, not an authorization endpoint: callers must authorize status changes before invoking it. The repository generates a 256-bit session secret with the Node.js CSPRNG and returns the raw value once from `createSession`; callers must deliver it only over a protected channel and must never log or persist the raw value.
 
 ## Security limitations
 
