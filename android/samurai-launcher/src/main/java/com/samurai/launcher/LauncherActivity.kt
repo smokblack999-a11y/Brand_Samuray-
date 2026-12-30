@@ -48,6 +48,8 @@ class LauncherActivity : Activity() {
     private lateinit var favoritesList: LinearLayout
     private lateinit var appList: LinearLayout
     private lateinit var countView: TextView
+    private lateinit var modeStatusView: TextView
+    private lateinit var modeList: LinearLayout
 
     private data class LaunchableApp(
         val label: String,
@@ -155,6 +157,15 @@ class LauncherActivity : Activity() {
         clockPanel.addView(clockView)
         clockPanel.addView(dateView)
         content.addView(clockPanel, marginParams(bottom = 15))
+
+        content.addView(sectionTitle("MISSION PROFILES"))
+        modeStatusView = label("PROFILE REGISTRY / LOCAL SELECTION", 10f, muted, true).apply {
+            letterSpacing = 0.06f
+        }
+        content.addView(modeStatusView, marginParams(bottom = 7))
+        modeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(modeList, marginParams(bottom = 10))
+        renderModeProfiles()
 
         content.addView(sectionTitle("COMMAND DECK"))
         val deckTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -374,6 +385,61 @@ class LauncherActivity : Activity() {
         prefs.edit().putString("favorites_ordered", favorites.joinToString("\n")).apply()
         renderFavorites()
         renderApps(search.text.toString())
+    }
+
+    /**
+     * Profile selection is local launcher state only. It does not start an agent,
+     * call SAMURAI Core, or grant execution permissions.
+     */
+    private fun renderModeProfiles() {
+        if (!::modeList.isInitialized || !::modeStatusView.isInitialized) return
+        modeList.removeAllViews()
+        val errors = ModeRegistry.validate()
+        if (errors.isNotEmpty()) {
+            modeStatusView.text = "PROFILE REGISTRY INVALID / DISABLED"
+            modeList.addView(label(errors.joinToString(", "), 10f, crimson, true))
+            return
+        }
+
+        val storedId = prefs.getString("selected_mode_profile_id", ModeRegistry.DEFAULT_PROFILE_ID)
+        val selected = ModeRegistry.get(storedId.orEmpty()) ?: ModeRegistry.get(ModeRegistry.DEFAULT_PROFILE_ID)!!
+        if (storedId != selected.id) {
+            prefs.edit().putString("selected_mode_profile_id", selected.id)
+                .putString("selected_mode_profile_version", selected.version).apply()
+        }
+        modeStatusView.text = "SELECTED: ${selected.id} / ${selected.name.uppercase(Locale.ROOT)}  •  LOCAL ONLY"
+
+        ModeRegistry.profiles.forEach { profile ->
+            val isSelected = profile.id == selected.id
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = panel(
+                    if (isSelected) crimsonDark else surface,
+                    if (isSelected) crimson else Color.rgb(45, 45, 51),
+                    10
+                )
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${profile.id}, ${profile.name}, ${if (isSelected) "selected" else "select profile"}"
+                setOnClickListener {
+                    prefs.edit()
+                        .putString("selected_mode_profile_id", profile.id)
+                        .putString("selected_mode_profile_version", profile.version)
+                        .apply()
+                    renderModeProfiles()
+                    toast("Profile saved locally. Core execution is not connected.")
+                }
+            }
+            item.addView(label(
+                "${profile.id}  /  ${profile.name.uppercase(Locale.ROOT)}  /  ${profile.riskLevel.uppercase(Locale.ROOT)}",
+                11f, if (isSelected) white else crimson, true
+            ))
+            item.addView(label(profile.purpose, 9f, muted, false))
+            modeList.addView(item, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(6)
+            })
+        }
     }
 
     private fun sectionTitle(text: String): TextView =
