@@ -53,9 +53,10 @@ object ModeRegistry {
             listOf("external_data_transfer", "customer_contact", "billing_action")),
         ModeProfile("P80", "1.0.0", "Revenue Audit",
             "Evidence-led lead-response and revenue-leakage audit for auto services and detailing.",
-            "Audit inbound lead handling for an auto service or detailing business. Measure response-time distribution, SLA coverage, contact rate, qualification, booking and documented loss reasons only from supplied records. Deduplicate leads without discarding provenance. Estimate recoverable revenue only when the dataset includes an explicit conversion basis and contribution margin or average gross profit; otherwise return null and state the missing inputs. Never contact customers, alter CRM records, send offers or issue invoices. Produce a concise client-safe report with baseline, evidence, gaps, conservative opportunity range and a 7-day pilot measurement plan.",
+            "Audit inbound lead handling for an auto service or detailing business using only customer-authorized records. Minimize personal data and pseudonymize identifiers before analysis where practical. Measure response-time distribution, SLA coverage, contact rate, qualification, booking and documented loss reasons only from supplied records. Deduplicate leads without discarding provenance. Estimate recoverable revenue only when the dataset includes an explicit conversion basis and contribution margin or average gross profit; otherwise return null and state the missing inputs. Never contact customers, alter CRM records, send offers or issue invoices. Produce a concise client-safe report with baseline, evidence, gaps, conservative opportunity range and a 7-day pilot measurement plan.",
             "medium", listOf("analyze_lead_funnel", "calculate_sla", "identify_revenue_leakage", "draft_client_report"),
-            listOf("customer_contact", "crm_write", "offer_send", "invoice", "external_data_transfer"))
+            listOf("customer_contact", "crm_write", "offer_send", "invoice", "external_data_transfer"),
+            outputSchemaRef = "schemas/revenue-audit.v1.schema.json")
     )
 
     private val byId = profiles.associateBy { it.id }
