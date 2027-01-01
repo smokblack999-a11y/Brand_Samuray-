@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.json.JSONObject
 import org.junit.Test
 import java.io.File
 
@@ -53,7 +52,28 @@ class ModeRegistryTest {
     @Test
     fun jsonSnapshotMatchesCommittedAsset() {
         val asset = File("src/main/assets/mode-registry.v1.json").readText()
-        assertEquals(JSONObject(asset).toString(), JSONObject(ModeRegistry.toJson()).toString())
+        assertEquals(compactJson(asset), compactJson(ModeRegistry.toJson()))
+    }
+
+    private fun compactJson(input: String): String {
+        val output = StringBuilder()
+        var inString = false
+        var escaped = false
+        input.forEach { ch ->
+            if (inString) {
+                output.append(ch)
+                if (escaped) escaped = false
+                else if (ch == '\\\\') escaped = true
+                else if (ch == '"') inString = false
+            } else {
+                when {
+                    ch == '"' -> { inString = true; output.append(ch) }
+                    ch.isWhitespace() -> Unit
+                    else -> output.append(ch)
+                }
+            }
+        }
+        return output.toString()
     }
 
     @Test
