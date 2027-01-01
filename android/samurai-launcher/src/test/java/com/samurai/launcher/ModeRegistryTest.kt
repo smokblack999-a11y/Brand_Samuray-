@@ -63,7 +63,7 @@ class ModeRegistryTest {
             if (inString) {
                 output.append(ch)
                 if (escaped) escaped = false
-                else if (ch == '\\\\') escaped = true
+                else if (ch == '\\') escaped = true
                 else if (ch == '"') inString = false
             } else {
                 when {
